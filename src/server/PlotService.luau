@@ -1,0 +1,429 @@
+-- Dragon Haven : attribution des îles et affichage de leur contenu
+-- (bâtiments sur la grille, dragons, œufs, terrains à débloquer).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+
+local Shared = ReplicatedStorage:WaitForChild("DragonHaven")
+local Config = require(Shared:WaitForChild("Config"))
+local Grid = require(Shared:WaitForChild("Grid"))
+local DragonBuilder = require(Shared:WaitForChild("DragonBuilder"))
+local BuildingBuilder = require(Shared:WaitForChild("BuildingBuilder"))
+
+local PlotService = {}
+
+local plotsFolder = workspace:WaitForChild("DragonHaven"):WaitForChild("Plots")
+
+local NEST_SPOTS = { Vector3.new(-5, 2.85, 2), Vector3.new(5, 2.85, 2), Vector3.new(0, 2.85, -4) }
+local SANCTUARY_SPOT = Vector3.new(0, 3.2, 0)
+local newPart = BuildingBuilder.NewPart
+
+local plotOwner = {} -- plot -> player
+local playerPlot = {} -- player -> plot
+local buildingRefs = {} -- player -> { [id] = { model, label, prompt, crops, cf, stage } }
+local staticRefs = {} -- player -> { hatcheryLabel, sanctuaryLabel }
+
+local function billboard(adornee, offsetY, w, h, maxDist)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "DH_Label"
+	gui.Size = UDim2.fromOffset(w, h)
+	gui.StudsOffset = Vector3.new(0, offsetY, 0)
+	gui.MaxDistance = maxDist or 90
+	gui.LightInfluence = 0
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.25
+	label.Text = ""
+	label.Parent = gui
+	gui.Parent = adornee
+	return label
+end
+
+local function addPrompt(att, owner, action, key, actionText, objectText, keyCode, padKey)
+	local p = Instance.new("ProximityPrompt")
+	p.ActionText = actionText
+	p.ObjectText = objectText or ""
+	p.KeyboardKeyCode = keyCode or Enum.KeyCode.E
+	p.GamepadKeyCode = padKey or Enum.KeyCode.ButtonX
+	p.HoldDuration = 0
+	p.MaxActivationDistance = 16
+	p.RequiresLineOfSight = false
+	p:SetAttribute("DH_Owner", owner.UserId)
+	p:SetAttribute("DH_Action", action)
+	if key then
+		p:SetAttribute("DH_Slot", key)
+	end
+	p.Parent = att
+	return p
+end
+
+local function newAttachment(parent, pos)
+	local att = Instance.new("Attachment")
+	att.Name = "DH_Prompt"
+	att.Position = pos
+	att.Parent = parent
+	return att
+end
+
+local function dynamicFolder(plot, name)
+	local dyn = plot:FindFirstChild("Dynamic")
+	local folder = dyn:FindFirstChild(name)
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = name
+		folder.Parent = dyn
+	end
+	return folder
+end
+
+----------------------------------------------------------------------
+-- Cultures
+----------------------------------------------------------------------
+
+local function renderCrops(folder, cf, crop, stage)
+	folder:ClearAllChildren()
+	if stage == 0 or not crop then
+		return
+	end
+	local green = Color3.fromRGB(80, 170, 60)
+	for _, x in ipairs(BuildingBuilder.CropX) do
+		for _, z in ipairs(BuildingBuilder.CropZ) do
+			local base = cf * CFrame.new(x, 1.2, z)
+			if stage == 1 then
+				newPart(folder, base * CFrame.new(0, 0.4, 0), { Name = "Sprout", Size = Vector3.new(0.5, 0.8, 0.5), Color = green, CanCollide = false })
+			elseif stage == 2 then
+				newPart(folder, base * CFrame.new(0, 1, 0), { Name = "Stem", Size = Vector3.new(0.7, 2, 0.7), Color = green, CanCollide = false })
+			else
+				newPart(folder, base * CFrame.new(0, 0.8, 0), { Name = "Stem", Size = Vector3.new(0.5, 1.6, 0.5), Color = green, CanCollide = false })
+				newPart(folder, base * CFrame.new(0, 2, 0), { Name = "Fruit", Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.6, 1.6), Color = crop.color, CanCollide = false })
+			end
+		end
+	end
+end
+
+local function farmStage(b, now)
+	if not b.crop then
+		return 0
+	end
+	local crop = Config.CropById[b.crop]
+	local left = (b.readyAt or 0) - now
+	if left <= 0 then
+		return 3
+	end
+	return left <= crop.time / 2 and 2 or 1
+end
+
+----------------------------------------------------------------------
+-- Attribution des îles
+----------------------------------------------------------------------
+
+local function setSign(plot, text)
+	local sign = plot:FindFirstChild("OwnerSign")
+	if sign then
+		for _, d in ipairs(sign:GetDescendants()) do
+			if d:IsA("TextLabel") then
+				d.Text = text
+			end
+		end
+	end
+end
+
+function PlotService.Assign(player)
+	local plots = plotsFolder:GetChildren()
+	table.sort(plots, function(a, b)
+		return (a:GetAttribute("PlotIndex") or 0) < (b:GetAttribute("PlotIndex") or 0)
+	end)
+	for _, plot in ipairs(plots) do
+		if not plotOwner[plot] then
+			plotOwner[plot] = player
+			playerPlot[player] = plot
+			buildingRefs[player] = {}
+			staticRefs[player] = {}
+			plot:SetAttribute("OwnerUserId", player.UserId)
+
+			local dyn = Instance.new("Folder")
+			dyn.Name = "Dynamic"
+			dyn.Parent = plot
+			setSign(plot, player.DisplayName .. "'s Island")
+
+			local refs = staticRefs[player]
+			local hBase = plot.Hatchery.Base
+			addPrompt(newAttachment(hBase, Vector3.new(0, 3, -9)), player, "hatchery", nil, "Open", "Hatchery")
+			refs.hatcheryLabel = billboard(hBase, 8, 260, 110)
+
+			local sBase = plot.Sanctuary.Base
+			addPrompt(newAttachment(sBase, Vector3.new(0, 3, -9)), player, "sanctuary", nil, "Open", "Breeding")
+			refs.sanctuaryLabel = billboard(sBase, 15, 240, 70)
+
+			local counter = plot.Shop.Counter
+			addPrompt(newAttachment(counter, Vector3.new(0, 1, -2.5)), player, "shop", nil, "Shop", "Dragon Eggs")
+			return plot
+		end
+	end
+	return nil
+end
+
+function PlotService.Release(player)
+	local plot = playerPlot[player]
+	if not plot then
+		return
+	end
+	local dyn = plot:FindFirstChild("Dynamic")
+	if dyn then
+		dyn:Destroy()
+	end
+	for _, d in ipairs(plot:GetDescendants()) do
+		if d.Name == "DH_Prompt" or d.Name == "DH_Label" then
+			d:Destroy()
+		end
+	end
+	setSign(plot, "Free Island")
+	plot:SetAttribute("OwnerUserId", nil)
+	plotOwner[plot] = nil
+	playerPlot[player] = nil
+	buildingRefs[player] = nil
+	staticRefs[player] = nil
+end
+
+function PlotService.GetSpawn(player)
+	local plot = playerPlot[player]
+	-- 10 studs vers l'intérieur de l'île pour que la caméra ne passe pas derrière l'arche d'entrée
+	return plot and plot.Spawn.CFrame * CFrame.new(0, 0, 10) * CFrame.Angles(0, math.pi, 0)
+end
+
+----------------------------------------------------------------------
+-- Rendu
+----------------------------------------------------------------------
+
+function PlotService.RemoveBuilding(player, id)
+	local refs = buildingRefs[player]
+	local old = refs and refs[id]
+	if old then
+		old.model:Destroy()
+		refs[id] = nil
+	end
+end
+
+function PlotService.RenderBuilding(player, data, id, now)
+	local plot = playerPlot[player]
+	if not plot or not buildingRefs[player] then
+		return
+	end
+	PlotService.RemoveBuilding(player, id)
+	local b = data.buildings[id]
+	if not b then
+		return
+	end
+
+	local model, parts = BuildingBuilder.Build(b.kind, b.element, b.level)
+	model.Name = "Building" .. id
+	local cf = Grid.PlotOrigin(plot) * Grid.LocalCFrame(b.kind, b.x, b.z, b.rot)
+	model:PivotTo(cf)
+	local ref = { model = model, cf = cf }
+	local title = Config.BuildingTitle(b)
+	local att = newAttachment(parts.base, Vector3.new(0, 2.5, -11))
+	ref.label = billboard(parts.sign, 3.5, 230, 70)
+
+	if b.kind == "habitat" then
+		addPrompt(att, player, "collect", id, "Collect gold", title)
+		addPrompt(att, player, "building", id, "Manage", title, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
+		for i, dragonId in ipairs(Config.HabitatDragons(data, id)) do
+			local spot = BuildingBuilder.DragonSpots[i]
+			if spot then
+				local dragon = data.dragons[dragonId]
+				local def = Config.Dragons[dragon.species]
+				local dm = DragonBuilder.Build(dragon.species, dragon.level)
+				dm:SetAttribute("Level", dragon.level)
+				dm.Name = "Dragon" .. dragonId
+				dm.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+				dm:PivotTo(cf * CFrame.new(spot))
+				local tag = billboard(dm.PrimaryPart, 4.5, 170, 28, 70)
+				tag.Text = Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level
+				tag.TextColor3 = Config.Rarities[def.rarity].color
+				CollectionService:AddTag(dm, "DH_Dragon")
+				dm.Parent = model
+			end
+		end
+	else
+		ref.crops = parts.crops
+		ref.stage = -1
+		ref.prompt = addPrompt(att, player, "building", id, "Plant", title)
+	end
+	model.Parent = dynamicFolder(plot, "Buildings")
+	buildingRefs[player][id] = ref
+	PlotService.UpdateBuilding(player, data, id, now)
+end
+
+-- Terrains pas encore débloqués : plaque sombre, bordure, panneau et prompt « Agrandir »
+function PlotService.RenderZones(player, data)
+	local plot = playerPlot[player]
+	if not plot then
+		return
+	end
+	local folder = dynamicFolder(plot, "Zones")
+	folder:ClearAllChildren()
+	local origin = Grid.PlotOrigin(plot)
+	local cell = Config.GridCell
+	for _, zone in ipairs(Config.Zones) do
+		if not Config.ZoneUnlocked(data, zone) then
+			local w, d = (zone.x1 - zone.x0) * cell, (zone.z1 - zone.z0) * cell
+			local center = origin * CFrame.new((zone.x0 + zone.x1) / 2 * cell, 0, (zone.z0 + zone.z1) / 2 * cell)
+			local model = Instance.new("Model")
+			model.Name = "Zone_" .. zone.id
+			local common = { CanCollide = false, CanQuery = false, CastShadow = false, Material = Enum.Material.SmoothPlastic }
+			local plate = newPart(model, center * CFrame.new(0, 0.12, 0), {
+				Name = "Plate", Size = Vector3.new(w, 0.2, d), Color = Color3.fromRGB(40, 40, 60), Transparency = 0.45,
+				CanCollide = false, CanQuery = false, CastShadow = false, Material = Enum.Material.SmoothPlastic,
+			})
+			local border = Color3.fromRGB(255, 175, 40)
+			for _, s in ipairs({ -1, 1 }) do
+				local props = table.clone(common)
+				props.Name, props.Color, props.Size = "Border", border, Vector3.new(w, 0.3, 0.5)
+				newPart(model, center * CFrame.new(0, 0.2, s * (d / 2 - 0.25)), props)
+				props = table.clone(common)
+				props.Name, props.Color, props.Size = "Border", border, Vector3.new(0.5, 0.3, d)
+				newPart(model, center * CFrame.new(s * (w / 2 - 0.25), 0.2, 0), props)
+			end
+			local label = billboard(plate, 5, 220, 70, 110)
+			label.Text = string.format("🔒 %s\n💰 %d · Level %d", zone.name, zone.cost, zone.minLevel or 1)
+			label.TextColor3 = Color3.fromRGB(255, 225, 120)
+			addPrompt(newAttachment(plate, Vector3.new(0, 2.5, 0)), player, "expand", zone.id, "Expand", zone.name)
+			model.Parent = folder
+		end
+	end
+end
+
+function PlotService.RenderHatchery(player, data, now)
+	local plot = playerPlot[player]
+	if not plot then
+		return
+	end
+	local old = plot.Dynamic:FindFirstChild("HatcheryEggs")
+	if old then
+		old:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "HatcheryEggs"
+	local base = plot.Hatchery.Base
+	for i, egg in ipairs(data.eggs) do
+		local spot = NEST_SPOTS[i]
+		if spot then
+			local em = DragonBuilder.BuildEgg(egg.species)
+			em.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+			em:PivotTo(base.CFrame * CFrame.new(spot))
+			-- heure (serveur) d'éclosion : le client affiche la version fissurée une fois l'heure passée
+			em:SetAttribute("ReadyAt", egg.readyAt)
+			CollectionService:AddTag(em, "DH_IdleEgg") -- flottement côté client (EggIdle)
+			em.Parent = folder
+		end
+	end
+	folder.Parent = plot.Dynamic
+	PlotService.UpdateStatic(player, data, now)
+end
+
+function PlotService.RenderSanctuary(player, data, now)
+	local plot = playerPlot[player]
+	if not plot then
+		return
+	end
+	local old = plot.Dynamic:FindFirstChild("SanctuaryEgg")
+	if old then
+		old:Destroy()
+	end
+	if data.breeding then
+		local egg = DragonBuilder.BuildEgg(nil)
+		egg.Name = "SanctuaryEgg"
+		egg.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		egg:PivotTo(plot.Sanctuary.Base.CFrame * CFrame.new(SANCTUARY_SPOT))
+		CollectionService:AddTag(egg, "DH_IdleEgg")
+		egg.Parent = plot.Dynamic
+	end
+	PlotService.UpdateStatic(player, data, now)
+end
+
+function PlotService.RenderAll(player, data, now)
+	for id in pairs(data.buildings) do
+		PlotService.RenderBuilding(player, data, id, now)
+	end
+	PlotService.RenderZones(player, data)
+	PlotService.RenderHatchery(player, data, now)
+	PlotService.RenderSanctuary(player, data, now)
+end
+
+----------------------------------------------------------------------
+-- Mise à jour des textes (chaque seconde)
+----------------------------------------------------------------------
+
+function PlotService.UpdateBuilding(player, data, id, now)
+	local ref = buildingRefs[player] and buildingRefs[player][id]
+	local b = data.buildings[id]
+	if not ref or not b then
+		return
+	end
+	local title = Config.BuildingTitle(b) .. " · Lv " .. b.level
+	if b.kind == "habitat" then
+		local stats = Config.HabitatStats(b)
+		local count = #Config.HabitatDragons(data, id)
+		local gold = math.floor(Config.HabitatGold(data, id, now))
+		ref.label.Text = string.format("%s\n💰 %d/%d · 🐉 %d/%d", title, gold, stats.goldCap, count, stats.capacity)
+	elseif b.kind == "farm" then
+		local stage = farmStage(b, now)
+		local crop = b.crop and Config.CropById[b.crop]
+		if stage == 0 then
+			ref.label.Text = title .. "\nReady to plant"
+		elseif stage == 3 then
+			ref.label.Text = crop.icon .. " " .. crop.name .. "\nReady to harvest!"
+		else
+			ref.label.Text = crop.icon .. " " .. crop.name .. "\n⏱ " .. Config.FormatTime(b.readyAt - now)
+		end
+		if ref.stage ~= stage then
+			ref.stage = stage
+			renderCrops(ref.crops, ref.cf, crop, stage)
+			ref.prompt.ActionText = stage == 3 and "Harvest" or (stage == 0 and "Plant" or "View")
+		end
+	end
+end
+
+function PlotService.UpdateStatic(player, data, now)
+	local refs = staticRefs[player]
+	if not refs then
+		return
+	end
+	local lines = { string.format("🥚 Hatchery (%d/%d)", #data.eggs, Config.HatcheryCapacity) }
+	for _, egg in ipairs(data.eggs) do
+		local name = Config.Dragons[egg.species].name
+		local left = egg.readyAt - now
+		table.insert(lines, name .. " : " .. (left > 0 and Config.FormatTime(left) or "ready!"))
+	end
+	if #data.eggs == 0 then
+		table.insert(lines, "Buy eggs at the shop")
+	end
+	refs.hatcheryLabel.Text = table.concat(lines, "\n")
+
+	local br = data.breeding
+	local status
+	if not br then
+		status = "Pick 2 dragons, level " .. Config.BreedMinLevel .. "+"
+	elseif br.readyAt <= now then
+		status = "Egg ready!"
+	else
+		status = "⏱ " .. Config.FormatTime(br.readyAt - now)
+	end
+	refs.sanctuaryLabel.Text = "💞 Breeding\n" .. status
+end
+
+function PlotService.UpdateAll(player, data, now)
+	local refs = buildingRefs[player]
+	if not refs then
+		return
+	end
+	for id in pairs(refs) do
+		PlotService.UpdateBuilding(player, data, id, now)
+	end
+	PlotService.UpdateStatic(player, data, now)
+end
+
+return PlotService

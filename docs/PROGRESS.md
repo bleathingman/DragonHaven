@@ -1,0 +1,438 @@
+# Avancement
+
+## 2026-12-15 : phase 3, première partie (anglais, 10 éléments, livre, stades)
+Décisions de l'utilisateur, prises au lancement de la phase 3 :
+- tout le jeu passe en anglais ;
+- les dragons seront modélisés dans Blender en pièces séparées et animés en code, sans squelette ;
+- les hybrides sont conservés.
+
+- **Langue :** tous les textes affichés au joueur sont en anglais :
+  - menus, toasts et messages du serveur ;
+  - panneaux et prompts des îles ;
+  - le leaderstat `Niveau` devient `Level` ;
+  - les 18 textes posés dans la place : « Egg Shop » et « Free Island ».
+
+  Les commentaires du code restent en français.
+- **`Config` :**
+  - **10 éléments** (Fire, Water, Nature, Earth, Electric, Ice, Wind, Light, Shadow, Arcane). Chacun a :
+    - un emoji et ses couleurs ;
+    - un prix d'habitat ;
+    - un niveau joueur requis : 1 pour les 4 premiers, puis 4, 5, 7, 9, 11 et 13 ;
+    - son œuf 3D ;
+    - une liste `strong` pour la table d'efficacité : `Config.Effectiveness(attaquant, cible)` renvoie ×1,5, ×0,67 ou ×1, pour le combat de la phase 5.
+  - **6 raretés** (Common → Mythic), avec poids de croisement, valeur de vente et multiplicateur de stats. Aucune espèce n'est Mythic pour l'instant.
+  - **10 espèces de base :**
+    - Emberwing, Aquafin, Thornback, Stonehorn ;
+    - Voltwing, Frostbite, Skydancer (Uncommon) ;
+    - Solarius, Nightfang (Rare) ;
+    - Arcanis (Epic).
+    
+    Chacune a son prix d'œuf, son temps d'éclosion, ses stats de base et sa description.
+  - **7 hybrides conservés et renommés :** Vaporis, Magmor, Cinderbloom, Mirescale, Lilyfin, Mossboulder et Prismora (Legendary).
+  - **Stades de croissance** dans `Config.Stages` : Baby (Lv 1), Juvenile (Lv 4), Adult (Lv 7). Chacun a son échelle et son bonus de stats. Ajouter un stade = ajouter une ligne.
+  - **`Config.DragonStats`** calcule les stats : base × rareté × stade × niveau.
+- **Sauvegarde v3 :**
+  - migration v2 → v3 : espèces et éléments renommés, livre rempli avec les dragons possédés ;
+  - nouveaux champs des dragons : `nickname`, `source` et `born` ;
+  - `book` : pour chaque espèce, la date de découverte, l'origine et le nombre d'éclosions.
+- **Serveur :**
+  - **Œufs et habitats** verrouillés par niveau joueur.
+  - **Livre des dragons** rempli à chaque éclosion, avec le message « New species in your Dragon Book 📖 ».
+  - **Message d'évolution** quand un dragon change de stade.
+  - **Surnoms :** action `renameDragon`.
+    - Le texte est filtré par `TextService` puis `GetNonChatStringForBroadcastAsync`.
+    - Un renommage par minute, 20 caractères au maximum.
+    - Les surnoms sont filtrés à nouveau à chaque arrivée du joueur.
+    - Le surnom s'affiche au-dessus du dragon sur l'île.
+- **Client :**
+  - **Bouton 📖 Book :**
+    - progression X/17 ;
+    - cartes des espèces découvertes, silhouettes noires avec un indice (« Egg shop · Lv 7 », « Breeding ») pour les autres ;
+    - fiche par espèce : les 3 stades côte à côte, description, stats de base, découverte.
+  - **Fiche d'un dragon** (bouton Info) :
+    - grand aperçu ;
+    - stade et prochain palier ;
+    - stats, description, date et origine ;
+    - boutons Feed et Release, champ Rename.
+  - **Animation d'évolution** (`Hatch.Evolve`) : l'ancien stade tourne et clignote, flash, puis le nouveau stade avec rayons, confettis et « X grew into a Juvenile! ». Le panneau se ferme pendant l'animation, puis la fiche revient.
+  - **Boutique et Construire :** les 10 éléments sont affichés ; ceux qui sont verrouillés montrent « ⭐ Lv X ».
+- **Modèles (prototype en pièces, en attendant Blender) :**
+  - les stades changent les proportions : un bébé a une tête plus grosse, des ailes, des cornes et une queue plus petites ;
+  - les 6 nouveaux habitats ont chacun leur décor :
+    - Electric : pylônes et éclairs ;
+    - Ice : glace et cristaux ;
+    - Wind : éoliennes ;
+    - Light : colonnes et soleil ;
+    - Shadow : flèches de pierre et brume violette ;
+    - Arcane : cercle et cristaux.
+- **Tests en Play** sur la vraie sauvegarde, par les vrais boutons et le vrai remote :
+  - migration v2 → v3 : 11 dragons conservés et renommés, 4 habitats traduits, œuf traduit, livre à 4 espèces ✅ ;
+  - livre : 4/17, cartes et silhouettes, fiche Emberwing avec les 3 stades ✅ ;
+  - fiche de Stonehorn : renommé « Pebble » en tapant au clavier. Texte filtré, enregistré, affiché au-dessus du dragon dans le monde, et toujours là après redémarrage ✅ ;
+  - protections ✅ :
+    - nouveau renommage refusé (« Wait 53s ») ;
+    - nom de 30 caractères refusé ;
+    - Arcanis refusé (« Reach level 13 ») ;
+    - Voltwing accepté au niveau 12 ;
+  - évolution ✅ :
+    - Stonehorn passe niveau 4 et devient Juvenile ;
+    - Emberwing passe de 5 à 7 et devient Adult : animation, toast, puis la fiche revient au niveau 7 ;
+  - habitat Electric construit par le remote, avec son décor ✅. Les 5 autres décors ont été vérifiés visuellement en Edit ✅ ;
+  - Voltwing éclos dans l'habitat Electric : « New species in your Dragon Book 📖 », livre à 5 espèces ✅ ;
+  - console : aucune nouvelle erreur ✅.
+- **Corrigé pendant les tests :**
+  - le panneau masquait l'animation d'évolution ;
+  - « a Adult » devient « an Adult » ;
+  - les pièces tournées des décors perdaient leur rotation.
+- **Reste à faire pour la phase 3 :**
+  - les modèles Blender des 10 espèces : silhouette propre à chacune, pièces séparées ;
+  - les animations par pièce (ailes, queue, tête).
+
+  Pour l'instant, toutes les espèces partagent encore la silhouette prototype : seule la couleur change.
+- **Save de test :**
+  - environ 20 000 pièces d'or et 1 600 de nourriture, ajoutées par l'outil de debug ;
+  - un habitat Electric et un Voltwing ;
+  - Stonehorn s'appelle « Pebble ».
+
+## 2026-12-15 : œuf fissuré et animation d'éclosion
+- Blender, `tools/blender/make_egg_crack_kit.py` → `assets/models/EggCrackKit.fbx` (environ 8,5k triangles). Un seul kit sert aux 10 œufs, recoloré en jeu :
+  - `Cracks` : fissures en zigzag avec ramifications, légèrement au-dessus de la coque ;
+  - `TopShell` et `BottomShell` : les deux demi-coquilles, découpées en dents de scie.
+- `EggEffects` :
+  - `CrackColor(kind)` : couleur Glow de l'œuf ;
+  - `AddCracks(model)` : fissures en Neon, mises à l'échelle du corps de l'œuf ;
+  - `BuildHalves(model)` : demi-coquilles dans la couleur et la matière de la coque.
+- `PlotService.RenderHatchery` pose l'attribut `ReadyAt`, l'heure serveur de fin d'incubation.
+- `EggIdle` (client) : une fois `ReadyAt` passé, l'œuf se fissure et tremble toutes les 2,2 s en basculant sur sa base.
+- `src/client/Hatch.luau`, `Hatch.Play(species)`, lancé quand l'action serveur `placeEgg` réussit. C'est purement visuel : le serveur a déjà validé l'éclosion. Déroulé :
+  - fond assombri ;
+  - l'œuf secoué de plus en plus fort, puis fissuré ;
+  - flash blanc, la coquille s'ouvre ;
+  - le dragon grandit avec un rebond, entouré de rayons tournants et de confettis ;
+  - « Braise est né ! » avec la rareté en couleur ;
+  - bouton « Super ! », fermeture automatique après environ 9 s.
+- Test en Play, en appelant `Hatch.Play` directement :
+  - Braise : dragon, nom, rareté et bouton affichés ✅ ;
+  - Ondine : œuf Aqua au centre pendant les secousses ✅ ;
+  - un nouvel appel ferme proprement l'animation en cours ✅ ;
+  - console : aucune nouvelle erreur ✅.
+- Kit importé et préparé dans `ReplicatedStorage.DragonHavenAssets.EggCrackKit` (hors Rojo, à enregistrer avec Ctrl+S) :
+  - à l'import, le kit arrive debout, à environ 100 fois la taille voulue ;
+  - centré sur l'origine, pivot à l'identité, sans PrimaryPart ;
+  - mis à 2,87 studs de haut, la hauteur de la coque Ember, pour que les deux moitiés recouvrent exactement l'œuf ;
+  - pièces ancrées, sans collision, sans touch, query ni ombre.
+- Retouches après le premier test :
+  - le panneau Éclosoir se ferme pendant l'animation, puis revient s'il reste des œufs (`Hatch.Play(species, onDone)`) ;
+  - la caméra cadre d'abord l'œuf en gros plan, puis recule à l'ouverture pour montrer le dragon ;
+  - fond plus sombre.
+- Test complet en Play, par le vrai parcours : touche E sur la couveuse, « Placer », puis « Choisir » :
+  - Edit : fissures posées sur Ember, Aqua, Terra, Verdant et Astral, chacune dans la couleur de son œuf ; les moitiés de coquille recouvrent bien l'œuf ✅ ;
+  - couveuse : les 3 œufs prêts sont fissurés côté client (or, cyan, vert) et tremblent ✅ ;
+  - Braise puis Ondine éclos par le vrai remote (toast « … a éclos ! », couveuse passée de 3 à 2 puis 1 œuf) ✅ ;
+  - chronologie relevée par un script client : fissures à environ 1,3 s, moitiés de coquille à environ 2,7 s, effacées vers 3,6 s, dragon qui grandit avec un rebond (0,87, puis 0,92, puis 0,88), panneau caché pendant l'animation et revenu ensuite ✅ ;
+  - captures : œuf fissuré en gros plan pendant les secousses, puis dragon, nom, rareté et bouton ✅. L'ouverture de la coquille dure moins d'une seconde, aucune capture ne l'a saisie ; seul le relevé du script la confirme ;
+  - console : aucune nouvelle erreur ✅.
+- Save de test : Braise et Ondine placés en habitat ; il reste 1 œuf (Fougère) dans la couveuse.
+
+## 2026-12-15 : œufs 3D branchés dans la boutique, la couveuse et le sanctuaire
+- Les 10 modèles sont rangés dans `ReplicatedStorage.DragonHavenAssets.Eggs` (`Ember`, `Aqua`…). Ce dossier est hors Rojo : `$ignoreUnknownInstances` le protège, mais il ne vit que dans la place, il faut donc l'enregistrer.
+- Préparation des modèles :
+  - redressés : l'import les avait couchés sur l'axe Z, sommet vers -Z ;
+  - ornements tournés vers -Z, l'avant du modèle ;
+  - corps de l'œuf de 2,6 studs, soit environ 2,9 studs avec les détails, la taille de l'ancien œuf ;
+  - pivot au centre du corps, sans PrimaryPart ;
+  - pièces ancrées, sans collision, sans touch ni query ;
+  - styles appliqués par `EggEffects`.
+- `Config` :
+  - `ElementEggs` : Feu → Ember, Eau → Aqua, Terre → Terra, Plante → Verdant ;
+  - `MysteryEgg` = Astral, pour l'œuf de croisement ;
+  - `EggKind(species)` : un dragon pond l'œuf de son premier élément.
+- `DragonBuilder.BuildEgg` clone le modèle du bon élément. Si les modèles ne sont pas dans la place, il reprend l'ancien œuf en pièces simples.
+- `PlotService` : les œufs de la couveuse et du sanctuaire sont tagués `DH_IdleEgg`, ils flottent donc côté client.
+- Comptoir des boutiques, sur les 6 plots : les 3 œufs décoratifs en pièces sont remplacés par des Ember, Aqua et Terra à demi-taille, qui flottent. 18 œufs au total.
+- La vitrine provisoire posée sur l'île du Plot6 est retirée : les modèles ont été déplacés dans ReplicatedStorage.
+- Test en Play :
+  - achat de Braise, Ondine et Fougère par le vrai remote : couveuse avec Ember, Aqua et Verdant, effets actifs et tag ✅ ;
+  - capture : les œufs sont debout dans les nids ✅ ;
+  - menu Boutique ouvert par un vrai clic : les vignettes montrent Ember, Aqua, Terra et Verdant ✅ ;
+  - aucune nouvelle erreur dans la console ✅.
+- Limites :
+  - les particules ne s'affichent pas dans les ViewportFrame (limite Roblox) ;
+  - dans sa vignette, Aqua ressort surtout en cyan, à cause du Neon ;
+  - version fissurée : voir l'entrée « œuf fissuré » au-dessus ;
+  - les éléments sans dragon en jeu (Volt, Frost, Zephyr, Solstice, Umbral) attendent la phase 3.
+- Le save de test a maintenant 3 œufs dans la couveuse et environ 1 357 pièces d'or.
+
+## 2026-12-15 : les 9 autres œufs refaits au niveau de l'Ember V2
+- Chaque œuf a une structure de coque différente, avec le cœur lumineux visible à travers :
+
+  | Œuf | Coque | Ornements | Détails réguliers |
+  |---|---|---|---|
+  | Aqua | bandes ondulées | crêtes de vague | perles |
+  | Verdant | écailles en losange | bouquets de feuilles | fleurs |
+  | Terra | grosses plaques de pierre | grappes de cristaux ambre | galets |
+  | Volt | segments en zigzag | éclairs | rivets en cuivre |
+  | Frost | facettes de glace plates | flocons | éclats de glace |
+  | Zephyr | bandes en spirale | tourbillons | plumes |
+  | Solstice | appareillage décalé | gerbes de rayons et halo | gemmes |
+  | Umbral | côtes ondulées | croissants | pointes |
+  | Astral | 3 bandes, dont des tablettes gravées de runes | cristaux et anneau en orbite | étoiles |
+
+- Points communs repris de l'Ember :
+  - silhouette légèrement bosselée (`make_bumps`) ;
+  - coque épaisse et biseautée, avec du relief ;
+  - 2 ornements près du sommet (`emblem_pair`) ;
+  - détails en disposition régulière, 6 en bas et 3 plus haut (`studs`).
+- `egg_common.py` gagne `patch_shell` : une coque faite de morceaux aux bords nets, définis par une fonction (theta, z). Il gagne aussi `tongue`, `fan`, `glow_core`, `surf`, `smooth_angle` et l'option `dome` de `plate_shell`.
+- Triangles :
+  - Terra : ~2 200 ;
+  - Frost : ~4 000 ;
+  - Astral : ~7 500 ;
+  - les 6 autres œufs : ~10 900 à 12 700.
+  - Le budget « < 10 k » passe à « ~13 k par œuf ». Chaque pièce est une MeshPart séparée, bien sous la limite Roblox de 20 k triangles par maillage.
+- `EggEffects` : couleurs et matériaux mis à jour pour les nouvelles pièces des 10 œufs.
+- Vérifié sur les aperçus Blender (planche des 10 : `assets/models/AllEggs_preview.png`).
+- Les 10 œufs ont été importés dans Studio par l'utilisateur. Claude les a mis à la même taille (cœur de 2 studs, œuf d'environ 2,2 studs) et alignés dans `Workspace` (x de 88 à 120, z = -171,6, sur l'île du Plot6, en vitrine provisoire). Il leur a aussi appliqué `EggEffects.Apply` et le tag `DH_IdleEgg`.
+- Test en Play : les 10 œufs flottent (amplitude de 0,19 à 0,29 stud) et leurs émetteurs sont actifs ✅. Aucune nouvelle erreur dans la console ✅.
+- Plot6 supprimé par erreur dans Studio, puis reconstruit :
+  - copie du Plot5, tournée de -60° autour du centre ;
+  - `PlotIndex` = 6 ;
+  - Origin en (120, 4, -207,8), tourné vers le hub ✅ ;
+  - 131 descendants, comme les autres plots ✅.
+
+## 2026-12-15 : Ember Egg v2
+- Refait d'après la fiche « FIRE — EMBER EGG » de l'utilisateur. Script : `tools/blender/make_ember_egg.py`. Sortie : `assets/models/EmberEgg.fbx` (~5 200 triangles) et l'aperçu.
+- Le modèle a 4 pièces :
+  - `Shell` : coque volcanique cramoisi sombre, faite de plaques irrégulières (les cellules sont décalées puis fusionnées deux à deux) avec une silhouette légèrement bosselée.
+  - `Glow` : magma orange sous les fissures, en Neon.
+  - `Spikes` : 7 petites pointes d'obsidienne courbées.
+  - `Flames` : 2 ornements en flamme à 3 langues près du sommet.
+- Il n'y a plus de couronne de flammes à la base, puisque la fiche demande un œuf sans socle.
+- `egg_common.plate_shell` gagne trois options : `irregular`, `merge` et `deform`.
+- `EggEffects` : le style Ember est mis à jour pour les nouvelles pièces. Les braises montent de la coque et de petites flammes sortent des ornements.
+- Vérifié sur l'aperçu Blender. La nouvelle version n'est pas encore importée : il faut d'abord remplacer l'ancien `EmberEgg` dans Studio.
+- Retouches après avis (note 8,5/10, « à conserver comme référence V2 ») :
+  - fissures : nouvelle pièce `LavaEdge`, faite des mêmes cellules en plus fin et un peu sous la coque. Le magma est maintenant doré au centre et bordé d'orange. Fissures un peu plus larges (gap 0,03).
+  - ornements : vraies petites flammes, avec une base ronde et une pointe en S. Les langues latérales s'enroulent dans le sens opposé.
+  - pointes : disposition régulière, 6 en couronne basse et 3 plus haut, toutes courbées vers le haut.
+  - résultat : environ 8 000 triangles, 5 pièces (Shell, LavaEdge, Glow, Spikes, Flames).
+- **Décision :** l'Ember Egg V2 sert de référence artistique pour les 9 autres œufs. Ils doivent avoir la même finition, la même forme générale et la même stylisation, et pas seulement d'autres couleurs.
+
+## 2026-12-15 : les 10 œufs modélisés, effets et flottement
+- 6 nouveaux œufs, designs originaux. Scripts `tools/blender/make_<nom>_egg.py`. Sorties : `assets/models/<Nom>Egg.fbx` et `_preview.png`.
+  - Volt (~3 600 triangles) : coque bleu nuit, éclairs jaunes en zigzag, ceinture et bornes en cuivre.
+  - Frost (~3 500) : coque bleu glacier, calotte de neige avec stalactites, éclats de glace.
+  - Zephyr (~9 100) : coque menthe, courants d'air en spirale qui finissent en boucle, plumes.
+  - Solstice (~5 800) : coque ivoire, ceinture et rayons dorés, halo flottant, soleil.
+  - Umbral (~8 600) : coque noire violacée, veines violettes, pointes sombres.
+  - Astral (~3 800) : coque indigo, runes lumineuses, anneau en orbite, cristaux roses.
+- `egg_common.py` gagne des briques communes : cristal, tore, chemin sur la coque, tube anguleux.
+- `src/shared/EggEffects.luau` (nouveau) : `EggEffects.Apply(model, kind)` applique à un œuf importé son style complet. Le style des 10 éléments est défini :
+  - matériau et couleur de chaque pièce ;
+  - une PointLight ;
+  - des ParticleEmitter avec les textures livrées avec Roblox (`rbxasset://textures/particles/...`, aucun ID d'asset inventé).
+  - La fonction passe aussi le modèle en `ModelStreamingMode.Atomic`.
+- Effets par élément :
+
+  | Œuf | Effets |
+  |---|---|
+  | Ember | braises qui montent, flammes à la base |
+  | Aqua | bulles |
+  | Verdant | pollen |
+  | Terra | poussière et reflets sur les cristaux |
+  | Volt | crépitements |
+  | Frost | flocons et brume froide |
+  | Zephyr | filets d'air et rotation plus rapide |
+  | Solstice | paillettes dorées |
+  | Umbral | fumée sombre et étincelles violettes |
+  | Astral | scintillements cyan et rose |
+
+- `src/client/EggIdle.luau` (nouveau, chargé par `init.client.luau`) : les Models tagués `DH_IdleEgg` flottent et tournent sur eux-mêmes, côté client uniquement.
+- Bug corrigé : avec le streaming, le client recevait le modèle avant ses pièces, et la hauteur de flottement calculée valait 0. Corrigé par le mode Atomic et un nouveau calcul de cette hauteur.
+- Test en Play :
+  - Ember, Aqua, Verdant et Terra flottent (amplitude de 0,16 à 0,25 stud) et tournent (environ 20°/s) ✅ ;
+  - leurs émetteurs sont actifs ✅ ;
+  - aucune nouvelle erreur dans la console ✅.
+- Pas encore fait :
+  - import des 6 nouveaux œufs dans Studio, puis `EggEffects.Apply` ;
+  - utilisation de ces modèles dans la couveuse et la boutique (aujourd'hui, `DragonBuilder.BuildEgg` y fait encore des œufs en pièces simples) ;
+  - version fissurée pour l'éclosion ;
+  - socle.
+
+## 2026-12-15 : Aqua, Verdant et Terra Egg, premières versions
+- Base commune pour les œufs : `tools/blender/egg_common.py`. Scripts : `make_aqua_egg.py`, `make_verdant_egg.py`, `make_terra_egg.py`. Les sorties sont dans `assets/models/` (un `.fbx` et un `_preview.png` par œuf).
+- Aqua (environ 8 500 triangles) :
+  - `Shell` : coque bleue lisse.
+  - `Glow` : 3 tourbillons qui montent autour de la coque, en Neon dans Roblox.
+  - `Decor` : crêtes de vagues à la base et quelques bulles.
+- Verdant (environ 8 900 triangles) :
+  - `Shell` : coque vert tendre.
+  - `Decor` : grandes feuilles à la base et une liane en spirale avec des petites feuilles.
+  - `Petals` : pétales roses des fleurs.
+  - `Glow` : cœurs jaunes des fleurs.
+- Terra (environ 2 100 triangles) :
+  - `Shell` : grosses plaques de pierre bombées.
+  - `Core` : fond sombre visible entre les plaques.
+  - `Glow` : grappes de cristaux ambre.
+  - `Decor` : cercle de rochers à la base.
+- Importés dans Studio par l'utilisateur. Claude les a mis à la taille de l'Ember (environ 2 studs), alignés à côté de lui et colorés. Résultat vérifié par capture d'écran :
+  - Aqua : coque SmoothPlastic bleue, tourbillons Neon cyan, une PointLight ;
+  - Verdant : coque vert clair, feuilles vert foncé, pétales roses, cœurs Neon jaunes ;
+  - Terra : plaques Sandstone, fond Slate, cristaux Glass ambre, rochers Slate gris, une PointLight.
+
+## 2026-12-15 : Ember Egg, couleurs dans Studio
+- L'utilisateur a importé l'Ember Egg dans Studio. Couleurs appliquées et vérifiées par capture d'écran :
+  - Shell : Basalt (62, 34, 30) ;
+  - Glow : Neon (255, 105, 20) ;
+  - Decor : Neon (255, 150, 45) ;
+  - PointLight de portée 8 dans Glow.
+
+## 2026-12-15 : Ember Egg (Feu), première version
+- Fait d'après la planche de concept du projet (10 œufs élémentaires). Script : `tools/blender/make_ember_egg.py`. Sortie : `assets/models/EmberEgg.fbx` (environ 7 720 triangles) et l'aperçu `EmberEgg_preview.png`.
+- Le modèle a 3 pièces :
+  - `Shell` : plaques de roche volcanique hexagonales, arrondies et épaissies.
+  - `Glow` : cœur de lave qu'on voit entre les plaques. Dans Roblox, il passera en matériau Neon.
+  - `Decor` : couronne de 9 flammes autour de la base.
+- Vérifié uniquement sur l'aperçu Blender. Pas encore importé ni testé dans Studio.
+- Reste à faire :
+  - la version fissurée pour l'éclosion ;
+  - le socle en pierre ;
+  - l'import dans Studio ;
+  - le flottement au repos et les particules côté client ;
+  - les œufs suivants : Aqua, Verdant, Terra, puis les 6 autres.
+
+## 2026-12-15 : premiers modèles Blender (prototype)
+- Les œufs sont générés par des scripts Python lancés avec Blender 5.3 en arrière-plan (`blender --background --python ...`), puis exportés en FBX dans `assets/models/`.
+- `DragonEgg.fbx` : œuf générique, en 2 pièces colorables (`EggShell`, `EggSpots`).
+- `DragonEgg_Feu.fbx` : œuf Feu Commun, design original avec une coquille braise et des fissures de lave (`EggCracks`, à passer en Neon dans Roblox).
+  - Défauts du rendu : les fissures paraissent plates et pâles, et le haut de l'œuf n'en a pas. À reprendre : partir du sommet, creuser les fissures.
+- Gamme prévue (design original, pas de copie de Dragon City) : un motif par élément (Feu fissures, Eau vagues, Terre plaques de roche, Plante liane) et un ornement selon la rareté (Rare : bande métallique, Légendaire : couronne de cristaux et halo).
+- Pas encore importé dans Studio : File → Import 3D, puis brancher le modèle dans `DragonBuilder.BuildEgg`.
+- Scripts Blender : `tools/blender/make_egg.py` et `make_egg_fire.py`.
+
+## 2026-12-15 : phase 2 terminée
+
+### Fait
+- **Grille libre** : cases de 4 studs, bâtiments 5×5 cases, rotation par quarts de tour. Le module partagé `src/shared/Grid.luau` sert à la fois au client (aperçu) et au serveur (validation).
+- **Zones** dans `Config.Zones` : Centre (gratuit), Prairie (750 💰, niv. 3), Côte Ouest et Côte Est (2000 💰, niv. 5). Les zones verrouillées s'affichent sur l'île avec un prompt « Agrandir ».
+- **Bâtiments** de niveau 1 à 3 (`Config.HabitatLevels` / `FarmLevels`), avec une apparence qui évolue :
+  - niveau 2 : boules dorées ;
+  - niveau 3 : bannière et gemme.
+- Les bâtiments peuvent être revendus pour 50 % de l'or investi.
+- **Mode placement** côté client (`src/client/Placement.luau`) :
+  - fantôme vert ou rouge et grille affichée ;
+  - commandes via l'Input Action System : clic, R, Q, manette A/Y/B et boutons tactiles.
+- **Sauvegarde** (`src/server/DataService.luau`) :
+  - verrou de session : le serveur qui écrit doit détenir le verrou, et reprend la main après ~12 s ou dès qu'un verrou a plus de 330 s ;
+  - migrations versionnées. La v1→v2 convertit les 8 emplacements en positions de grille.
+- **Découpage du code** :
+  - serveur : Main (démarrage), Net, Progression, DataService, PlotService, BuildingService, DragonService ;
+  - client : `init.client.luau`, `UI.luau`, `Placement.luau` ;
+  - partagé : `BuildingBuilder.luau` (modèles des bâtiments).
+- **Monde** : une pièce « Origin » par île (repère de la grille). Les 8 anciens emplacements (Slots) ont été supprimés et les arbres des côtés écartés. ⚠️ Ces changements sont dans la place : il faut l'enregistrer (Ctrl+S).
+
+### Tests (playtest Studio via MCP)
+| Test | Résultat |
+|---|---|
+| Migration d'une vraie sauvegarde v1 → v2 : or, XP, œuf et dragon conservés, bâtiments placés sur la grille | ✅ |
+| Zones verrouillées affichées avec prix et niveau requis | ✅ (capture) |
+| Menu Construire → Habitat Eau → fantôme rouge hors terrain, vert sur une case libre → clic → construit, 150 💰 débités, +10 XP | ✅ (vrais clics) |
+| Refus serveur : chevauchement, zone verrouillée, hors île, coordonnée non entière, rotation invalide, élément inconnu, or insuffisant, déplacement sur case occupée, bâtiment inexistant, amélioration sans le niveau requis, vente d'un habitat occupé, agrandissement sans le niveau requis, zone inconnue ou gratuite, ancienne action `sell` | ✅ (16 cas) |
+| Déplacement + rotation d'un bâtiment par le serveur | ✅ |
+| Avec 20 000 💰 et 3 000 XP donnés par `DH_Debug` : habitat niv. 1 → 2 → 3, refus au-delà ; ferme niv. 2 ; Prairie et Côte Ouest débloquées (refus du 2e achat) ; ferme construite dans la Prairie ; habitat tourné construit sur la Côte Ouest ; habitat vide revendu (+75 = 50 % de 150). Or final exact : 15 239 | ✅ |
+| Rendu : terrains débloqués sans plaque, Côte Est encore verrouillée, boules dorées et bannière du niveau 3 | ✅ (capture) |
+| Fenêtre d'un habitat (touche F) : or 170/4000, dragons 2/5, « niveau maximum », boutons Déplacer et Vendre | ✅ (capture) |
+| Bouton Déplacer : fantôme niv. 3, original et dragons masqués, quadrillage sur 3 terrains ; Q annule et réaffiche l'original | ✅ (vrais clics) |
+| Menu Agrandir de la Côte Est (touche E) : taille, niveau requis, prix | ✅ (capture) |
+| Console sans erreur de script | ✅ |
+
+### Corrigé pendant les tests
+- `shared` n'est pas partagé avec la barre de commande MCP. L'accès de test est remplacé par `ServerStorage.DH_Debug` (Studio uniquement).
+- Est et Ouest étaient inversés vu depuis l'entrée.
+- Le fantôme est plus coloré (`FillTransparency` 0.35) et les panneaux des terrains verrouillés ne s'affichent qu'à 110 studs, pour ne plus se chevaucher au loin.
+- Message « Ferme construit(e) » remplacé par « Ferme construite ».
+
+### Non testé
+- Placement au tactile et à la manette (le code est en place, il faudrait tester avec l'émulateur de Studio).
+- Reprise du verrou entre deux vrais serveurs : impossible en Studio, où le verrou est repris tout de suite.
+
+### Remarque
+- La sauvegarde de test du développeur a été modifiée par les tests (niveau 11, 15 239 💰, terrains débloqués).
+
+## 2026-12-14 (suite) : Rojo, Git, nouvelle interface
+
+### Fait
+- Rokit 1.2.0 et Rojo 7.7.1 installés. Le plugin Rojo 7.7.1 est copié dans `%LOCALAPPDATA%\Roblox\Plugins`, car `rojo plugin install` ne trouvait pas Studio dans le registre.
+- Code exporté de Studio vers `src/`. Les tailles en octets sont identiques à Studio pour Config, DragonBuilder, Main et PlotService.
+- Interface réécrite dans le style « simulateur » Roblox (voir ARCHITECTURE.md), avec aperçus 3D des dragons et des œufs.
+- Dépôt Git initialisé.
+
+### Décisions
+- Noms des dragons : **on garde les noms français** (Braise, Ondine…).
+- Interface : style Roblox classique.
+- Modèles futurs : faits dans Blender, connecté plus tard, puis importés dans Roblox.
+
+### Tests (playtest Studio via MCP, après connexion de Rojo)
+| Test | Résultat |
+|---|---|
+| Rojo pousse les 5 scripts dans Studio (tailles vérifiées), monde intact | ✅ |
+| Une modification de fichier arrive dans Studio en moins d'1 s | ✅ |
+| Nouveau HUD : étoile de niveau, barre d'XP, monnaies, boutons de menu | ✅ (capture) |
+| Boutique : en-tête coloré, œufs en 3D, achat par un vrai clic, notification, boutons grisés si pas assez d'or | ✅ |
+| Menu Dragons : aperçu 3D du dragon, boutons Nourrir et Vendre | ✅ |
+| **Sauvegarde puis rechargement** (accès API activé) : récolte + achat d'un œuf → or 201, XP 1, 1 œuf ; arrêt du test ; nouveau test → or 201, XP 1, 1 dragon, 1 œuf retrouvés. Aucune erreur DataStore dans la console | ✅ |
+
+### Corrigé
+- L'aperçu 3D des dragons était trop petit : cadrage resserré.
+- À l'apparition, la caméra se retrouvait derrière l'arche d'entrée : apparition 10 studs plus à l'intérieur de l'île.
+
+### Non testé visuellement
+- Les menus Construire, Ferme, Éclosoir/Placer et Croisement dans le nouveau style. Leur logique est la même que la version testée, seule l'apparence a changé.
+
+## 2026-12-14 : phases 0 et 1
+
+### Fait
+- Connexion de Claude Code au serveur MCP de Roblox Studio (`Projets/.mcp.json`).
+- Monde généré : mer (terrain), île centrale avec statue, 6 îles joueurs, ponts, décor (650 pièces).
+- Code (voir ARCHITECTURE.md) : `Config`, `DragonBuilder`, `PlotService`, `Main`, `DragonHavenClient`.
+
+### Tests effectués (playtest Studio via MCP, 1 joueur)
+
+| Test | Résultat |
+|---|---|
+| Arrivée : île attribuée, apparition dessus, panneau « Île de <nom> » | ✅ |
+| HUD : or, nourriture, niveau affichés | ✅ |
+| Dragon de départ visible et animé dans l'habitat Feu | ✅ (capture) |
+| Récolte d'or | ✅ |
+| Planter puis récolter (20 s), stades de culture visibles | ✅ |
+| Construire un habitat et une ferme | ✅ |
+| Acheter un œuf, l'éclosion (15 s), placer le dragon | ✅ |
+| Nourrir jusqu'au niveau 3, refus si pas assez de nourriture | ✅ |
+| Croisement : refus si niveau < 3, si même dragon, si un croisement est déjà en cours ; récupération après le timer | ✅ |
+| Passage de niveau joueur et récompense en or | ✅ |
+| Requêtes invalides (emplacement 99, dragon inexistant, œuf non achetable, œuf pas prêt) refusées | ✅ |
+| Boutique ouverte par le prompt (touche E), achat par un vrai clic | ✅ |
+| Menu Dragons ouvert par le bouton | ✅ |
+| Console sans erreur de script | ✅ |
+| **Sauvegarde puis rechargement** | ⚠️ Non testé ce jour-là, car l'accès API était désactivé. Le jeu basculait bien en mode sans sauvegarde et le signalait au joueur. Testé ✅ ensuite (voir l'entrée « suite »). |
+
+### Bugs corrigés pendant les tests
+- La barre de niveau du HUD s'étirait sur toute la largeur de l'écran.
+- Des caractères non pris en charge par la police (✕, 🪨, 🫐) s'affichaient en carré vide.
+- Le serveur faisait 3 tentatives inutiles de chargement DataStore quand l'accès API est désactivé.
+
+### Problèmes connus
+- Pas de verrou de session DataStore (voir ARCHITECTURE).
+- Toutes les espèces ont la même silhouette.
+- Pas de menus Livre, Quêtes ni Combat : ils ne sont pas affichés, donc pas de bouton mort.
+- La place n'a pas encore été enregistrée par Claude : un enregistrement crée une version dans l'historique de la place.
+
+### Actions manuelles pour toi
+1. ~~Experience Settings > Security > **Enable Studio Access to API Services**~~ : fait.
+2. Experience Settings > Places > **Max Players = 6** avant de publier.
+3. Enregistrer la place (Ctrl+S), ou demande-moi de le faire.
+
+### Décisions à valider
+1. **Rojo + Git :** recommandé avant la phase 2, pour versionner le code. Il faut installer Rojo (CLI + plugin Studio). Sans Rojo, le code vit seulement dans la place.
+2. **Langue :** l'interface est en français. Pour les noms des espèces, on garde les noms français actuels (Braise, Ondine…) ou on passe aux noms du cahier des charges (Emberwing, Aquafin…) ?
+3. **Écart avec le cahier des charges :** le prototype a 4 éléments, 3 raretés et 11 espèces. La cible est de 10 éléments, 6 raretés et 10 espèces de base. Tout est piloté par `Config`, la migration est prévue en phase 3.

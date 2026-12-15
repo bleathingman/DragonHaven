@@ -1,0 +1,570 @@
+-- Dragon Haven : configuration partagée (serveur + client).
+-- Tout le contenu du jeu (éléments, raretés, espèces, stades…) est décrit ici : ajouter une espèce
+-- ou un élément = ajouter une entrée, sans script dédié. Textes affichés au joueur : en anglais.
+local Config = {}
+
+Config.DataVersion = 3
+Config.MaxLevel = 10
+Config.HatcheryCapacity = 3
+Config.BreedMinLevel = 3
+Config.FarmCost = 60
+Config.StartGold = 300
+Config.StartFood = 30
+Config.NicknameMaxLength = 20
+Config.NicknameCooldown = 60 -- s entre deux renommages (règle Roblox sur le texte filtré)
+
+-- Grille de construction : 1 case = 4 studs, coordonnées dans le repère de l'île
+-- (origine = centre de l'île au niveau du sol, -Z vers le hub / l'entrée).
+Config.GridCell = 4
+Config.GridLimit = 32 -- |coordonnée de case| maximale acceptée par le serveur
+
+-- Taille des bâtiments en cases (largeur X, profondeur Z, avant rotation)
+Config.Buildings = {
+	habitat = { name = "Habitat", size = { 5, 5 } },
+	farm = { name = "Farm", size = { 5, 5 } },
+}
+
+-- Niveaux des bâtiments. costMult = multiplicateur du prix de l'habitat ; minLevel = niveau joueur requis
+Config.HabitatLevels = {
+	{ capacity = 3, goldCap = 500 },
+	{ capacity = 4, goldCap = 1500, costMult = 4, minLevel = 3 },
+	{ capacity = 5, goldCap = 4000, costMult = 12, minLevel = 6 },
+}
+Config.FarmLevels = {
+	{ foodMult = 1 },
+	{ foodMult = 1.5, cost = 300, minLevel = 2 },
+	{ foodMult = 2, cost = 1000, minLevel = 5 },
+}
+Config.SellRefund = 0.5 -- part de l'or investi rendue quand on vend un bâtiment
+
+-- Zones constructibles, en cases [x0, x1[ × [z0, z1[. cost = 0 : débloquée dès le départ.
+Config.Zones = {
+	{ id = "centre", name = "Center", x0 = -10, z0 = -4, x1 = 10, z1 = 8, cost = 0 },
+	{ id = "prairie", name = "Meadow", x0 = -10, z0 = 8, x1 = 10, z1 = 14, cost = 750, minLevel = 3 },
+	-- Vu depuis l'entrée (on regarde vers +Z), +X est à gauche : l'ouest
+	{ id = "ouest", name = "West Shore", x0 = 10, z0 = -4, x1 = 16, z1 = 10, cost = 2000, minLevel = 5 },
+	{ id = "est", name = "East Shore", x0 = -16, z0 = -4, x1 = -10, z1 = 10, cost = 2000, minLevel = 5 },
+}
+Config.ZoneById = {}
+for _, zone in ipairs(Config.Zones) do
+	Config.ZoneById[zone.id] = zone
+end
+
+-- Nourriture nécessaire pour passer du niveau N au niveau N+1 (index = niveau actuel)
+Config.FeedCost = { 10, 25, 50, 90, 150, 240, 360, 520, 750 }
+
+----------------------------------------------------------------------
+-- Éléments
+----------------------------------------------------------------------
+-- minLevel : niveau joueur pour construire l'habitat et acheter les œufs de l'élément.
+-- egg : modèle d'œuf 3D (ReplicatedStorage.DragonHavenAssets.Eggs, styles dans EggEffects).
+-- strong : éléments contre lesquels il est efficace (table d'efficacité du combat, phase 5).
+Config.Elements = {
+	Fire = { name = "Fire", emoji = "🔥", color = Color3.fromRGB(235, 85, 40), color2 = Color3.fromRGB(255, 200, 70),
+		habitatCost = 100, minLevel = 1, egg = "Ember", strong = { "Nature", "Ice" } },
+	Water = { name = "Water", emoji = "💧", color = Color3.fromRGB(45, 130, 240), color2 = Color3.fromRGB(150, 225, 255),
+		habitatCost = 150, minLevel = 1, egg = "Aqua", strong = { "Fire", "Earth" } },
+	Nature = { name = "Nature", emoji = "🌿", color = Color3.fromRGB(60, 170, 70), color2 = Color3.fromRGB(200, 240, 90),
+		habitatCost = 200, minLevel = 1, egg = "Verdant", strong = { "Water", "Earth" } },
+	Earth = { name = "Earth", emoji = "⛰️", color = Color3.fromRGB(150, 100, 60), color2 = Color3.fromRGB(215, 180, 120),
+		habitatCost = 150, minLevel = 1, egg = "Terra", strong = { "Fire", "Electric" } },
+	Electric = { name = "Electric", emoji = "⚡", color = Color3.fromRGB(250, 205, 40), color2 = Color3.fromRGB(70, 70, 160),
+		habitatCost = 400, minLevel = 4, egg = "Volt", strong = { "Water", "Wind" } },
+	Ice = { name = "Ice", emoji = "❄️", color = Color3.fromRGB(120, 200, 240), color2 = Color3.fromRGB(230, 250, 255),
+		habitatCost = 500, minLevel = 5, egg = "Frost", strong = { "Nature", "Wind" } },
+	Wind = { name = "Wind", emoji = "🌪️", color = Color3.fromRGB(120, 215, 190), color2 = Color3.fromRGB(240, 255, 250),
+		habitatCost = 650, minLevel = 7, egg = "Zephyr", strong = { "Nature", "Electric" } },
+	Light = { name = "Light", emoji = "☀️", color = Color3.fromRGB(255, 215, 90), color2 = Color3.fromRGB(255, 250, 225),
+		habitatCost = 900, minLevel = 9, egg = "Solstice", strong = { "Shadow", "Arcane" } },
+	Shadow = { name = "Shadow", emoji = "🌑", color = Color3.fromRGB(110, 50, 170), color2 = Color3.fromRGB(40, 25, 60),
+		habitatCost = 1100, minLevel = 11, egg = "Umbral", strong = { "Light", "Arcane" } },
+	Arcane = { name = "Arcane", emoji = "🔮", color = Color3.fromRGB(95, 75, 225), color2 = Color3.fromRGB(110, 240, 255),
+		habitatCost = 1500, minLevel = 13, egg = "Astral", strong = { "Light", "Shadow" } },
+}
+Config.ElementOrder = { "Fire", "Water", "Nature", "Earth", "Electric", "Ice", "Wind", "Light", "Shadow", "Arcane" }
+
+-- Efficacité d'une attaque : ×1.5 si l'attaquant est fort contre la cible, ×0.67 si c'est l'inverse.
+Config.StrongMultiplier = 1.5
+Config.WeakMultiplier = 0.67
+function Config.Effectiveness(attacker, defender)
+	local a, d = Config.Elements[attacker], Config.Elements[defender]
+	if not a or not d then
+		return 1
+	end
+	if table.find(a.strong, defender) then
+		return Config.StrongMultiplier
+	elseif table.find(d.strong, attacker) then
+		return Config.WeakMultiplier
+	end
+	return 1
+end
+
+-- Œuf mystère (croisement en cours, résultat encore caché)
+Config.MysteryEgg = "Astral"
+
+function Config.EggKind(species)
+	local def = species and Config.Dragons[species]
+	if not def then
+		return Config.MysteryEgg
+	end
+	local e = Config.Elements[def.elements[1]]
+	return e and e.egg or Config.MysteryEgg
+end
+
+----------------------------------------------------------------------
+-- Raretés
+----------------------------------------------------------------------
+-- weight : poids dans les tirages de croisement ; statMult : multiplicateur des statistiques de combat.
+Config.Rarities = {
+	Common = { name = "Common", order = 1, weight = 60, sellBase = 40, statMult = 1, color = Color3.fromRGB(235, 235, 235) },
+	Uncommon = { name = "Uncommon", order = 2, weight = 30, sellBase = 80, statMult = 1.1, color = Color3.fromRGB(110, 220, 110) },
+	Rare = { name = "Rare", order = 3, weight = 15, sellBase = 150, statMult = 1.25, color = Color3.fromRGB(90, 170, 255) },
+	Epic = { name = "Epic", order = 4, weight = 7, sellBase = 350, statMult = 1.45, color = Color3.fromRGB(190, 110, 255) },
+	Legendary = { name = "Legendary", order = 5, weight = 3, sellBase = 800, statMult = 1.7, color = Color3.fromRGB(255, 200, 60) },
+	Mythic = { name = "Mythic", order = 6, weight = 1, sellBase = 2000, statMult = 2, color = Color3.fromRGB(255, 90, 150) },
+}
+Config.RarityOrder = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
+
+----------------------------------------------------------------------
+-- Stades de croissance (ajouter une entrée = un stade de plus)
+----------------------------------------------------------------------
+-- minLevel : niveau du dragon à partir duquel le stade est atteint ; scale : taille du modèle ;
+-- statMult : bonus de statistiques.
+Config.Stages = {
+	{ id = "Baby", name = "Baby", minLevel = 1, scale = 0.75, statMult = 1 },
+	{ id = "Juvenile", name = "Juvenile", minLevel = 4, scale = 0.9, statMult = 1.25 },
+	{ id = "Adult", name = "Adult", minLevel = 7, scale = 1.05, statMult = 1.6 },
+}
+
+function Config.StageIndex(level)
+	local index = 1
+	for i, stage in ipairs(Config.Stages) do
+		if (level or 1) >= stage.minLevel then
+			index = i
+		end
+	end
+	return index
+end
+
+function Config.Stage(level)
+	return Config.Stages[Config.StageIndex(level)]
+end
+
+-- « a Juvenile » / « an Adult »
+function Config.WithArticle(word)
+	return (word:match("^[AEIOUaeiou]") and "an " or "a ") .. word
+end
+
+----------------------------------------------------------------------
+-- Espèces
+----------------------------------------------------------------------
+-- gold = or par minute au niveau 1 ; temps en secondes ; eggCost = vendu en boutique (sinon : croisement).
+-- stats = statistiques de base (niveau 1, bébé) avant les multiplicateurs de rareté, niveau et stade.
+Config.Dragons = {
+	Emberwing = {
+		name = "Emberwing", elements = { "Fire" }, rarity = "Common",
+		eggCost = 100, hatchTime = 15, breedTime = 20, gold = 4, xp = 10,
+		stats = { hp = 90, attack = 24, defense = 12, speed = 14 },
+		description = "A slender flyer whose wingtips flicker like candle flames. Its ember-tipped tail glows brighter when it is happy.",
+	},
+	Aquafin = {
+		name = "Aquafin", elements = { "Water" }, rarity = "Common",
+		eggCost = 200, hatchTime = 30, breedTime = 30, gold = 5, xp = 15,
+		stats = { hp = 110, attack = 18, defense = 16, speed = 13 },
+		description = "Swims more than it flies: its broad fins can carry it across a lake in a single glide.",
+	},
+	Thornback = {
+		name = "Thornback", elements = { "Nature" }, rarity = "Common",
+		eggCost = 350, hatchTime = 45, breedTime = 45, gold = 6, xp = 20,
+		stats = { hp = 120, attack = 17, defense = 20, speed = 9 },
+		description = "A stocky dragon with a row of leafy spines along its back. Flowers bloom wherever it naps.",
+	},
+	Stonehorn = {
+		name = "Stonehorn", elements = { "Earth" }, rarity = "Common",
+		eggCost = 250, hatchTime = 30, breedTime = 30, gold = 5, xp = 15,
+		stats = { hp = 130, attack = 20, defense = 24, speed = 6 },
+		description = "Wingless and heavy, it charges with its great front horn. Its scales are as hard as granite.",
+	},
+	Voltwing = {
+		name = "Voltwing", elements = { "Electric" }, rarity = "Uncommon",
+		eggCost = 600, hatchTime = 120, breedTime = 120, gold = 8, xp = 40,
+		stats = { hp = 85, attack = 27, defense = 11, speed = 19 },
+		description = "Its jagged wings crackle with static. The glowing crest on its head lights up before every storm.",
+	},
+	Frostbite = {
+		name = "Frostbite", elements = { "Ice" }, rarity = "Uncommon",
+		eggCost = 800, hatchTime = 180, breedTime = 180, gold = 9, xp = 50,
+		stats = { hp = 105, attack = 22, defense = 19, speed = 12 },
+		description = "Crystals grow on its shoulders as it sleeps. Its breath leaves frost patterns in the air.",
+	},
+	Skydancer = {
+		name = "Skydancer", elements = { "Wind" }, rarity = "Uncommon",
+		eggCost = 1000, hatchTime = 240, breedTime = 240, gold = 10, xp = 60,
+		stats = { hp = 80, attack = 21, defense = 12, speed = 24 },
+		description = "A long, feather-light serpent that rides the breeze. It is almost never seen touching the ground.",
+	},
+	Solarius = {
+		name = "Solarius", elements = { "Light" }, rarity = "Rare",
+		eggCost = 1500, hatchTime = 360, breedTime = 360, gold = 13, xp = 90,
+		stats = { hp = 105, attack = 25, defense = 18, speed = 15 },
+		description = "Golden feathers and a soft halo. Gardens grow faster under its warm glow.",
+	},
+	Nightfang = {
+		name = "Nightfang", elements = { "Shadow" }, rarity = "Rare",
+		eggCost = 2000, hatchTime = 480, breedTime = 480, gold = 14, xp = 110,
+		stats = { hp = 95, attack = 30, defense = 14, speed = 18 },
+		description = "Ragged wings, neon eyes and long fangs. It hunts by moonlight and sleeps through the day.",
+	},
+	Arcanis = {
+		name = "Arcanis", elements = { "Arcane" }, rarity = "Epic",
+		eggCost = 3000, hatchTime = 600, breedTime = 600, gold = 18, xp = 160,
+		stats = { hp = 100, attack = 28, defense = 17, speed = 17 },
+		description = "Runes float around its body and tiny crystals orbit its head. Nobody knows where it first came from.",
+	},
+	-- Hybrides : uniquement par croisement
+	Vaporis = {
+		name = "Vaporis", elements = { "Fire", "Water" }, rarity = "Rare",
+		hatchTime = 90, breedTime = 90, gold = 9, xp = 40,
+		stats = { hp = 100, attack = 22, defense = 15, speed = 14 },
+		description = "Born where lava meets the sea. It hides inside its own cloud of steam.",
+	},
+	Magmor = {
+		name = "Magmor", elements = { "Fire", "Earth" }, rarity = "Rare",
+		hatchTime = 90, breedTime = 90, gold = 9, xp = 40,
+		stats = { hp = 120, attack = 24, defense = 20, speed = 8 },
+		description = "Its rocky hide is cracked with glowing magma. Slow, but almost impossible to knock over.",
+	},
+	Cinderbloom = {
+		name = "Cinderbloom", elements = { "Fire", "Nature" }, rarity = "Rare",
+		hatchTime = 120, breedTime = 120, gold = 10, xp = 45,
+		stats = { hp = 105, attack = 23, defense = 16, speed = 12 },
+		description = "Flowers with petals of fire grow on its back. They never burn the plants around it.",
+	},
+	Mirescale = {
+		name = "Mirescale", elements = { "Water", "Earth" }, rarity = "Rare",
+		hatchTime = 120, breedTime = 120, gold = 10, xp = 45,
+		stats = { hp = 125, attack = 19, defense = 21, speed = 9 },
+		description = "Lives in muddy marshes and loves to roll in the warm clay.",
+	},
+	Lilyfin = {
+		name = "Lilyfin", elements = { "Water", "Nature" }, rarity = "Rare",
+		hatchTime = 150, breedTime = 150, gold = 11, xp = 50,
+		stats = { hp = 115, attack = 18, defense = 18, speed = 13 },
+		description = "Floats on calm ponds disguised as a giant water lily.",
+	},
+	Mossboulder = {
+		name = "Mossboulder", elements = { "Earth", "Nature" }, rarity = "Rare",
+		hatchTime = 150, breedTime = 150, gold = 11, xp = 50,
+		stats = { hp = 135, attack = 18, defense = 23, speed = 7 },
+		description = "Sleeps so long that moss covers it completely. Hikers often mistake it for a hill.",
+	},
+	Prismora = {
+		name = "Prismora", elements = { "Fire", "Water", "Earth", "Nature" }, rarity = "Legendary",
+		hatchTime = 300, breedTime = 300, gold = 20, xp = 200,
+		colors = { Color3.fromRGB(175, 140, 255), Color3.fromRGB(255, 225, 110) },
+		stats = { hp = 120, attack = 26, defense = 20, speed = 16 },
+		description = "Its crystal scales split light into rainbows. Said to appear only to the most patient keepers.",
+	},
+}
+-- Ordre d'affichage (boutique, livre des dragons)
+Config.DragonOrder = {
+	"Emberwing", "Aquafin", "Thornback", "Stonehorn", "Voltwing", "Frostbite", "Skydancer", "Solarius", "Nightfang", "Arcanis",
+	"Vaporis", "Magmor", "Cinderbloom", "Mirescale", "Lilyfin", "Mossboulder", "Prismora",
+}
+
+-- Anciens identifiants d'espèces (sauvegardes v2, noms français) -> nouveaux
+Config.LegacySpecies = {
+	Braise = "Emberwing", Ondine = "Aquafin", Rocaille = "Stonehorn", Fougere = "Thornback",
+	Cendrelle = "Cinderbloom", Marecor = "Mirescale", Nenuphyr = "Lilyfin", Mousseroc = "Mossboulder",
+}
+Config.LegacyElements = { Feu = "Fire", Eau = "Water", Terre = "Earth", Plante = "Nature" }
+Config.LegacyRarities = { Commun = "Common", Legendaire = "Legendary" }
+
+-- Niveau joueur pour acheter l'œuf d'une espèce (celui de son premier élément)
+function Config.SpeciesMinLevel(species)
+	local def = Config.Dragons[species]
+	local e = def and Config.Elements[def.elements[1]]
+	return e and e.minLevel or 1
+end
+
+Config.Crops = {
+	{ id = "ble", name = "Golden Wheat", icon = "🌾", cost = 25, time = 20, food = 15, color = Color3.fromRGB(240, 200, 70) },
+	{ id = "baies", name = "Wild Berries", icon = "🍇", cost = 120, time = 120, food = 90, color = Color3.fromRGB(120, 60, 200) },
+	{ id = "citrouille", name = "Giant Pumpkins", icon = "🎃", cost = 500, time = 600, food = 450, color = Color3.fromRGB(240, 130, 30) },
+}
+Config.CropById = {}
+for _, crop in ipairs(Config.Crops) do
+	Config.CropById[crop.id] = crop
+end
+
+function Config.DragonColors(species)
+	local d = species and Config.Dragons[species]
+	if not d then
+		return Color3.fromRGB(235, 230, 245), Color3.fromRGB(170, 110, 230)
+	end
+	if d.colors then
+		return d.colors[1], d.colors[2]
+	end
+	local e1 = Config.Elements[d.elements[1]]
+	if #d.elements == 1 then
+		return e1.color, e1.color2
+	end
+	return e1.color, Config.Elements[d.elements[2]].color
+end
+
+function Config.ElementEmojis(species)
+	local out = {}
+	for _, e in ipairs(Config.Dragons[species].elements) do
+		table.insert(out, Config.Elements[e].emoji)
+	end
+	return table.concat(out)
+end
+
+function Config.ElementNames(species)
+	local out = {}
+	for _, e in ipairs(Config.Dragons[species].elements) do
+		table.insert(out, Config.Elements[e].emoji .. " " .. Config.Elements[e].name)
+	end
+	return table.concat(out, " / ")
+end
+
+function Config.CanLiveIn(species, element)
+	return table.find(Config.Dragons[species].elements, element) ~= nil
+end
+
+function Config.GoldPerMinute(species, level)
+	return Config.Dragons[species].gold * (1 + 0.5 * (level - 1))
+end
+
+function Config.SellValue(dragon)
+	return Config.Rarities[Config.Dragons[dragon.species].rarity].sellBase + 20 * (dragon.level - 1)
+end
+
+-- Statistiques de combat d'un dragon : base de l'espèce × rareté × stade × (+8 % par niveau)
+function Config.DragonStats(species, level)
+	local def = Config.Dragons[species]
+	local mult = Config.Rarities[def.rarity].statMult * Config.Stage(level).statMult * (1 + 0.08 * ((level or 1) - 1))
+	local out = {}
+	for k, v in pairs(def.stats) do
+		out[k] = math.floor(v * mult + 0.5)
+	end
+	return out
+end
+
+-- Nom affiché d'un dragon : surnom filtré s'il en a un, sinon le nom de l'espèce
+function Config.DragonDisplayName(dragon)
+	if type(dragon.nickname) == "string" and dragon.nickname ~= "" then
+		return dragon.nickname
+	end
+	return Config.Dragons[dragon.species].name
+end
+
+-- Caractéristiques d'un habitat selon son niveau : { capacity, goldCap }
+function Config.HabitatStats(b)
+	return Config.HabitatLevels[math.clamp(b.level or 1, 1, #Config.HabitatLevels)]
+end
+
+function Config.MaxBuildingLevel(kind)
+	return kind == "habitat" and #Config.HabitatLevels or #Config.FarmLevels
+end
+
+-- Prix de construction d'un bâtiment
+function Config.BuildCost(kind, element)
+	if kind == "habitat" then
+		local e = Config.Elements[element]
+		return e and e.habitatCost
+	elseif kind == "farm" then
+		return Config.FarmCost
+	end
+	return nil
+end
+
+-- Prix et niveau joueur requis pour passer un bâtiment au niveau suivant (nil si niveau max)
+function Config.UpgradeInfo(b)
+	local nextLevel = (b.level or 1) + 1
+	if b.kind == "habitat" then
+		local row = Config.HabitatLevels[nextLevel]
+		if row then
+			return Config.Elements[b.element].habitatCost * row.costMult, row.minLevel
+		end
+	elseif b.kind == "farm" then
+		local row = Config.FarmLevels[nextLevel]
+		if row then
+			return row.cost, row.minLevel
+		end
+	end
+	return nil
+end
+
+-- Or total dépensé dans un bâtiment (construction + améliorations)
+function Config.BuildingInvested(b)
+	local total = Config.BuildCost(b.kind, b.element) or 0
+	for lvl = 2, b.level or 1 do
+		local cost = Config.UpgradeInfo({ kind = b.kind, element = b.element, level = lvl - 1 })
+		total += cost or 0
+	end
+	return total
+end
+
+function Config.BuildingSellValue(b)
+	return math.floor(Config.BuildingInvested(b) * Config.SellRefund)
+end
+
+-- Nourriture produite par une récolte, selon le niveau de la ferme
+function Config.HarvestFood(b, crop)
+	local row = Config.FarmLevels[math.clamp(b.level or 1, 1, #Config.FarmLevels)]
+	return math.floor(crop.food * row.foodMult)
+end
+
+function Config.BuildingTitle(b)
+	if b.kind == "habitat" then
+		local e = Config.Elements[b.element]
+		return e.emoji .. " " .. e.name .. " Habitat"
+	end
+	return "🌾 Farm"
+end
+
+-- Liste triée des ids de bâtiments, filtrée par type si besoin
+function Config.SortedBuildingIds(data, kind)
+	local list = {}
+	for id, b in pairs(data.buildings) do
+		if not kind or b.kind == kind then
+			table.insert(list, id)
+		end
+	end
+	table.sort(list, function(a, b)
+		return tonumber(a) < tonumber(b)
+	end)
+	return list
+end
+
+function Config.ZoneUnlocked(data, zone)
+	return zone.cost == 0 or (data.expansions ~= nil and data.expansions[zone.id] == true)
+end
+
+-- Liste triée des ids de dragons vivant dans un habitat
+function Config.HabitatDragons(data, slotKey)
+	local list = {}
+	for id, dragon in pairs(data.dragons) do
+		if slotKey ~= nil and dragon.habitat == slotKey then
+			table.insert(list, id)
+		end
+	end
+	table.sort(list, function(a, b)
+		return tonumber(a) < tonumber(b)
+	end)
+	return list
+end
+
+-- Or produit par seconde par un habitat
+function Config.HabitatRate(data, slotKey)
+	local rate = 0
+	for _, dragon in pairs(data.dragons) do
+		if dragon.habitat == slotKey then
+			rate += Config.GoldPerMinute(dragon.species, dragon.level) / 60
+		end
+	end
+	return rate
+end
+
+-- Or actuellement stocké dans un habitat (non arrondi)
+function Config.HabitatGold(data, slotKey, now)
+	local b = data.buildings[slotKey]
+	if not b or b.kind ~= "habitat" then
+		return 0
+	end
+	local elapsed = math.max(0, now - (b.since or now))
+	return math.min(Config.HabitatStats(b).goldCap, (b.stored or 0) + Config.HabitatRate(data, slotKey) * elapsed)
+end
+
+-- Renvoie niveau, xp dans le niveau, xp nécessaire pour le suivant
+function Config.LevelFromXp(xp)
+	local level, need = 1, 50
+	while xp >= need and level < 99 do
+		xp -= need
+		level += 1
+		need = math.floor(need * 1.35)
+	end
+	return level, xp, need
+end
+
+-- Résultats possibles d'un croisement : tous les dragons dont les éléments
+-- sont inclus dans ceux des deux parents, pondérés par rareté.
+function Config.BreedOdds(speciesA, speciesB)
+	local union = {}
+	for _, e in ipairs(Config.Dragons[speciesA].elements) do
+		union[e] = true
+	end
+	for _, e in ipairs(Config.Dragons[speciesB].elements) do
+		union[e] = true
+	end
+	local list, total = {}, 0
+	for _, species in ipairs(Config.DragonOrder) do
+		local ok = true
+		for _, e in ipairs(Config.Dragons[species].elements) do
+			if not union[e] then
+				ok = false
+				break
+			end
+		end
+		if ok then
+			local w = Config.Rarities[Config.Dragons[species].rarity].weight
+			table.insert(list, { species = species, weight = w })
+			total += w
+		end
+	end
+	for _, item in ipairs(list) do
+		item.chance = item.weight / total
+	end
+	return list
+end
+
+function Config.FormatTime(sec)
+	sec = math.max(0, math.ceil(sec))
+	if sec >= 3600 then
+		return string.format("%dh%02d", sec // 3600, (sec % 3600) // 60)
+	elseif sec >= 60 then
+		return string.format("%d:%02d", sec // 60, sec % 60)
+	end
+	return sec .. "s"
+end
+
+-- Nombre d'espèces découvertes dans le livre des dragons
+function Config.BookProgress(data)
+	local found = 0
+	for _, species in ipairs(Config.DragonOrder) do
+		if data.book and data.book[species] then
+			found += 1
+		end
+	end
+	return found, #Config.DragonOrder
+end
+
+-- x, z = case du coin du bâtiment ; rot = quart de tour (0 à 3)
+-- Dragon : species, level, habitat, nickname (filtré, facultatif), source (comment il a été obtenu),
+-- born (heure serveur d'éclosion). Le stade et les stats se déduisent du niveau (Config.Stage, DragonStats).
+-- book[species] = { at = heure de découverte, via = source, count = nombre éclos }
+function Config.NewData()
+	return {
+		version = Config.DataVersion,
+		gold = Config.StartGold,
+		food = Config.StartFood,
+		xp = 0,
+		nextId = 2,
+		nextBuildingId = 3,
+		buildings = {
+			["1"] = { kind = "habitat", element = "Fire", x = -7, z = -1, rot = 0, level = 1, stored = 0, since = 0 },
+			["2"] = { kind = "farm", x = 2, z = -1, rot = 0, level = 1 },
+		},
+		dragons = {
+			["1"] = { species = "Emberwing", level = 1, habitat = "1", source = "starter", born = 0 },
+		},
+		eggs = {},
+		expansions = {},
+		book = {
+			Emberwing = { at = 0, via = "starter", count = 1 },
+		},
+	}
+end
+
+return Config

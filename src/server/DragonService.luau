@@ -1,0 +1,245 @@
+-- Dragon Haven : actions sur les dragons et les œufs (boutique, éclosion, nourrissage, vente,
+-- surnoms, croisement). Chaque action est validée côté serveur ; le client ne fait qu'afficher.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
+
+local Config = require(ReplicatedStorage:WaitForChild("DragonHaven"):WaitForChild("Config"))
+local PlotService = require(script.Parent:WaitForChild("PlotService"))
+local Progression = require(script.Parent:WaitForChild("Progression"))
+local BuildingService = require(script.Parent:WaitForChild("BuildingService"))
+
+local DragonService = {}
+local Actions = {}
+DragonService.Actions = Actions
+
+local rng = Random.new()
+local settle = BuildingService.Settle
+
+local function renderHabitat(player, data, id, t)
+	if id then
+		PlotService.RenderBuilding(player, data, id, t)
+	end
+end
+
+-- Inscrit une espèce dans le livre des dragons. Renvoie true si c'est une nouvelle découverte.
+local function registerBook(data, species, via, t)
+	local entry = data.book[species]
+	if entry then
+		entry.count += 1
+		return false
+	end
+	data.book[species] = { at = t, via = via, count = 1 }
+	return true
+end
+
+-- Filtre un texte écrit par un joueur pour l'afficher à tous (surnoms visibles au-dessus des dragons).
+-- Renvoie nil si le filtrage échoue : dans ce cas on n'affiche rien.
+function DragonService.FilterForBroadcast(text, userId)
+	local ok, result = pcall(function()
+		return TextService:FilterStringAsync(text, userId)
+	end)
+	if not ok then
+		return nil
+	end
+	local ok2, filtered = pcall(function()
+		return result:GetNonChatStringForBroadcastAsync()
+	end)
+	return ok2 and filtered or nil
+end
+
+function Actions.buyEgg(player, prof, t, species)
+	local data = prof.data
+	local def = type(species) == "string" and Config.Dragons[species]
+	if not def or not def.eggCost then
+		return false
+	end
+	local minLevel = Config.SpeciesMinLevel(species)
+	if Progression.PlayerLevel(data) < minLevel then
+		return false, "Reach level " .. minLevel .. " to buy this egg."
+	end
+	if #data.eggs >= Config.HatcheryCapacity then
+		return false, "Your hatchery is full."
+	end
+	if data.gold < def.eggCost then
+		return false, "Not enough gold."
+	end
+	data.gold -= def.eggCost
+	table.insert(data.eggs, { species = species, readyAt = t + def.hatchTime, source = "shop" })
+	PlotService.RenderHatchery(player, data, t)
+	return true, def.name .. " egg added to your hatchery!"
+end
+
+function Actions.placeEgg(player, prof, t, index, habitatId)
+	local data = prof.data
+	if type(index) ~= "number" or (type(habitatId) ~= "string" and type(habitatId) ~= "number") then
+		return false
+	end
+	local egg = data.eggs[index]
+	habitatId = tostring(habitatId)
+	local b = data.buildings[habitatId]
+	if not egg or not b or b.kind ~= "habitat" then
+		return false
+	end
+	if egg.readyAt > t then
+		return false, "This egg is not ready yet."
+	end
+	if not Config.CanLiveIn(egg.species, b.element) then
+		return false, "This dragon can't live in that habitat."
+	end
+	if #Config.HabitatDragons(data, habitatId) >= Config.HabitatStats(b).capacity then
+		return false, "This habitat is full."
+	end
+	settle(data, habitatId, t)
+	local def = Config.Dragons[egg.species]
+	local id = tostring(data.nextId)
+	data.nextId += 1
+	local source = egg.source or "shop"
+	data.dragons[id] = { species = egg.species, level = 1, habitat = habitatId, source = source, born = t }
+	table.remove(data.eggs, index)
+	local discovered = registerBook(data, egg.species, source, t)
+	Progression.AddXp(player, data, def.xp)
+	renderHabitat(player, data, habitatId, t)
+	PlotService.RenderHatchery(player, data, t)
+	if discovered then
+		return true, def.name .. " hatched! New species in your Dragon Book 📖"
+	end
+	return true, def.name .. " hatched! 🐉"
+end
+
+function Actions.feed(player, prof, t, dragonId)
+	local data = prof.data
+	local dragon = data.dragons[tostring(dragonId)]
+	if not dragon then
+		return false
+	end
+	if dragon.level >= Config.MaxLevel then
+		return false, "Max level reached."
+	end
+	local cost = Config.FeedCost[dragon.level]
+	if data.food < cost then
+		return false, "Not enough food 🍖."
+	end
+	settle(data, dragon.habitat, t)
+	local stageBefore = Config.StageIndex(dragon.level)
+	data.food -= cost
+	dragon.level += 1
+	Progression.AddXp(player, data, 3 * dragon.level)
+	renderHabitat(player, data, dragon.habitat, t)
+	local name = Config.DragonDisplayName(dragon)
+	if Config.StageIndex(dragon.level) > stageBefore then
+		return true, name .. " grew into " .. Config.WithArticle(Config.Stage(dragon.level).name) .. "! ✨"
+	end
+	return true, name .. " reached level " .. dragon.level .. "!"
+end
+
+function Actions.sellDragon(player, prof, t, dragonId)
+	local data = prof.data
+	dragonId = tostring(dragonId)
+	local dragon = data.dragons[dragonId]
+	if not dragon then
+		return false
+	end
+	settle(data, dragon.habitat, t)
+	local value = Config.SellValue(dragon)
+	data.dragons[dragonId] = nil
+	data.gold += value
+	renderHabitat(player, data, dragon.habitat, t)
+	return true, Config.DragonDisplayName(dragon) .. " released: +" .. value .. " 💰"
+end
+
+-- Surnom : texte filtré par Roblox (visible par tous au-dessus du dragon), un renommage par minute.
+-- Un texte vide rend au dragon le nom de son espèce.
+function Actions.renameDragon(player, prof, t, dragonId, text)
+	local data = prof.data
+	local dragon = data.dragons[tostring(dragonId)]
+	if not dragon or type(text) ~= "string" then
+		return false
+	end
+	text = text:gsub("[%c]", ""):match("^%s*(.-)%s*$")
+	local len = utf8.len(text)
+	if not len then
+		return false, "Invalid name."
+	end
+	if len > Config.NicknameMaxLength then
+		return false, "Names can be " .. Config.NicknameMaxLength .. " characters at most."
+	end
+	local clock = os.clock()
+	if prof.lastRename and clock - prof.lastRename < Config.NicknameCooldown then
+		return false, "Wait " .. math.ceil(Config.NicknameCooldown - (clock - prof.lastRename)) .. "s before renaming again."
+	end
+	prof.lastRename = clock
+	if len == 0 then
+		dragon.nickname = nil
+	else
+		local filtered = DragonService.FilterForBroadcast(text, player.UserId)
+		if not filtered then
+			return false, "Names can't be checked right now. Try again later."
+		end
+		dragon.nickname = filtered
+	end
+	renderHabitat(player, data, dragon.habitat, t)
+	return true, "Name saved: " .. Config.DragonDisplayName(dragon)
+end
+
+-- À l'arrivée du joueur : les surnoms enregistrés sont filtrés à nouveau (règles de modération actuelles)
+function DragonService.RefilterNicknames(player, data)
+	for _, dragon in pairs(data.dragons) do
+		if dragon.nickname then
+			dragon.nickname = DragonService.FilterForBroadcast(dragon.nickname, player.UserId)
+		end
+	end
+end
+
+function Actions.breed(player, prof, t, idA, idB)
+	local data = prof.data
+	if data.breeding then
+		return false, "A breeding is already in progress."
+	end
+	idA, idB = tostring(idA), tostring(idB)
+	if idA == idB then
+		return false, "Pick two different dragons."
+	end
+	local a, b = data.dragons[idA], data.dragons[idB]
+	if not a or not b then
+		return false
+	end
+	if a.level < Config.BreedMinLevel or b.level < Config.BreedMinLevel then
+		return false, "Both dragons must be level " .. Config.BreedMinLevel .. " or higher."
+	end
+	local odds = Config.BreedOdds(a.species, b.species)
+	local roll, acc = rng:NextNumber(), 0
+	local result = odds[#odds].species
+	for _, o in ipairs(odds) do
+		acc += o.chance
+		if roll <= acc then
+			result = o.species
+			break
+		end
+	end
+	data.breeding = { species = result, readyAt = t + Config.Dragons[result].breedTime }
+	Progression.AddXp(player, data, 10)
+	PlotService.RenderSanctuary(player, data, t)
+	return true, "Breeding started! 💞"
+end
+
+function Actions.collectBreed(player, prof, t)
+	local data = prof.data
+	local br = data.breeding
+	if not br then
+		return false
+	end
+	if br.readyAt > t then
+		return false, "The breeding isn't finished yet."
+	end
+	if #data.eggs >= Config.HatcheryCapacity then
+		return false, "Your hatchery is full."
+	end
+	local def = Config.Dragons[br.species]
+	table.insert(data.eggs, { species = br.species, readyAt = t + def.hatchTime, source = "breeding" })
+	data.breeding = nil
+	PlotService.RenderSanctuary(player, data, t)
+	PlotService.RenderHatchery(player, data, t)
+	return true, "It's a " .. def.name .. " egg! It went to your hatchery."
+end
+
+return DragonService

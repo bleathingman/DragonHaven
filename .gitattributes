@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+# Fichiers binaires : jamais de conversion de fin de ligne ni de diff texte
+*.fbx binary
+*.blend binary
+*.png binary
+*.jpg binary
+*.rbxm binary

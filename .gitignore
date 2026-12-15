@@ -1,0 +1,17 @@
+# Fichiers de place exportés (le code vit dans src/, le monde dans la place en ligne)
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
+
+# Python (scripts Blender)
+__pycache__/
+*.pyc
+
+# Sauvegardes automatiques de Blender
+*.blend1
+
+# Claude Code : réglages locaux et copies de travail des agents
+.claude/settings.local.json
+.claude/worktrees/

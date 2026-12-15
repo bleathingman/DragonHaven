@@ -1,0 +1,151 @@
+# Architecture
+
+## Fichiers → Studio (Rojo, voir `default.project.json`)
+
+| Fichier | Devient dans Studio |
+|---|---|
+| `src/shared/*.luau` | `ReplicatedStorage.DragonHaven.*` (ModuleScripts) |
+| `src/server/Main.server.luau` | `ServerScriptService.DragonHaven.Main` (Script) |
+| `src/server/*.luau` (autres) | `ServerScriptService.DragonHaven.*` (ModuleScripts) |
+| `src/client/init.client.luau` | `StarterPlayer.StarterPlayerScripts.DragonHavenClient` (LocalScript) |
+| `src/client/*.luau` (autres) | ModuleScripts enfants de `DragonHavenClient` |
+
+Le monde (`Workspace.DragonHaven`) n'est pas géré par Rojo : il reste dans la place. Il faut donc enregistrer la place après l'avoir modifié.
+
+## Style de l'interface
+
+C'est le style « simulateur » qu'on voit le plus sur Roblox :
+- Polices FredokaOne (texte) et LuckiestGuy (titres).
+- Contours foncés épais (UIStroke 3 px) et texte blanc contouré.
+- Boutons avec un dégradé clair vers foncé, qui rebondissent au survol et au clic.
+- Fenêtres avec un en-tête coloré selon le menu, un gros bouton X rouge dans le coin et une ouverture en « pop ».
+- Monnaies à gauche avec de grosses icônes rondes, gros boutons de menu carrés en dessous (2 par ligne), niveau en haut au centre (étoile + barre d'XP).
+- Dragons et œufs en aperçu 3D (ViewportFrame) dans les listes.
+
+Toute nouvelle interface doit suivre ces règles. Les briques sont dans `src/client/UI.luau` : `makeButton`, `label`, `outline`, `shade`, `bounce`, `viewport`, `showToast`. `addRow`, `addButtons` et `confirmButton` sont dans le script principal du client.
+
+Les glyphes ✕, ✔, ↻, 🪨 et 🫐 s'affichent mal avec la police du jeu. Utiliser des lettres ou des emojis courants (X, ✅, 🔄, ⛰️, 🍇).
+
+## Emplacement du code
+
+```
+ReplicatedStorage/DragonHaven/          (src/shared)
+  Config           Données de jeu : éléments, raretés, dragons, cultures, coûts, timers,
+                   niveaux des bâtiments, zones d'extension, formules.
+  Grid             Grille de construction : emprise, rotation, zones, vérification de placement.
+                   Utilisé par le client (aperçu) ET le serveur (validation).
+  BuildingBuilder  Modèles des habitats et des fermes (apparence selon le niveau).
+  DragonBuilder    Modèles des dragons et des œufs.
+  Remotes/         Créé par le serveur (Net) : Action, State, Notify.
+
+ServerScriptService/DragonHaven/        (src/server)
+  Main             Point d'entrée : relie les remotes aux actions, arrivée/départ des joueurs,
+                   boucle (textes chaque seconde, sauvegarde toutes les 2 min).
+  Net              Création des remotes, envoi des notifications.
+  DataService      Chargement / sauvegarde, verrou de session, migrations, nettoyage des données.
+  Progression      XP, récompenses de niveau, leaderstats.
+  PlotService      Attribution des îles et rendu (bâtiments, dragons, œufs, zones verrouillées).
+  BuildingService  Actions : build, move, upgrade, sellBuilding, expand, collect, plant, harvest.
+  DragonService    Actions : buyEgg, placeEgg, feed, sellDragon, breed, collectBreed.
+
+StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
+  (LocalScript)    HUD, menus, prompts, animation des dragons.
+  UI               Thème et briques d'interface, ScreenGui, notifications.
+  Placement        Mode placement : fantôme, quadrillage, commandes.
+
+Workspace/DragonHaven/
+  Hub/        Île centrale : point d'apparition, statue
+  Bridges/    Ponts
+  Plots/PlotN Île N : Island, Sand, Origin, Spawn, OwnerSign, Hatchery, Sanctuary, Shop, Decor,
+              Dynamic/ (créé par le serveur : Buildings, Zones, œufs)
+```
+
+Le monde (îles, ponts, décor) a été généré une fois avec un script lancé via MCP, puis enregistré dans la place. Il n'est pas recréé à chaque partie.
+
+## Grille de construction
+
+- **Repère :** la pièce invisible `PlotN.Origin` est au centre de l'île, au niveau du sol, avec -Z tourné vers le hub (l'entrée). Vu depuis l'entrée, +X est à gauche.
+- **Cases :** 4 studs (`Config.GridCell`). Un bâtiment est enregistré par la case de son coin (`x`, `z`) et sa rotation `rot` (quarts de tour, 0 à 3). Habitats et fermes font 5×5 cases.
+- **Zones** (`Config.Zones`, en cases) :
+
+| Zone | Cases | Prix | Niveau requis |
+|---|---|---|---|
+| Centre | 20 × 12 | gratuite | 1 |
+| Prairie (fond de l'île) | 20 × 6 | 750 | 3 |
+| Côte Ouest (gauche vu de l'entrée) | 6 × 14 | 2000 | 5 |
+| Côte Est (droite) | 6 × 14 | 2000 | 5 |
+
+- **Placement valide** (`Grid.CanPlace`) : coordonnées entières dans les bornes, toutes les cases dans des zones débloquées, aucun chevauchement. Le client l'utilise pour colorer le fantôme en vert ou en rouge. Le serveur refait la même vérification avant d'accepter.
+
+## Mode placement (client)
+
+- **Input Action System :** des InputContexts créés dans `ReplicatedStorage.DH_Inputs`.
+  - `PlacementKeys` (Sink) : R / Y pour tourner, Q / B pour annuler, A pour placer à la manette.
+  - `PlacementPointer` (sans Sink, pour ne pas bloquer la caméra) : position de la souris ou du doigt, et clic gauche.
+- Le clic place directement, sauf s'il tombe sur notre interface. Au tactile, toucher déplace le fantôme, et le bouton « Placer » confirme. À la manette, on vise avec le centre de l'écran.
+- Pendant un déplacement, le bâtiment d'origine est masqué localement (`LocalTransparencyModifier`).
+
+## Flux d'une action
+
+1. Le joueur déclenche un ProximityPrompt ou clique un bouton. Le client appelle `Action:InvokeServer(nom, ...)`.
+2. Le serveur vérifie le profil chargé, l'anti-spam (0,1 s), les types et les bornes des arguments, l'appartenance, les ressources et les règles.
+3. Le serveur modifie les données, met à jour le rendu de l'île, puis envoie `State` au joueur.
+4. Le client redessine le HUD et le menu ouvert. Les comptes à rebours sont calculés localement avec `workspace:GetServerTimeNow()`, sans échange réseau.
+
+Actions disponibles : `sync`, puis celles de BuildingService et de DragonService (listées plus haut). Main refuse au démarrage deux actions de même nom.
+
+## Données joueur (DataStore `DragonHaven_v1`, clé `User_<UserId>`)
+
+Enregistrement : `{ data = <données>, lock = { session, time } | nil }` (la v1 stockait les données à la racine).
+
+```lua
+data = {
+  version = 3,
+  gold, food, xp, nextId, nextBuildingId,
+  buildings = { ["<id>"] = { kind = "habitat", element, x, z, rot, level, stored, since }
+                         | { kind = "farm", x, z, rot, level, crop?, readyAt? } },
+  dragons   = { ["<id>"] = { species, level, habitat = "<id de bâtiment>" | nil,
+                           nickname?,            -- surnom déjà filtré par TextService (visible par tous)
+                           source, born } },     -- starter | shop | breeding | legacy ; heure serveur d'éclosion
+  eggs      = { { species, readyAt, source } },  -- éclosoir, 3 max
+  book      = { ["<espèce>"] = { at, via, count } }, -- livre des dragons : découverte, origine, nombre éclos
+  breeding  = { species, readyAt } | nil,        -- résultat tiré au lancement, révélé à la récupération
+  expansions = { ["<zone id>"] = true },
+}
+```
+
+- **Verrou de session :** au chargement, le serveur écrit son identifiant de session dans `lock`, via `UpdateAsync`.
+  - Si un autre serveur détient un verrou récent (moins de 330 s), on réessaie. Au bout de 3 essais (~12 s), on reprend la main.
+  - Une sauvegarde n'est écrite que si le verrou appartient encore à ce serveur. Sinon, le joueur est expulsé avec un message, pour ne rien écraser.
+  - La sauvegarde de départ libère le verrou. En Studio, le verrou est repris tout de suite, car chaque test est un nouveau serveur.
+- **Migrations :** `DataService` applique `Migrations[n]` jusqu'à `Config.DataVersion`. Une sauvegarde plus récente que le serveur est chargée sans être réécrite.
+  - v1 → v2 : les 8 emplacements deviennent des positions de grille, sans changer les identifiants (les dragons gardent leur habitat).
+  - v2 → v3 (phase 3, passage à l'anglais) : espèces et éléments renommés (`Config.LegacySpecies`, `Config.LegacyElements`), livre des dragons rempli avec les espèces possédées.
+- **Stade de croissance et statistiques :** jamais enregistrés, ils se déduisent du niveau (`Config.Stage`, `Config.DragonStats`). Ajouter un stade = ajouter une ligne à `Config.Stages`.
+- **Nettoyage (`DataService.Sanitize`) :** supprime ce qui ne correspond plus à la config (espèce ou élément inconnu, zone inconnue). Un dragon dont l'habitat a disparu est relogé dans un habitat compatible s'il y a de la place.
+- **Production hors ligne :** chaque habitat garde `stored` et `since`. L'or courant vaut `stored + débit × (maintenant − since)`, plafonné selon le niveau. On le fige (`Settle`) avant tout changement des dragons de l'habitat et avant une amélioration.
+- **Temps :** uniquement l'horloge serveur. Le client n'envoie jamais de date.
+- **Sauvegardes :** au départ du joueur, toutes les 2 minutes (ce qui rafraîchit aussi le verrou) et à la fermeture du serveur. `BindToClose` attend aussi les sauvegardes lancées par le départ des joueurs.
+- **Si le chargement échoue :** le joueur joue avec des données neuves, mais `canSave = false`. Les vraies données ne sont donc jamais écrasées.
+
+## Outils de test (Studio uniquement)
+
+`ServerStorage.DH_Debug` (BindableFunction, créée seulement si `RunService:IsStudio()`) :
+- `Invoke(userId, "get")` renvoie une copie des données du joueur ;
+- `Invoke(userId, "grant", or, xp, nourriture)` lui en ajoute.
+
+Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
+
+## Sécurité
+
+- Le serveur fait foi pour l'or, la nourriture, les dragons, les niveaux, les résultats de croisement, les timers, les constructions et les positions.
+- Toutes les entrées des remotes sont validées : type, entier dans les bornes, existence, appartenance.
+- Le client cache les prompts des îles des autres joueurs. De toute façon, le serveur n'agit que sur les données du joueur qui appelle.
+- Le client ne reçoit que ses propres données.
+- Surnoms des dragons : filtrés côté serveur (`TextService:FilterStringAsync` puis `GetNonChatStringForBroadcastAsync`), un renommage par minute, 20 caractères max, filtrés à nouveau à chaque arrivée du joueur. Si le filtrage échoue, rien n'est affiché.
+
+## Limites connues
+
+- **Tests manuels :** les tests passent par le playtest MCP. Pas encore de tests unitaires automatisés (Grid et Config s'y prêteraient bien).
+- **Bâtiments fixes :** l'éclosoir, le sanctuaire et la boutique ne se déplacent pas et ne s'améliorent pas.
+- **Améliorations instantanées :** pas de minuteur de construction ni d'amélioration.
