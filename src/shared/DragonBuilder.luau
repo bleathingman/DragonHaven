@@ -40,7 +40,71 @@ local function scaleAround(part, center, k)
 	part.CFrame = CFrame.new(center + (cf.Position - center) * k) * cf.Rotation
 end
 
+-- Modèles importés de Blender (hors Rojo) : ReplicatedStorage.DragonHavenAssets.Dragons.<espèce>.
+-- Modèle du stade bébé, pièces <Groupe>_<Matière> déjà colorées, PrimaryPart = Body_Skin qui porte
+-- les Attachments Hinge_<Groupe> (articulations), pivot au centre du corps, regard vers -Z.
+local function dragonTemplate(species)
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("DragonHavenAssets")
+	local dragons = assets and assets:FindFirstChild("Dragons")
+	return dragons and dragons:FindFirstChild(species)
+end
+
+-- Proportions par stade pour les modèles importés (le modèle Blender est le bébé) : facteurs
+-- d’échelle de chaque famille de pièces autour de son articulation.
+local RIG_STAGE = {
+	Baby = {},
+	Juvenile = { Head = 0.88, Wing = 1.4, Tail = 1.15, Leg = 1.08 },
+	Adult = { Head = 0.78, Wing = 1.85, Tail = 1.3, Leg = 1.15 },
+}
+
+local function buildFromTemplate(template, species, level)
+	local def = Config.Dragons[species]
+	local model = template:Clone()
+	model.Name = species
+	local body = model.PrimaryPart
+	local stage = Config.Stage(level)
+	local shape = RIG_STAGE[stage.id] or RIG_STAGE.Adult
+	local hinges = {}
+	for _, a in body:GetChildren() do
+		if a:IsA("Attachment") and string.sub(a.Name, 1, 6) == "Hinge_" then
+			hinges[string.sub(a.Name, 7)] = a
+		end
+	end
+	local tailCenter = hinges.Tail1 and hinges.Tail1.WorldPosition
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and p ~= body then
+			local group = string.match(p.Name, "^(%w-)_")
+			local family = group and string.match(group, "^(%u%l+)")
+			local k = family and shape[family]
+			local center = if family == "Tail" then tailCenter else (hinges[group] and hinges[group].WorldPosition)
+			if k and center then
+				scaleAround(p, center, k)
+			end
+		end
+	end
+	-- la seconde articulation de la queue suit l’agrandissement de la queue
+	if shape.Tail and tailCenter and hinges.Tail2 then
+		local w = tailCenter + (hinges.Tail2.WorldPosition - tailCenter) * shape.Tail
+		hinges.Tail2.Position = body.CFrame:PointToObjectSpace(w)
+	end
+	model:SetAttribute("Stage", stage.id)
+	model:SetAttribute("Rig", true)
+	local scale = stage.scale * (1 + 0.03 * ((level or 1) - 1))
+	local rarityOrder = Config.Rarities[def.rarity].order
+	if rarityOrder >= 5 then
+		scale *= 1.25
+	elseif rarityOrder == 4 then
+		scale *= 1.1
+	end
+	model:ScaleTo(scale)
+	return model
+end
+
 function DragonBuilder.Build(species, level)
+	local template = dragonTemplate(species)
+	if template and template.PrimaryPart then
+		return buildFromTemplate(template, species, level)
+	end
 	local def = Config.Dragons[species]
 	local c1, c2 = Config.DragonColors(species)
 	local dark = c1:Lerp(Color3.new(0, 0, 0), 0.35)

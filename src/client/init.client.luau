@@ -11,6 +11,7 @@ local player = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("DragonHaven")
 local Config = require(Shared:WaitForChild("Config"))
 local DragonBuilder = require(Shared:WaitForChild("DragonBuilder"))
+local DragonRig = require(Shared:WaitForChild("DragonRig"))
 local UI = require(script:WaitForChild("UI"))
 local Placement = require(script:WaitForChild("Placement"))
 require(script:WaitForChild("EggIdle")) -- flottement des œufs tagués DH_IdleEgg
@@ -1490,7 +1491,11 @@ end)
 local animated = {}
 local function onDragonAdded(model)
 	if model:IsA("Model") then
-		animated[model] = { base = model:GetPivot(), phase = math.random() * math.pi * 2 }
+		animated[model] = {
+			base = model:GetPivot(),
+			phase = math.random() * math.pi * 2,
+			rig = DragonRig.Prepare(model), -- modèles Blender : ailes, tête, queue et pattes animées
+		}
 	end
 end
 CollectionService:GetInstanceAddedSignal("DH_Dragon"):Connect(onDragonAdded)
@@ -1514,7 +1519,12 @@ RunService.RenderStepped:Connect(function()
 				local a = t * 0.6 + info.phase
 				local pos = basePos + Vector3.new(math.cos(a) * 2.2, math.sin(t * 2 + info.phase) * 0.6, math.sin(a) * 2.2)
 				local tangent = Vector3.new(-math.sin(a), 0, math.cos(a))
-				model:PivotTo(CFrame.lookAt(pos, pos + tangent))
+				local cf = CFrame.lookAt(pos, pos + tangent)
+				if info.rig then
+					DragonRig.Pose(info.rig, cf, t, "fly")
+				else
+					model:PivotTo(cf)
+				end
 			end
 		end
 	end

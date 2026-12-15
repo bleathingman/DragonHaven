@@ -163,6 +163,29 @@ def zigzag(d0, d1, steps, amp, rnd):
     return out
 
 
+def magma_path(d0, h0, steps, step, rnd, turn=32):
+    """Marche aléatoire sur la surface (en directions) : trait organique, pas un éclair régulier."""
+    d, h = Vector(d0).normalized(), Vector(h0)
+    pts = [d]
+    for _ in range(steps):
+        h = (h - d * h.dot(d)).normalized()
+        h = Quaternion(d, math.radians(rnd.uniform(-turn, turn))) @ h
+        d = (d + h * step * rnd.uniform(0.7, 1.2)).normalized()
+        pts.append(d)
+    return pts
+
+
+def magma(name, ell, d0, h0, steps, rnd, step=0.12, radius=0.012, branches=1):
+    """Fissure de magma avec une ou deux ramifications plus fines."""
+    path = magma_path(d0, h0, steps, step, rnd)
+    objs = [crack(name, ell, path, radius)]
+    for _ in range(branches):
+        i = rnd.randint(1, steps - 1)
+        hb = Quaternion(path[i], math.radians(rnd.choice((-1, 1)) * rnd.uniform(45, 75))) @ Vector(h0)
+        objs.append(crack(name, ell, magma_path(path[i], hb, max(2, steps // 2), step * 0.8, rnd), radius * 0.7))
+    return objs
+
+
 def membrane(name, outline, thick=0.025):
     """Membrane d'aile : polygone (liste de points) rempli en éventail depuis son centre."""
     bm = bmesh.new()
@@ -249,5 +272,66 @@ def render_previews(file_stem, out, target, views, size=640):
     for suffix, loc in views:
         cam.location = loc
         cam.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = os.path.join(out, f"{file_stem}_{suffix}.png")
+        # chemin absolu : un chemin relatif serait résolu par Blender depuis la racine du disque
+        scene.render.filepath = os.path.join(os.path.abspath(out), f"{file_stem}_{suffix}.png")
         bpy.ops.render.render(write_still=True)
+
+
+# ---------------------------------------------------------------- nageoires (ajout pour l'Aquafin)
+def fan_membrane(name, center, chain, thick=0.022, closed=False):
+    """Membrane en éventail depuis un point choisi (racine d'une nageoire) vers une chaîne de points
+    du bord. closed=True referme la chaîne (nageoire caudale, centre à l'intérieur)."""
+    bm = bmesh.new()
+    c = bm.verts.new(Vector(center))
+    vs = [bm.verts.new(Vector(p)) for p in chain]
+    if closed:
+        vs.append(vs[0])
+    for k in range(len(vs) - 1):
+        bm.faces.new((c, vs[k], vs[k + 1]))
+    return solid_mesh(name, bm, thick, offset=0.0, smooth_deg=30)
+
+
+def fan_fin(root, lead, back, angles, lengths, dip=0.25, bend=None, n=3):
+    """Contour d'une nageoire en éventail : rayons partant de root dans le plan (lead, back),
+    angles en degrés depuis lead vers back. Le bord se creuse entre deux rayons (dip).
+    bend : décalage ajouté au bout de chaque rayon, proportionnel à sa longueur (courbure).
+    Renvoie (chaîne du bord, bouts des rayons)."""
+    a = Vector(lead).normalized()
+    b = Vector(back)
+    b = (b - a * b.dot(a)).normalized()
+    tips = []
+    for th, L in zip(angles, lengths):
+        t = math.radians(th)
+        tip = Vector(root) + (a * math.cos(t) + b * math.sin(t)) * L
+        if bend is not None:
+            tip += Vector(bend) * L
+        tips.append(tip)
+    chain = [tips[0]]
+    for p, q in zip(tips, tips[1:]):
+        m = (p + q) / 2
+        chain += bezier_pts(p, m + (Vector(root) - m) * dip, q, n)[1:]
+    return chain, tips
+
+
+def strip_fin(name, base, top, thick=0.022):
+    """Nageoire en bande (crête dorsale) : quads entre la ligne de base et la ligne du bord."""
+    bm = bmesh.new()
+    vb = [bm.verts.new(Vector(p)) for p in base]
+    vt = [bm.verts.new(Vector(p)) for p in top]
+    for k in range(len(vb) - 1):
+        bm.faces.new((vb[k], vb[k + 1], vt[k + 1], vt[k]))
+    return solid_mesh(name, bm, thick, offset=0.0, smooth_deg=30)
+
+
+def set_alpha(mat_name, alpha):
+    """Matière translucide dans les aperçus (dans Roblox : Transparency sur la MeshPart)."""
+    m = PALETTE[mat_name]
+    m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = alpha
+    m.diffuse_color[3] = alpha
+
+
+def bez3(p0, p1, p2, p3, s):
+    """Point d'une courbe de Bézier cubique (axe de queue)."""
+    p0, p1, p2, p3 = (Vector(p) for p in (p0, p1, p2, p3))
+    u = 1 - s
+    return u ** 3 * p0 + 3 * u * u * s * p1 + 3 * u * s * s * p2 + s ** 3 * p3
