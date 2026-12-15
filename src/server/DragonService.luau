@@ -223,6 +223,10 @@ function Actions.breed(player, prof, t, idA, idB)
 	if a.level < Config.BreedMinLevel or b.level < Config.BreedMinLevel then
 		return false, "Both dragons must be level " .. Config.BreedMinLevel .. " or higher."
 	end
+	if data.food < Config.BreedFoodCost then
+		return false, "Breeding costs " .. Config.BreedFoodCost .. " 🍖."
+	end
+	data.food -= Config.BreedFoodCost
 	local odds = Config.BreedOdds(a.species, b.species)
 	local roll, acc = rng:NextNumber(), 0
 	local result = odds[#odds].species

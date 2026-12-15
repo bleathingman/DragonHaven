@@ -1317,7 +1317,7 @@ local function breedView()
 			table.insert(parts, Config.Dragons[o.species].name .. " " .. (pct < 1 and string.format("%.1f", pct) or tostring(math.floor(pct + 0.5))) .. "%")
 		end
 		addText("Possible results: " .. table.concat(parts, ", "))
-		addButtonRow("💞 Start breeding", C.purple, function()
+		addButtonRow("💞 Start breeding · " .. Config.BreedFoodCost .. " 🍖", C.purple, function()
 			if act("breed", a, b) then
 				table.clear(breedSelection)
 			end

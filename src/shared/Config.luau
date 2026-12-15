@@ -7,6 +7,7 @@ Config.DataVersion = 3
 Config.MaxLevel = 10
 Config.HatcheryCapacity = 3
 Config.BreedMinLevel = 3
+Config.BreedFoodCost = 50 -- 🍖 payés au lancement d'un croisement (sinon croiser rapporte plus que produire)
 Config.FarmCost = 60
 Config.StartGold = 300
 Config.StartFood = 30
