@@ -1,5 +1,25 @@
 # Avancement
 
+## 2026-12-15 (soir) : îles flottantes, relecture du code, croisement payant
+- **Îles flottantes** (dans la place, sauvegardée par l'utilisateur) :
+  - l'océan et le sable du terrain sont supprimés, ainsi que les plages `Sand` des îles ;
+  - `Workspace.DragonHaven.Undersides` : un dessous rocheux `FloatingIsland` sous chacune des 6 îles et sous le hub (roche, terre, racines, cristaux d'une couleur par île) ;
+  - le gabarit `FloatingIsland` est rangé dans `ServerStorage` ;
+  - `Workspace.DragonHaven.CloudSea` : mer de nuages vers Y = -230 ; Lighting et Atmosphere éclaircis ;
+  - le serveur ramène sur son île un joueur qui tombe sous Y = -60.
+- **Relecture du code** (agent relecteur-luau) : aucun problème critique. Les 7 problèmes importants sont corrigés sur la branche `fix/relecture-luau` :
+  - XP de construction donnée seulement au-delà du record de bâtiments (`maxBuildings`) : fin de la boucle construire/vendre une ferme ;
+  - sauvegarde de départ réessayée 4 fois ;
+  - sauvegarde illisible : le joueur joue sans enregistrement au lieu de rester bloqué ;
+  - `Sanitize` complété (types, nombres, cultures inconnues, `nextId`, œufs limités à la couveuse) ;
+  - verrou de session libéré si le joueur part pendant le chargement ;
+  - surnoms filtrés en parallèle, gardés mais masqués si le filtre est en panne ;
+  - **le croisement coûte 50 🍖** (`Config.BreedFoodCost`), affiché sur le bouton.
+- **Tests en Play** sur la vraie sauvegarde : chargement sans erreur, `maxBuildings` initialisé à 14 ✅ ; ferme construite (+10 XP), vendue, reconstruite (+0 XP) ✅ ; croisement Thornback × Thornback : nourriture 3 555 → 3 505 ✅ ; « Pebble » conservé ✅ ; console sans erreur de script ✅.
+- **Save de test :** un croisement Thornback × Thornback est en cours.
+- **Reste de la relecture (mineur, non corrigé) :** textes des îles réécrits chaque seconde par le serveur, habitats reconstruits en entier à chaque action, `RenderStepped` à remplacer par `PreRender`, police des panneaux d'île, anti-spam de `sync`, etc. (voir le rapport de relecture).
+- **À vérifier :** `Hub.Part` (4×1×2) flotte sous le premier pont, sans utilité apparente ; message console `rbxassetid://203785492` (asset de mauvais type), qui ne vient pas du code.
+
 ## 2026-12-15 : phase 3, première partie (anglais, 10 éléments, livre, stades)
 Décisions de l'utilisateur, prises au lancement de la phase 3 :
 - tout le jeu passe en anglais ;
