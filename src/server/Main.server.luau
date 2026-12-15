@@ -58,6 +58,23 @@ local function save(player, release)
 	end
 end
 
+-- Départ du joueur (ou fermeture du serveur) : sauvegarde finale, ou au moins libération du verrou
+-- quand il n'y a rien à enregistrer (chargement pas fini, jeu sans sauvegarde), pour que le serveur
+-- suivant n'attende pas ~12 s.
+local function finish(player, prof)
+	if not prof or prof.released then
+		return
+	end
+	if prof.ready and prof.canSave then
+		save(player, true) -- appelé avant que le profil ne soit retiré de profiles
+	elseif prof.hasLock then
+		prof.released = true
+		activeSaves += 1
+		DataService.ReleaseLock(player.UserId)
+		activeSaves -= 1
+	end
+end
+
 Net.Action.OnServerInvoke = function(player, name, ...)
 	local prof = profiles[player]
 	if not prof or not prof.ready then
@@ -139,8 +156,11 @@ local function onPlayerAdded(player)
 		task.spawn(teleport, player.Character)
 	end
 
-	local data, canSave = DataService.Load(player)
+	local data, canSave, hasLock = DataService.Load(player)
+	prof.hasLock = hasLock
 	if not player.Parent or not data then
+		-- Parti pendant le chargement : PlayerRemoving n'a rien pu faire, le verrou est libéré ici
+		finish(player, prof)
 		return
 	end
 
@@ -149,6 +169,7 @@ local function onPlayerAdded(player)
 	-- Surnoms visibles par tous : filtrés à nouveau à chaque arrivée (règle Roblox)
 	DragonService.RefilterNicknames(player, data)
 	if not player.Parent then
+		finish(player, prof)
 		return
 	end
 	local t = now()
@@ -167,7 +188,7 @@ local function onPlayerAdded(player)
 end
 
 local function onPlayerRemoving(player)
-	save(player, true)
+	finish(player, profiles[player])
 	PlotService.Release(player)
 	profiles[player] = nil
 end
@@ -180,10 +201,10 @@ end
 
 game:BindToClose(function()
 	local pending = 0
-	for player in pairs(profiles) do
+	for player, prof in pairs(profiles) do
 		pending += 1
 		task.spawn(function()
-			save(player, true)
+			finish(player, prof)
 			pending -= 1
 		end)
 	end
@@ -212,6 +233,30 @@ task.spawn(function()
 			lastSave = os.clock()
 			for player in pairs(profiles) do
 				task.spawn(save, player, false)
+			end
+		end
+	end
+end)
+
+-- Îles dans les airs : un joueur qui tombe dans le vide est ramené sur son île (ou au hub),
+-- sans attendre de mourir tout en bas.
+local FALL_LIMIT = -60
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and root.Position.Y < FALL_LIMIT then
+				local spawnCf = PlotService.GetSpawn(player)
+				if not spawnCf then
+					local hub = workspace:FindFirstChild("SpawnLocation", true)
+					spawnCf = hub and hub.CFrame
+				end
+				if spawnCf then
+					root.AssemblyLinearVelocity = Vector3.zero
+					character:PivotTo(spawnCf * CFrame.new(0, 4, 0))
+				end
 			end
 		end
 	end

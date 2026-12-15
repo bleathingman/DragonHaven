@@ -11,6 +11,10 @@ local BuildingBuilder = require(Shared:WaitForChild("BuildingBuilder"))
 
 local PlotService = {}
 
+-- Dragons dont le surnom n'a pas pu être filtré à l'arrivée du joueur : on affiche le nom de l'espèce.
+-- Non enregistré (clés faibles : disparaît avec la table du dragon).
+PlotService.HiddenNicknames = setmetatable({}, { __mode = "k" })
+
 local plotsFolder = workspace:WaitForChild("DragonHaven"):WaitForChild("Plots")
 
 local NEST_SPOTS = { Vector3.new(-5, 2.85, 2), Vector3.new(5, 2.85, 2), Vector3.new(0, 2.85, -4) }
@@ -241,7 +245,8 @@ function PlotService.RenderBuilding(player, data, id, now)
 				dm.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 				dm:PivotTo(cf * CFrame.new(spot))
 				local tag = billboard(dm.PrimaryPart, 4.5, 170, 28, 70)
-				tag.Text = Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level
+				local shown = PlotService.HiddenNicknames[dragon] and def.name or Config.DragonDisplayName(dragon)
+				tag.Text = shown .. " · Lv " .. dragon.level
 				tag.TextColor3 = Config.Rarities[def.rarity].color
 				CollectionService:AddTag(dm, "DH_Dragon")
 				dm.Parent = model

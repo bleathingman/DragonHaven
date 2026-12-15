@@ -552,6 +552,7 @@ function Config.NewData()
 		xp = 0,
 		nextId = 2,
 		nextBuildingId = 3,
+		maxBuildings = 2, -- record du nombre de bâtiments (l'XP de construction n'est donnée qu'au-delà)
 		buildings = {
 			["1"] = { kind = "habitat", element = "Fire", x = -7, z = -1, rot = 0, level = 1, stored = 0, since = 0 },
 			["2"] = { kind = "farm", x = 2, z = -1, rot = 0, level = 1 },

@@ -126,8 +126,17 @@ end
 -- Nettoyage : garantit des données cohérentes avec la config actuelle
 ----------------------------------------------------------------------
 
-local function int(n, default)
+-- Nombre fini (ni NaN ni infini), sinon la valeur par défaut
+local function num(n, default)
 	n = tonumber(n)
+	if n == nil or n ~= n or n == math.huge or n == -math.huge then
+		return default
+	end
+	return n
+end
+
+local function int(n, default)
+	n = num(n, nil)
 	return n and math.floor(n) or default
 end
 
@@ -138,25 +147,41 @@ function DataService.Sanitize(data)
 	migrate(data)
 	local template = Config.NewData()
 	for k, v in pairs(template) do
-		if data[k] == nil then
+		-- Champ absent ou du mauvais type (ex. expansions qui n'est pas une table) : valeur par défaut
+		if type(data[k]) ~= type(v) then
 			data[k] = v
 		end
 	end
+	data.gold = math.max(0, num(data.gold, template.gold))
+	data.food = math.max(0, num(data.food, template.food))
+	data.xp = math.max(0, num(data.xp, 0))
 
-	local maxId = 0
+	local maxId, count = 0, 0
 	for id, b in pairs(data.buildings) do
 		local n = tonumber(id)
 		if not n or type(b) ~= "table" or not Config.Buildings[b.kind] or (b.kind == "habitat" and not Config.Elements[b.element]) then
 			data.buildings[id] = nil
 		else
 			maxId = math.max(maxId, n)
+			count += 1
 			b.x = int(b.x, 0)
 			b.z = int(b.z, 0)
 			b.rot = int(b.rot, 0) % 4
 			b.level = math.clamp(int(b.level, 1), 1, Config.MaxBuildingLevel(b.kind))
+			if b.kind == "habitat" then
+				b.stored = math.max(0, num(b.stored, 0))
+				b.since = num(b.since, 0)
+			elseif b.kind == "farm" then
+				-- Culture inconnue (renommée, supprimée) : la ferme redevient vide au lieu d'être bloquée
+				if b.crop ~= nil and not Config.CropById[b.crop] then
+					b.crop = nil
+				end
+				b.readyAt = b.crop and num(b.readyAt, 0) or nil
+			end
 		end
 	end
 	data.nextBuildingId = math.max(int(data.nextBuildingId, 1), maxId + 1)
+	data.maxBuildings = math.max(int(data.maxBuildings, 0), count)
 
 	for zoneId in pairs(data.expansions) do
 		if not Config.ZoneById[zoneId] then
@@ -164,12 +189,16 @@ function DataService.Sanitize(data)
 		end
 	end
 
+	local maxDragonId = 0
 	for id, dragon in pairs(data.dragons) do
-		if type(dragon) ~= "table" or not Config.Dragons[dragon.species] then
+		local n = tonumber(id)
+		if not n or type(dragon) ~= "table" or not Config.Dragons[dragon.species] then
 			data.dragons[id] = nil
 		else
+			maxDragonId = math.max(maxDragonId, n)
 			dragon.level = math.clamp(int(dragon.level, 1), 1, Config.MaxLevel)
-			if dragon.habitat ~= nil and not data.buildings[dragon.habitat] then
+			local home = dragon.habitat ~= nil and data.buildings[dragon.habitat]
+			if dragon.habitat ~= nil and not (home and home.kind == "habitat") then
 				dragon.habitat = nil
 			end
 			if type(dragon.nickname) ~= "string" or dragon.nickname == "" or utf8.len(dragon.nickname) == nil
@@ -180,6 +209,8 @@ function DataService.Sanitize(data)
 			dragon.source = type(dragon.source) == "string" and dragon.source or "legacy"
 		end
 	end
+	-- Sinon placeEgg réutiliserait l'identifiant d'un dragon existant et l'écraserait
+	data.nextId = math.max(int(data.nextId, 1), maxDragonId + 1)
 	-- Livre des dragons : espèces inconnues retirées, espèces possédées toujours présentes
 	if type(data.book) ~= "table" then
 		data.book = {}
@@ -194,7 +225,9 @@ function DataService.Sanitize(data)
 			data.book[dragon.species] = { at = dragon.born, via = dragon.source, count = 1 }
 		end
 	end
-	if type(data.breeding) == "table" and not Config.Dragons[data.breeding.species] then
+	if type(data.breeding) == "table" and Config.Dragons[data.breeding.species] then
+		data.breeding.readyAt = num(data.breeding.readyAt, 0)
+	else
 		data.breeding = nil
 	end
 	-- Dragon sans habitat (habitat disparu) : on le loge dans un habitat compatible s'il y a de la place
@@ -210,11 +243,14 @@ function DataService.Sanitize(data)
 		end
 	end
 
-	for i = #data.eggs, 1, -1 do
-		if type(data.eggs[i]) ~= "table" or not Config.Dragons[data.eggs[i].species] then
-			table.remove(data.eggs, i)
+	local eggs = {}
+	for _, egg in ipairs(data.eggs) do
+		if type(egg) == "table" and Config.Dragons[egg.species] and #eggs < Config.HatcheryCapacity then
+			egg.readyAt = num(egg.readyAt, 0)
+			table.insert(eggs, egg)
 		end
 	end
+	data.eggs = eggs
 	return data
 end
 
@@ -250,12 +286,20 @@ function DataService.Load(player)
 			end)
 		end)
 		if ok and status == "ok" then
+			-- À partir d'ici le verrou est à nous (3e valeur = true) : il faudra le libérer au départ
 			if type(loaded) == "table" and (tonumber(loaded.version) or 1) > Config.DataVersion then
 				-- Sauvegarde écrite par une version plus récente du jeu : on ne l'écrase pas
 				warn("[DragonHaven] Sauvegarde plus récente que ce serveur pour", player.Name)
-				return DataService.Sanitize(nil), false
+				return DataService.Sanitize(nil), false, true
 			end
-			return DataService.Sanitize(loaded), true
+			local sane, result = pcall(DataService.Sanitize, loaded)
+			if not sane then
+				-- Sauvegarde illisible (migration en échec, champ corrompu) : on ne l'écrase pas,
+				-- le joueur joue sans enregistrement plutôt que de rester bloqué au chargement
+				warn("[DragonHaven] Sauvegarde illisible pour", player.Name, result)
+				return Config.NewData(), false, true
+			end
+			return result, true, true
 		end
 		if not ok then
 			warn("[DragonHaven] Chargement impossible (essai " .. attempt .. ") :", err)
@@ -278,26 +322,55 @@ end
 
 -- Enregistre les données. release = true libère le verrou (départ du joueur).
 -- Renvoie ok, lost (lost = true si un autre serveur a repris la sauvegarde : rien n'est écrit).
+-- La sauvegarde de départ est réessayée : après elle, plus personne ne réécrira ces données.
 function DataService.Save(userId, data, release)
 	if not store then
 		return false, false
 	end
-	local lost = false
+	local attempts = release and 4 or 1 -- la sauvegarde auto, elle, repassera dans 2 min
+	for attempt = 1, attempts do
+		local lost = false
+		local ok, err = pcall(function()
+			store:UpdateAsync(keyFor(userId), function(raw)
+				local record = toRecord(raw)
+				local lock = record and record.lock
+				if not lock or lock.session ~= SESSION then
+					lost = true
+					return nil
+				end
+				return { data = data, lock = (not release) and { session = SESSION, time = os.time() } or nil }, { userId }
+			end)
+		end)
+		if ok or lost then
+			return ok and not lost, lost
+		end
+		warn("[DragonHaven] Échec de sauvegarde pour", userId, "(essai " .. attempt .. ") :", err)
+		if attempt < attempts then
+			task.wait(2 ^ (attempt - 1)) -- 1 s, 2 s, 4 s
+		end
+	end
+	return false, false
+end
+
+-- Libère le verrou sans toucher aux données : joueur parti avant la fin du chargement,
+-- ou qui jouait sans enregistrement. Ne fait rien si le verrou appartient à un autre serveur.
+function DataService.ReleaseLock(userId)
+	if not store then
+		return
+	end
 	local ok, err = pcall(function()
 		store:UpdateAsync(keyFor(userId), function(raw)
 			local record = toRecord(raw)
-			local lock = record and record.lock
-			if not lock or lock.session ~= SESSION then
-				lost = true
+			if not record or not record.lock or record.lock.session ~= SESSION then
 				return nil
 			end
-			return { data = data, lock = (not release) and { session = SESSION, time = os.time() } or nil }, { userId }
+			record.lock = nil
+			return record, { userId }
 		end)
 	end)
 	if not ok then
-		warn("[DragonHaven] Échec de sauvegarde pour", userId, err)
+		warn("[DragonHaven] Impossible de libérer le verrou de", userId, err)
 	end
-	return ok and not lost, lost
 end
 
 return DataService

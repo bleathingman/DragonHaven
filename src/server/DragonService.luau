@@ -177,16 +177,33 @@ function Actions.renameDragon(player, prof, t, dragonId, text)
 		end
 		dragon.nickname = filtered
 	end
+	PlotService.HiddenNicknames[dragon] = nil
 	renderHabitat(player, data, dragon.habitat, t)
 	return true, "Name saved: " .. Config.DragonDisplayName(dragon)
 end
 
--- À l'arrivée du joueur : les surnoms enregistrés sont filtrés à nouveau (règles de modération actuelles)
+-- À l'arrivée du joueur : les surnoms enregistrés sont filtrés à nouveau (règles de modération actuelles).
+-- Les filtrages partent en parallèle pour ne pas retarder le chargement. Si le service de filtrage
+-- est en panne, le surnom est gardé dans la sauvegarde mais pas affiché sur l'île (PlotService.HiddenNicknames).
 function DragonService.RefilterNicknames(player, data)
+	local pending = 0
 	for _, dragon in pairs(data.dragons) do
 		if dragon.nickname then
-			dragon.nickname = DragonService.FilterForBroadcast(dragon.nickname, player.UserId)
+			pending += 1
+			task.spawn(function()
+				local filtered = DragonService.FilterForBroadcast(dragon.nickname, player.UserId)
+				if filtered then
+					dragon.nickname = filtered
+					PlotService.HiddenNicknames[dragon] = nil
+				else
+					PlotService.HiddenNicknames[dragon] = true
+				end
+				pending -= 1
+			end)
 		end
+	end
+	while pending > 0 do
+		task.wait()
 	end
 end
 

@@ -62,7 +62,16 @@ function Actions.build(player, prof, t, kind, element, gx, gz, rot)
 		b.since = t
 	end
 	data.buildings[id] = b
-	Progression.AddXp(player, data, 10)
+	-- XP seulement quand l'île dépasse son record de bâtiments : sinon construire/vendre
+	-- la même ferme en boucle achèterait des niveaux (et leurs récompenses) avec de l'or.
+	local count = 0
+	for _ in pairs(data.buildings) do
+		count += 1
+	end
+	if count > (data.maxBuildings or 0) then
+		data.maxBuildings = count
+		Progression.AddXp(player, data, 10)
+	end
 	PlotService.RenderBuilding(player, data, id, t)
 	return true, kind == "habitat" and (Config.Elements[element].name .. " Habitat built!") or "Farm built!"
 end
