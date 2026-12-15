@@ -18,6 +18,12 @@
 - **Tests en Play** sur la vraie sauvegarde : chargement sans erreur, `maxBuildings` initialisé à 14 ✅ ; ferme construite (+10 XP), vendue, reconstruite (+0 XP) ✅ ; croisement Thornback × Thornback : nourriture 3 555 → 3 505 ✅ ; « Pebble » conservé ✅ ; console sans erreur de script ✅.
 - **Save de test :** un croisement Thornback × Thornback est en cours.
 - **Reste de la relecture (mineur, non corrigé) :** textes des îles réécrits chaque seconde par le serveur, habitats reconstruits en entier à chaque action, `RenderStepped` à remplacer par `PreRender`, police des panneaux d'île, anti-spam de `sync`, etc. (voir le rapport de relecture).
+- **Premiers dragons Blender en jeu : Emberwing et Aquafin** (branche `phase3/dragons-blender`) :
+  - l'Aquafin est modélisé (`tools/blender/make_aquafin.py`) : 36 pièces, nageoires à la place des ailes (groupes WingL/WingR), pas de pattes arrière ni de flamme ;
+  - les deux modèles sont rangés dans `ReplicatedStorage.DragonHavenAssets.Dragons` (place sauvegardée par l'utilisateur) : retournés vers -Z, 3 studs par unité Blender (environ 10 studs de long, comme le prototype), colorés, articulations `Hinge_<Groupe>` placées d'après `<espèce>_rig.json` (repère Roblox = (x, z, -y) par rapport au centre de Body_Skin) ;
+  - testé en Play : les 3 stades dans leurs habitats, ailes et nageoires animées et attachées, console propre ✅ ;
+  - finition gardée à environ 20 000 triangles par dragon (choix de l'utilisateur) ;
+  - pour les 8 espèces suivantes : même pipeline (script Blender, import FBX par l'utilisateur, mise en place automatique dans Studio).
 - **À vérifier :** `Hub.Part` (4×1×2) flotte sous le premier pont, sans utilité apparente ; message console `rbxassetid://203785492` (asset de mauvais type), qui ne vient pas du code.
 
 ## 2026-12-15 : phase 3, première partie (anglais, 10 éléments, livre, stades)
