@@ -24,7 +24,7 @@
   - testé en Play : les 3 stades dans leurs habitats, ailes et nageoires animées et attachées, console propre ✅ ;
   - finition gardée à environ 20 000 triangles par dragon (choix de l'utilisateur) ;
   - pour les 8 espèces suivantes : même pipeline (script Blender, import FBX par l'utilisateur, mise en place automatique dans Studio).
-- **Les 10 espèces de base ont leur modèle Blender** (2026-12-16) : Thornback, Stonehorn (sans ailes), Voltwing, Frostbite, Skydancer (serpent), Solarius (halo), Nightfang et Arcanis (runes et cristaux flottants dans `Body_Rune` / `Body_Orbit`, articulation `Orbit` prévue pour les faire tourner en code plus tard).
+- **Les 10 espèces de base ont leur modèle Blender** (2026-12-16) : Thornback, Stonehorn (sans ailes), Voltwing, Frostbite, Skydancer (serpent), Solarius (halo), Nightfang et Arcanis (runes et cristaux flottants dans `Body_Rune` / `Body_Orbit`, articulation `Orbit` : ils tournent autour du corps en vol, un tour en 7 s environ, via `DragonRig`).
   - Mis en place dans `DragonHavenAssets.Dragons` avec la même méthode ; testé en Play : tous les dragons de la sauvegarde de test utilisent les modèles Blender, aucun prototype, console propre ✅.
   - Le Skydancer adulte était le plus large (environ 20 studs d'envergure) : ses ailes sont réduites (`WING_SPAN` dans `DragonBuilder`, ×0,75), il fait 15,5 studs au niveau 7.
   - Reste : une ligne à corriger dans `make_emberwing.py` et `make_aquafin.py` (`rotation_mode = "XYZ"` avant la pose des rendus : yeux décalés sur les images d'aperçu seulement).

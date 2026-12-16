@@ -14,6 +14,13 @@ export type Rig = {
 	phase: number,
 }
 
+-- Pièces qui flottent autour du corps (Arcanis) et tournent autour de l'articulation Orbit.
+local ORBITING = { Body_Orbit = true, Body_Rune = true }
+-- Axe de l'orbite dans le repère du modèle : ORBIT_N de tools/blender/make_arcanis.py, (0, 0.26, 1) en
+-- Blender, soit (0, 1, -0.26) ici (penché vers l'avant). Les éléments vont de l'avant vers la droite (+X).
+local ORBIT_AXIS = Vector3.new(0, 1, -0.26).Unit
+local ORBIT_SPEED = 0.9 -- radians par seconde (un tour en 7 s environ)
+
 function DragonRig.Prepare(model: Model): Rig?
 	local body = model.PrimaryPart
 	if not body or not model:GetAttribute("Rig") then
@@ -28,9 +35,14 @@ function DragonRig.Prepare(model: Model): Rig?
 	end
 	for _, p in model:GetChildren() do
 		if p:IsA("BasePart") then
+			local group = string.match(p.Name, "^(%w-)_") or "Body"
+			-- éléments flottants (Body_Orbit, Body_Rune) : tournent autour de l'articulation Orbit
+			if rig.hinges.Orbit and ORBITING[p.Name] then
+				group = "Orbit"
+			end
 			table.insert(rig.parts, p)
 			table.insert(rig.rel, pivot:ToObjectSpace(p.CFrame))
-			table.insert(rig.groups, string.match(p.Name, "^(%w-)_") or "Body")
+			table.insert(rig.groups, group)
 		end
 	end
 	return rig
@@ -63,6 +75,10 @@ function DragonRig.Pose(rig: Rig, pivot: CFrame, t: number, mode: string?)
 	local tail1 = around(h.Tail1, CFrame.Angles(0.06 * math.sin(t * 1.6 + 0.5), 0.2 * math.sin(t * 1.6), 0))
 	g.Tail1 = tail1
 	g.Tail2 = tail1 * around(h.Tail2, CFrame.Angles(0, 0.32 * math.sin(t * 1.6 - 0.9), 0))
+	if h.Orbit then
+		-- angle négatif : autour d'un axe vers le haut, l'avant (-Z) part vers la droite (+X)
+		g.Orbit = around(h.Orbit, CFrame.fromAxisAngle(ORBIT_AXIS, -ORBIT_SPEED * t))
+	end
 	local cframes = table.create(#rig.parts)
 	for i = 1, #rig.parts do
 		cframes[i] = pivot * (g[rig.groups[i]] or CFrame.identity) * rig.rel[i]
