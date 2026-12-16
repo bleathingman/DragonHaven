@@ -128,13 +128,14 @@ end
 
 local goldLabel = currency(1, "💰", C.gold)
 local foodLabel = currency(2, "🍖", C.orange)
+local gemsLabel = currency(3, "💎", Color3.fromRGB(90, 200, 255))
 
 -- Boutons de menu carrés, 2 par ligne
 local menuGrid = new("Frame", {
 	Size = UDim2.fromOffset(180, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundTransparency = 1,
-	LayoutOrder = 3,
+	LayoutOrder = 4,
 	Parent = leftStack,
 }, {
 	new("UIGridLayout", {
@@ -169,6 +170,18 @@ local dragonsButton = menuButton(2, "🐉", "Dragons", C.blue)
 local buildButton = menuButton(3, "🔨", "Build", C.orange)
 local bookButton = menuButton(4, "📖", "Book", C.purple)
 local battleButton = menuButton(5, "⚔️", "Battle", C.red)
+local questsButton = menuButton(6, "📜", "Quests", C.green)
+-- pastille rouge : nombre de récompenses à réclamer (quêtes, bonus du jour, succès)
+local questsBadge = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(1, -6, 0, 6),
+	Size = UDim2.fromOffset(28, 28),
+	BackgroundColor3 = C.red,
+	Visible = false,
+	ZIndex = 3,
+	Parent = questsButton,
+}, { corner(14), outline(3, D.edge) })
+local questsBadgeText = label({ Size = UDim2.fromScale(1, 1), Text = "", Font = UI.TITLE_FONT, TextSize = 17, Stroke = 2, ZIndex = 4, Parent = questsBadge })
 
 ----------------------------------------------------------------------
 -- Fenêtre principale (réutilisée par tous les menus) : style « boutique », fenêtre bleu nuit,
@@ -560,7 +573,10 @@ local function addRow(spec)
 	})
 	for i, b in ipairs(buttons) do
 		b.order = i
-		makeButton(holder, b)
+		local _, text = makeButton(holder, b)
+		if b.textFn then
+			dynamicText(text, b.textFn) -- texte qui change avec le temps (prix en gemmes d'un minuteur)
+		end
 	end
 	return row
 end
@@ -795,8 +811,221 @@ local function dragonRow(id)
 	})
 end
 
-local function shopView()
-	addText(string.format("Eggs go to your hatchery (%d/%d slots used).", #state.eggs, Config.HatcheryCapacity))
+local GEM_COLOR = Color3.fromRGB(60, 170, 240)
+local shopTab = "eggs" -- onglet de la boutique : "eggs" ou "gems"
+
+-- Bouton « 💎 N » qui finit tout de suite un minuteur (prix mis à jour avec le temps restant) ;
+-- nil si c'est déjà prêt. Ajouté en tête des boutons d'une ligne.
+local function withSkip(buttons, readyAt, action, ...)
+	if readyAt <= now() then
+		return buttons
+	end
+	local args = table.pack(...)
+	table.insert(buttons, 1, {
+		text = "💎",
+		textFn = function()
+			local left = readyAt - now()
+			return left > 0 and ("💎 " .. Config.SkipCost(left)) or "✅"
+		end,
+		color = GEM_COLOR,
+		width = 84,
+		onClick = function()
+			act(action, table.unpack(args, 1, args.n))
+		end,
+	})
+	return buttons
+end
+
+-- Onglets en haut d'un menu : gros boutons, celui de l'onglet ouvert en vert
+local function addTabs(tabs, current, onPick)
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 54),
+		BackgroundTransparency = 1,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	}, {
+		new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for i, tab in ipairs(tabs) do
+		local selected = tab.id == current
+		UI.bigButton(row, {
+			text = tab.text,
+			size = UDim2.new(1 / #tabs, -10, 0, 48),
+			textSize = 22,
+			order = i,
+			top = not selected and Color3.fromRGB(95, 100, 140) or nil,
+			bottom = not selected and Color3.fromRGB(60, 63, 95) or nil,
+			onClick = function()
+				if not selected then
+					onPick(tab.id)
+				end
+			end,
+		})
+	end
+end
+
+-- Boutique en gemmes : œuf exclusif, échanges, places en plus
+local function gemShopView()
+	local gems = state.gems or 0
+	local level = playerLevel()
+	local full = #state.eggs >= Config.HatcheryCapacityFor(state)
+
+	-- œuf exclusif : carte vedette à rayons
+	sectionTitle("Exclusive Egg")
+	local egg = Config.GemEgg
+	local card = new("CanvasGroup", {
+		Size = UDim2.new(1, 0, 0, 210),
+		BackgroundTransparency = 1,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	}, { corner(18) })
+	new("UIStroke", { Color = D.gold, Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+	new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = C.white,
+		BorderSizePixel = 0,
+		Parent = card,
+	}, { corner(18), UI.gradient(Color3.fromRGB(120, 110, 255), Color3.fromRGB(70, 30, 170)) })
+	local rays = UI.rays(card, Color3.fromRGB(220, 240, 255), 10, 0.55)
+	rays.Position = UDim2.new(0, 100, 0.5, 0)
+	rays.Size = UDim2.fromScale(1.1, 1.1)
+	table.insert(spinners, rays)
+	local preview = new("Frame", {
+		Position = UDim2.fromOffset(10, 14),
+		Size = UDim2.fromOffset(180, 182),
+		BackgroundTransparency = 1,
+		Parent = card,
+	})
+	viewport(preview, eggModel(nil)())
+	local tag = UI.badge(card, "EXCLUSIVE", UI.RAINBOW, UDim2.fromOffset(130, 28))
+	tag.AnchorPoint = Vector2.zero
+	tag.Position = UDim2.fromOffset(200, 12)
+	label({
+		Position = UDim2.fromOffset(200, 44),
+		Size = UDim2.new(1, -212, 0, 40),
+		Text = egg.name,
+		TextColor3 = D.gold,
+		Font = UI.TITLE_FONT,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Stroke = 3,
+		Parent = card,
+	})
+	label({
+		Position = UDim2.fromOffset(200, 84),
+		Size = UDim2.new(1, -212, 0, 20),
+		Text = "A random hybrid dragon, only from gems!",
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Stroke = 2,
+		Parent = card,
+	})
+	-- chances de chaque espèce, en petites pastilles
+	local odds = new("Frame", {
+		Position = UDim2.fromOffset(200, 108),
+		Size = UDim2.new(1, -212, 0, 50),
+		BackgroundTransparency = 1,
+		Parent = card,
+	}, {
+		new("UIGridLayout", {
+			CellSize = UDim2.fromOffset(74, 22),
+			CellPadding = UDim2.fromOffset(4, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for i, o in ipairs(egg.odds) do
+		UI.pill({
+			Text = Config.ElementEmojis(o.species) .. " " .. math.floor(o.chance * 100 + 0.5) .. "%",
+			TextSize = 13,
+			TextColor3 = Config.Dragons[o.species].rarity == "Legendary" and D.gold or C.white,
+			Color = D.edge,
+			Transparency = 0.35,
+			StrokeThickness = 2,
+			LayoutOrder = i,
+			Parent = odds,
+		})
+	end
+	UI.bigButton(card, {
+		text = full and "Hatchery full" or ("💎 " .. egg.cost),
+		anchor = Vector2.new(1, 1),
+		position = UDim2.new(1, -12, 1, -12),
+		size = UDim2.fromOffset(170, 44),
+		font = UI.TITLE_FONT,
+		textSize = full and 18 or 24,
+		top = Color3.fromRGB(120, 215, 255),
+		bottom = Color3.fromRGB(40, 140, 230),
+		enabled = not full and gems >= egg.cost,
+		onClick = function()
+			act("buyGemEgg")
+		end,
+	})
+
+	-- échanges contre or ou nourriture (montant selon le niveau)
+	sectionTitle("Trade")
+	for _, pack in ipairs(Config.GemPacks) do
+		local amount = Config.PackAmount(pack, level)
+		addRow({
+			title = pack.name,
+			subtitle = "+" .. fmtNum(amount) .. " " .. (pack.gold and "💰 gold" or "🍖 food") .. " (grows with your level)",
+			color = pack.gold and C.gold or C.orange,
+			icon = pack.icon,
+			buttons = {
+				{
+					text = "💎 " .. pack.gems,
+					color = GEM_COLOR,
+					width = 100,
+					enabled = gems >= pack.gems,
+					onClick = function()
+						act("buyPack", pack.id)
+					end,
+				},
+			},
+		})
+	end
+
+	-- places en plus
+	sectionTitle("More Space")
+	for _, kind in ipairs({ "eggs", "team" }) do
+		local upgrade = Config.SlotUpgrades[kind]
+		local owned = state.slots and state.slots[kind] or 0
+		local cost = upgrade.costs[owned + 1]
+		local now_, max_
+		if kind == "eggs" then
+			now_, max_ = Config.HatcheryCapacityFor(state), Config.HatcheryCapacity + #upgrade.costs
+		else
+			now_, max_ = Config.TeamSizeFor(state), Config.TeamSize + #upgrade.costs
+		end
+		addRow({
+			title = upgrade.name,
+			subtitle = (kind == "eggs" and "Eggs in your hatchery: " or "Dragons in your battle team: ") .. now_ .. " / " .. max_,
+			color = kind == "eggs" and C.pink or C.red,
+			icon = upgrade.icon,
+			buttons = {
+				{
+					text = cost and ("💎 " .. cost) or "MAX",
+					color = GEM_COLOR,
+					width = 100,
+					enabled = cost ~= nil and gems >= cost,
+					onClick = function()
+						act("buySlot", kind)
+					end,
+				},
+			},
+		})
+	end
+	hint("💡 Earn gems 💎 from daily quests 📜, achievements and level-ups.")
+end
+
+local shopView -- défini plus bas (onglets)
+
+local function eggShopView()
+	addText(string.format("Eggs go to your hatchery (%d/%d slots used).", #state.eggs, Config.HatcheryCapacityFor(state)))
 	local level = playerLevel()
 	for _, species in ipairs(Config.DragonOrder) do
 		local def = Config.Dragons[species]
@@ -814,7 +1043,7 @@ local function shopView()
 						text = unlocked and ("💰 " .. def.eggCost) or ("⭐ Lv " .. minLevel),
 						color = C.gold,
 						width = 110,
-						enabled = unlocked and state.gold >= def.eggCost and #state.eggs < Config.HatcheryCapacity,
+						enabled = unlocked and state.gold >= def.eggCost and #state.eggs < Config.HatcheryCapacityFor(state),
 						onClick = function()
 							act("buyEgg", species)
 						end,
@@ -823,7 +1052,20 @@ local function shopView()
 			})
 		end
 	end
-	addText("💡 Hybrid and legendary dragons can only be obtained by breeding at the sanctuary 💞.")
+	addText("💡 Hybrid and legendary dragons come from breeding at the sanctuary 💞, or from the 💎 Mystic Egg.")
+end
+
+shopView = function()
+	addTabs({ { id = "eggs", text = "🥚 Eggs" }, { id = "gems", text = "💎 Gems" } }, shopTab, function(id)
+		shopTab = id
+		content.CanvasPosition = Vector2.zero
+		render()
+	end)
+	if shopTab == "gems" then
+		gemShopView()
+	else
+		eggShopView()
+	end
 end
 
 local function dragonsView()
@@ -882,7 +1124,7 @@ local function addStats(stats)
 	addText(table.concat(lines, "   "), TEXT, 18)
 end
 
-local SOURCE_TEXT = { starter = "starter dragon", shop = "egg shop", breeding = "breeding", legacy = "early days" }
+local SOURCE_TEXT = { starter = "starter dragon", shop = "egg shop", breeding = "breeding", mystic = "mystic egg", legacy = "early days" }
 
 dragonDetailsView = function(id)
 	local dragon = state.dragons[id]
@@ -1352,15 +1594,15 @@ local function farmView(id)
 			end,
 			color = crop.color,
 			icon = crop.icon,
-			buttons = {
+			buttons = withSkip({
 				{
 					text = "Harvest",
-					width = 110,
+					width = 100,
 					onClick = function()
 						act("harvest", id)
 					end,
 				},
-			},
+			}, readyAt, "skipCrop", id),
 		})
 	else
 		addText("Choose what to plant:")
@@ -1503,7 +1745,7 @@ local function placeView(eggId)
 end
 
 hatcheryView = function()
-	sectionTitle(string.format("Eggs %d/%d", #state.eggs, Config.HatcheryCapacity))
+	sectionTitle(string.format("Eggs %d/%d", #state.eggs, Config.HatcheryCapacityFor(state)))
 	if #state.eggs == 0 then
 		addText("Your hatchery is empty. Buy an egg at the shop 🥚 or start a breeding 💞.")
 	end
@@ -1518,7 +1760,7 @@ hatcheryView = function()
 			end,
 			color = (Config.DragonColors(egg.species)),
 			model = eggModel(egg.species),
-			buttons = {
+			buttons = withSkip({
 				{
 					text = "Place",
 					color = C.blue,
@@ -1532,7 +1774,7 @@ hatcheryView = function()
 						end)
 					end,
 				},
-			},
+			}, readyAt, "skipEgg", egg.id),
 		})
 	end
 end
@@ -1576,16 +1818,16 @@ local function breedView()
 			end,
 			color = C.purple,
 			model = eggModel(nil),
-			buttons = {
+			buttons = withSkip({
 				{
 					text = "Collect",
 					color = C.purple,
-					width = 120,
+					width = 110,
 					onClick = function()
 						act("collectBreed")
 					end,
 				},
-			},
+			}, readyAt, "skipBreed"),
 		})
 		addText("One breeding at a time. The egg will go to your hatchery.")
 		breedHistorySection()
@@ -1861,14 +2103,14 @@ local function battleView()
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
 		})
-		for slot = 1, Config.TeamSize do
+		for slot = 1, Config.TeamSizeFor(state) do
 			local id = team[slot]
 			local dragon = id and state.dragons[id]
 			if dragon then
 				local tint = (Config.DragonColors(dragon.species))
 				local stats = Config.DragonStats(dragon.species, dragon.level)
 				local card = new("Frame", {
-					Size = UDim2.new(1 / Config.TeamSize, -7, 1, 0),
+					Size = UDim2.new(1 / Config.TeamSizeFor(state), -7, 1, 0),
 					BackgroundColor3 = C.white,
 					LayoutOrder = slot,
 					Parent = cards,
@@ -1968,7 +2210,7 @@ local function battleView()
 			else
 				-- place libre : un clic ouvre la liste des dragons à ajouter
 				local empty = new("TextButton", {
-					Size = UDim2.new(1 / Config.TeamSize, -7, 1, 0),
+					Size = UDim2.new(1 / Config.TeamSizeFor(state), -7, 1, 0),
 					BackgroundColor3 = D.tile,
 					BackgroundTransparency = 0.2,
 					AutoButtonColor = false,
@@ -2029,8 +2271,8 @@ local function battleView()
 
 	if teamEditing and #team > 0 then
 		sectionTitle("Add a Dragon")
-		if #team >= Config.TeamSize then
-			hint("Your team is full (" .. Config.TeamSize .. " dragons). Remove one to add another.", C.orange)
+		if #team >= Config.TeamSizeFor(state) then
+			hint("Your team is full (" .. Config.TeamSizeFor(state) .. " dragons). Remove one to add another.", C.orange)
 		end
 		for _, id in ipairs(sortedDragonIds()) do
 			if not table.find(team, id) then
@@ -2045,7 +2287,7 @@ local function battleView()
 							text = "ADD",
 							size = UDim2.fromOffset(96, 46),
 							textSize = 22,
-							enabled = #team < Config.TeamSize,
+							enabled = #team < Config.TeamSizeFor(state),
 							onClick = function()
 								local ids = table.clone(team)
 								table.insert(ids, id)
@@ -2106,8 +2348,204 @@ openBattle = function()
 	openView("⚔️ Battle", C.red, battleView)
 end
 
-local function openShop()
-	openView("🥚 Egg Shop", C.gold, shopView)
+-- Tuile de quête / succès : pastille, titre, barre de progression, récompense, bouton Claim (ou ✅)
+-- spec : icon, color, title, stars (texte), value, goal, valueText, reward, claimable, done, onClaim
+local function progressTile(spec)
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 96),
+		BackgroundColor3 = spec.claimable and Color3.fromRGB(56, 82, 70) or D.tile,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	}, { corner(16), outline(spec.claimable and 4 or 3, spec.claimable and D.limeTop or D.edge) })
+	iconBadge(row, spec.done and Color3.fromRGB(110, 200, 120) or spec.color, nil, spec.icon, 64, UDim2.new(0, 10, 0.5, 0), Vector2.new(0, 0.5))
+	local right = 150
+	label({
+		Position = UDim2.fromOffset(86, 10),
+		Size = UDim2.new(1, -(86 + right), 0, 26),
+		Text = spec.title,
+		TextSize = 19,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Stroke = 2,
+		Parent = row,
+	})
+	if spec.stars then
+		label({
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -right, 0, 10),
+			Size = UDim2.fromOffset(90, 26),
+			Text = spec.stars,
+			TextSize = 20,
+			TextColor3 = D.gold,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Stroke = 2,
+			Parent = row,
+		})
+	end
+	local bar = new("Frame", {
+		Position = UDim2.fromOffset(86, 42),
+		Size = UDim2.new(1, -(86 + right), 0, 20),
+		BackgroundColor3 = Color3.fromRGB(22, 22, 36),
+		Parent = row,
+	}, { corner(10), outline(2, D.edge) })
+	local ratio = spec.goal and spec.goal > 0 and math.clamp(spec.value / spec.goal, 0, 1) or 1
+	if ratio > 0 then
+		new("Frame", {
+			Size = UDim2.fromScale(ratio, 1),
+			BackgroundColor3 = C.white,
+			Parent = bar,
+		}, { corner(10), UI.gradient(D.limeTop, D.limeBottom) })
+	end
+	label({
+		Size = UDim2.fromScale(1, 1),
+		Text = spec.valueText,
+		TextSize = 14,
+		Stroke = 2,
+		ZIndex = 2,
+		Parent = bar,
+	})
+	label({
+		Position = UDim2.fromOffset(86, 66),
+		Size = UDim2.new(1, -(86 + right), 0, 22),
+		Text = spec.reward,
+		TextSize = 15,
+		TextColor3 = MUTED,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = row,
+	})
+	if spec.done then
+		UI.pill({
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -14, 0.5, 0),
+			Size = UDim2.fromOffset(124, 44),
+			Text = "✅ Done",
+			TextSize = 19,
+			Color = D.edge,
+			Transparency = 0.2,
+			Parent = row,
+		})
+	else
+		UI.bigButton(row, {
+			text = "CLAIM",
+			anchor = Vector2.new(1, 0.5),
+			position = UDim2.new(1, -14, 0.5, 0),
+			size = UDim2.fromOffset(124, 50),
+			textSize = 22,
+			font = UI.TITLE_FONT,
+			enabled = spec.claimable,
+			onClick = spec.onClaim,
+		})
+	end
+	return row
+end
+
+local function questsView()
+	local t = now()
+	local quests = state.quests
+	local level = playerLevel()
+
+	-- quêtes du jour (renouvelées à minuit UTC)
+	sectionTitle("📜 Daily Quests", 240)
+	local resetAt = (Config.Today(t) + 1) * 86400
+	dynamicText(hint("", MUTED), function()
+		return "🕛 New quests in " .. Config.FormatTime(math.max(0, resetAt - now()))
+	end)
+	if not quests or quests.day ~= Config.Today(t) or #quests.list == 0 then
+		addText("New quests loading…", TEXT, 18)
+	else
+		local claimedCount = 0
+		for i, q in ipairs(quests.list) do
+			local def = Config.QuestById[q.id]
+			if def then
+				local progress = Config.QuestProgress(state, q)
+				local complete = progress >= q.target
+				if q.claimed then
+					claimedCount += 1
+				end
+				progressTile({
+					icon = def.icon,
+					color = C.blue,
+					title = Config.QuestText(q),
+					value = progress,
+					goal = q.target,
+					valueText = fmtBig(progress) .. " / " .. fmtBig(q.target),
+					reward = "Reward: 💎 " .. def.gems .. "  💰 " .. Config.QuestGold(level),
+					claimable = complete and not q.claimed,
+					done = q.claimed,
+					onClaim = function()
+						act("claimQuest", i)
+					end,
+				})
+			end
+		end
+		-- bonus quand les 3 quêtes sont réclamées
+		progressTile({
+			icon = "🎁",
+			color = C.purple,
+			title = "Daily Bonus",
+			value = claimedCount,
+			goal = #quests.list,
+			valueText = claimedCount .. " / " .. #quests.list .. " quests claimed",
+			reward = "Reward: 💎 " .. Config.DailyBonusGems,
+			claimable = claimedCount >= #quests.list and not quests.bonus,
+			done = quests.bonus,
+			onClaim = function()
+				act("claimDailyBonus")
+			end,
+		})
+	end
+
+	-- succès : paliers permanents ; à réclamer d'abord, puis en cours, puis finis
+	sectionTitle("🏆 Achievements", 240)
+	local list = {}
+	for i, ach in ipairs(Config.Achievements) do
+		local tier, goal = Config.AchievementNext(state, ach)
+		local value = Config.AchievementValue(state, ach)
+		local rank = not goal and 3 or (value >= goal and 1 or 2)
+		table.insert(list, { ach = ach, tier = tier, goal = goal, value = value, rank = rank, index = i })
+	end
+	table.sort(list, function(a, b)
+		if a.rank ~= b.rank then
+			return a.rank < b.rank
+		end
+		return a.index < b.index
+	end)
+	for _, item in ipairs(list) do
+		local ach, goal = item.ach, item.goal
+		local tiers = #ach.tiers
+		local owned = item.tier - 1
+		local shown = goal or ach.tiers[tiers]
+		local goalText = ach.text:find("%%s") and fmtBig(shown) or shown
+		progressTile({
+			icon = ach.icon,
+			color = C.gold,
+			title = ach.name,
+			stars = string.rep("★", owned) .. string.rep("☆", tiers - owned),
+			value = item.value,
+			goal = shown,
+			valueText = goal and (fmtBig(item.value) .. " / " .. fmtBig(goal)) or "Completed!",
+			reward = string.format(ach.text, goalText)
+				.. (goal and ("  ·  💎 " .. Config.AchievementGems[item.tier]) or ""),
+			claimable = goal ~= nil and item.value >= goal,
+			done = goal == nil,
+			onClaim = function()
+				act("claimAchievement", ach.id)
+			end,
+		})
+	end
+	hint("💡 Gems 💎 finish timers, buy the Mystic Egg and more space at the shop 🥚.")
+end
+
+local function openQuests()
+	openView("📜 Quests", C.green, questsView)
+end
+
+-- La boutique s'ouvre sur l'onglet donné (œufs par défaut)
+local function openShop(tab)
+	shopTab = tab or "eggs"
+	openView("🥚 Shop", C.gold, shopView)
 end
 
 openDragons = function()
@@ -2127,7 +2565,20 @@ local function menuAction(fn)
 		end
 	end
 end
-shopButton.Activated:Connect(menuAction(openShop))
+shopButton.Activated:Connect(menuAction(function()
+	openShop()
+end))
+questsButton.Activated:Connect(menuAction(openQuests))
+-- un clic sur le compteur de gemmes ouvre l'onglet 💎 de la boutique
+new("TextButton", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "",
+	ZIndex = 5,
+	Parent = gemsLabel.Parent,
+}).Activated:Connect(menuAction(function()
+	openShop("gems")
+end))
 dragonsButton.Activated:Connect(menuAction(openDragons))
 buildButton.Activated:Connect(menuAction(openBuild))
 bookButton.Activated:Connect(menuAction(openBook))
@@ -2190,6 +2641,10 @@ local function applyState(data)
 	local level, into, need = Config.LevelFromXp(data.xp)
 	goldLabel.Text = fmtBig(data.gold)
 	foodLabel.Text = fmtBig(data.food)
+	gemsLabel.Text = fmtBig(data.gems or 0)
+	local claimable = Config.ClaimableCount(data, now())
+	questsBadge.Visible = claimable > 0
+	questsBadgeText.Text = tostring(claimable)
 	levelNumber.Text = tostring(level)
 	xpText.Text = string.format("%d / %d XP", into, need)
 	TweenService:Create(xpFill, TweenInfo.new(0.3), { Size = UDim2.fromScale(math.clamp(into / need, 0, 1), 1) }):Play()

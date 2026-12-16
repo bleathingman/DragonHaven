@@ -49,10 +49,12 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Arène plein écran : dragons animés face à face, attaques, dégâts, K.O., mode Auto, abandon, écran de victoire / défaite
 - ⬜ Combats entre joueurs (PvP) : plus tard
 
-## Phase 6 : progression et contenu
-- 🟡 Niveaux joueur et récompenses
-- ⬜ Quêtes, succès, déblocages par niveau, gemmes
-- ⬜ Nouvelles îles : volcanique, glacée…
+## Phase 6 : progression et contenu 🟡
+- ✅ Récompenses de niveau : or, 💎, liste des déblocages
+- ✅ 3 quêtes du jour + bonus, 10 succès à paliers
+- ✅ Gemmes 💎 (gagnées en jouant) : finir un minuteur, Œuf mystique, échanges or / nourriture, places en plus (éclosoir 5, équipe 4)
+- ⬜ Nouvelles îles : volcanique, glacée… (plus tard, choix de l'utilisateur)
+- ⬜ Achat de gemmes en Robux : phase 8
 
 ## Phase 7 : social
 - ⬜ Visite d'îles. Les îles sont déjà visibles par tous, mais il n'y a pas de téléport.
@@ -62,4 +64,4 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ⬜ Sons, tutoriel, optimisation mobile, audit sécurité, tests de persistance en jeu publié
 
 ## Prochaine étape recommandée
-1. Finitions demandées par l'utilisateur (polish), puis phase 6 : quêtes, succès, gemmes.
+1. Équilibrage de l'économie des gemmes après quelques jours de jeu, puis phase 7 (social) ou nouvelles îles.

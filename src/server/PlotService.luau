@@ -17,7 +17,8 @@ PlotService.HiddenNicknames = setmetatable({}, { __mode = "k" })
 
 local plotsFolder = workspace:WaitForChild("DragonHaven"):WaitForChild("Plots")
 
-local NEST_SPOTS = { Vector3.new(-5, 2.85, 2), Vector3.new(5, 2.85, 2), Vector3.new(0, 2.85, -4) }
+local NEST_SPOTS = { Vector3.new(-5, 2.85, 2), Vector3.new(5, 2.85, 2), Vector3.new(0, 2.85, -4), Vector3.new(-5.5, 2.85, -4.5), Vector3.new(5.5, 2.85, -4.5) }
+local BUILT_NESTS = 3 -- nids du modèle de la couveuse ; les suivants (places achetées en gemmes) sont ajoutés
 local SANCTUARY_SPOT = Vector3.new(0, 3.2, 0)
 local newPart = BuildingBuilder.NewPart
 
@@ -375,6 +376,18 @@ function PlotService.RenderHatchery(player, data, now)
 	local folder = Instance.new("Folder")
 	folder.Name = "HatcheryEggs"
 	local base = plot.Hatchery.Base
+	-- nids des places achetées en gemmes : copies d'un nid du modèle, aux emplacements suivants
+	local template = plot.Hatchery:FindFirstChild("Nest", true)
+	if template then
+		local nestOffset = base.CFrame:ToObjectSpace(template.CFrame) - base.CFrame:PointToObjectSpace(template.Position)
+		local nestY = base.CFrame:PointToObjectSpace(template.Position).Y
+		for i = BUILT_NESTS + 1, math.min(Config.HatcheryCapacityFor(data), #NEST_SPOTS) do
+			local nest = template:Clone()
+			local spot = NEST_SPOTS[i]
+			nest.CFrame = base.CFrame * CFrame.new(spot.X, nestY, spot.Z) * nestOffset
+			nest.Parent = folder
+		end
+	end
 	for i, egg in ipairs(data.eggs) do
 		local spot = NEST_SPOTS[i]
 		if spot then
@@ -463,8 +476,8 @@ function PlotService.UpdateStatic(player, data, now)
 	end
 	local hatch = refs.hatcheryLabel
 	setAttr(hatch, "Count", #data.eggs)
-	setAttr(hatch, "Capacity", Config.HatcheryCapacity)
-	for i = 1, Config.HatcheryCapacity do
+	setAttr(hatch, "Capacity", Config.HatcheryCapacityFor(data))
+	for i = 1, #NEST_SPOTS do
 		local egg = data.eggs[i]
 		setAttr(hatch, "Egg" .. i .. "Name", egg and Config.Dragons[egg.species].name)
 		setAttr(hatch, "Egg" .. i .. "ReadyAt", egg and egg.readyAt)

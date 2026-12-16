@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage:WaitForChild("DragonHaven"):WaitForChil
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local Progression = require(script.Parent:WaitForChild("Progression"))
 local BuildingService = require(script.Parent:WaitForChild("BuildingService"))
+local QuestService = require(script.Parent:WaitForChild("QuestService"))
 
 local DragonService = {}
 local Actions = {}
@@ -54,6 +55,7 @@ local function addEgg(data, species, readyAt, source)
 	data.nextEggId += 1
 	table.insert(data.eggs, { id = id, species = species, readyAt = readyAt, source = source })
 end
+DragonService.AddEgg = addEgg -- aussi pour l'œuf exclusif en gemmes (GemService)
 
 function Actions.buyEgg(player, prof, t, species)
 	local data = prof.data
@@ -65,7 +67,7 @@ function Actions.buyEgg(player, prof, t, species)
 	if Progression.PlayerLevel(data) < minLevel then
 		return false, "Reach level " .. minLevel .. " to buy this egg."
 	end
-	if #data.eggs >= Config.HatcheryCapacity then
+	if #data.eggs >= Config.HatcheryCapacityFor(data) then
 		return false, "Your hatchery is full."
 	end
 	if data.gold < def.eggCost then
@@ -73,6 +75,7 @@ function Actions.buyEgg(player, prof, t, species)
 	end
 	data.gold -= def.eggCost
 	addEgg(data, species, t + def.hatchTime, "shop")
+	QuestService.Track(player, data, "eggsBought")
 	PlotService.RenderHatchery(player, data, t)
 	return true, def.name .. " egg added to your hatchery!"
 end
@@ -112,6 +115,7 @@ function Actions.placeEgg(player, prof, t, eggId, habitatId)
 	table.remove(data.eggs, index)
 	local discovered = registerBook(data, egg.species, source, t)
 	Progression.AddXp(player, data, def.xp)
+	QuestService.Track(player, data, "hatched")
 	renderHabitat(player, data, habitatId, t)
 	PlotService.RenderHatchery(player, data, t)
 	if discovered then
@@ -138,6 +142,7 @@ function Actions.feed(player, prof, t, dragonId)
 	data.food -= cost
 	dragon.level += 1
 	Progression.AddXp(player, data, 3 * dragon.level)
+	QuestService.Track(player, data, "fed")
 	renderHabitat(player, data, dragon.habitat, t)
 	local name = Config.DragonDisplayName(dragon)
 	if Config.StageIndex(dragon.level) > stageBefore then
@@ -262,6 +267,7 @@ function Actions.breed(player, prof, t, idA, idB)
 	-- parents gardés pour l'historique (le client les voit ; seul le résultat reste caché)
 	data.breeding = { species = result, readyAt = t + Config.Dragons[result].breedTime, a = a.species, b = b.species }
 	Progression.AddXp(player, data, 10)
+	QuestService.Track(player, data, "breeds")
 	PlotService.RenderSanctuary(player, data, t)
 	return true, "Breeding started! 💞"
 end
@@ -275,7 +281,7 @@ function Actions.collectBreed(player, prof, t)
 	if br.readyAt > t then
 		return false, "The breeding isn't finished yet."
 	end
-	if #data.eggs >= Config.HatcheryCapacity then
+	if #data.eggs >= Config.HatcheryCapacityFor(data) then
 		return false, "Your hatchery is full."
 	end
 	local def = Config.Dragons[br.species]

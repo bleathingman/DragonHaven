@@ -1,5 +1,22 @@
 # Avancement
 
+## 2026-12-16 : phase 6, quêtes, succès et gemmes
+Choix de l'utilisateur : quêtes du jour + succès ; gemmes dépensées pour finir les minuteurs, un œuf exclusif, des échanges or / nourriture et des places en plus ; pas de Robux pour l'instant ; nouvelles îles plus tard.
+- **Données** : `gems`, `stats`, `quests`, `achievements`, `slots` (remplis et nettoyés par `Sanitize`, pas de changement de version).
+- **Serveur** :
+  - `QuestService` : 3 quêtes tirées chaque jour (minuit UTC), compteurs (`Track`) appelés par les actions, notification quand une quête est finie ; `claimQuest` (💎 + 💰 selon le niveau), `claimDailyBonus` (+20 💎), `claimAchievement` (15 / 30 / 60 / 100 💎 par palier).
+  - `GemService` : `skipEgg`, `skipBreed`, `skipCrop` (1 💎 / 30 s), `buyGemEgg` (Œuf mystique, 120 💎), `buyPack` (montant × niveau), `buySlot` (éclosoir 4 puis 5 nids, équipe de 4).
+  - Montée de niveau : +100 💰 × niveau, +10 💎, et la liste de ce qui se débloque.
+  - Éclosoir : les nids 4 et 5 apparaissent quand on achète les places.
+  - `DH_Debug` « grant » accepte un 4e montant : les gemmes.
+- **Client** :
+  - HUD : compteur 💎 (un clic ouvre l'onglet Gems de la boutique), bouton 📜 Quests avec pastille rouge du nombre de récompenses à réclamer.
+  - Vue Quêtes : 3 quêtes avec barre de progression et CLAIM, bonus du jour, compte à rebours avant les prochaines ; succès avec étoiles des paliers, ceux à réclamer en premier (tuile cerclée de vert).
+  - Boutique à onglets « 🥚 Eggs » / « 💎 Gems » : carte vedette de l'Œuf mystique (chances en pastilles), échanges, places en plus.
+  - Bouton « 💎 N » sur les œufs, le croisement et les cultures en cours ; le prix baisse avec le temps restant.
+- **Testé en Play** : vue Quêtes, 5 paliers de succès réclamés ✅ ; onglet Gems par le compteur, Œuf mystique acheté (Magmor), « Hatchery full » ✅ ; skip d'un œuf (3 💎), d'une culture (20 💎) puis récolte, d'un croisement ✅ ; montée au niveau 15 en nourrissant (« ⭐ Level 15! +1500 💰 +10 💎 ») ✅ ; places : 5 nids visibles, maximum refusé, manque de gemmes refusé, équipe de 4 cartes dans le menu Battle ✅ ; quêtes « Buy 2 eggs », « Plant 3 crops », « Win 2 battles » terminées (notification), réclamées, bonus du jour réclamé une seule fois ✅ ; échanges ✅ ; gemmes gardées après un redémarrage ✅ ; console propre (hors l'asset 203785492 connu).
+- **Save de test** : niveau 15, 287 💎, éclosoir 5/5 (achats de test), équipe de 4, un croisement prêt à récupérer.
+
 ## 2026-12-16 : phase 5, combat contre l'ordinateur
 Choix de l'utilisateur : PvE d'abord ; le joueur choisit ses coups (avec un bouton Auto) ; arène plein écran comme l'éclosion ; récompenses en or et XP joueur seulement.
 - **Moteur** `src/shared/Battle.luau` : Strike + une capacité par élément (`Config.ElementSkills`), efficacité multipliée sur les éléments de la cible, dégâts selon attaque/défense, le plus rapide d'abord, remplacement des K.O., 30 tours au plus. L'ennemi joue le coup le plus fort (même fonction que le mode Auto).

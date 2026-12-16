@@ -7,6 +7,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Grid = require(Shared:WaitForChild("Grid"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local Progression = require(script.Parent:WaitForChild("Progression"))
+local QuestService = require(script.Parent:WaitForChild("QuestService"))
 
 local BuildingService = {}
 local Actions = {}
@@ -174,6 +175,7 @@ function Actions.collect(player, prof, t, id)
 	b.stored -= amount
 	data.gold += amount
 	Progression.AddXp(player, data, math.max(1, amount // 25))
+	QuestService.Track(player, data, "goldCollected", amount)
 	PlotService.UpdateBuilding(player, data, id, t)
 	return true, "+" .. amount .. " 💰"
 end
@@ -195,6 +197,7 @@ function Actions.plant(player, prof, t, id, cropId)
 	data.gold -= crop.cost
 	b.crop = crop.id
 	b.readyAt = t + crop.time
+	QuestService.Track(player, data, "planted")
 	PlotService.UpdateBuilding(player, data, id, t)
 	return true, crop.name .. " planted!"
 end
@@ -214,6 +217,7 @@ function Actions.harvest(player, prof, t, id)
 	b.crop = nil
 	b.readyAt = nil
 	Progression.AddXp(player, data, 2)
+	QuestService.Track(player, data, "harvests")
 	PlotService.UpdateBuilding(player, data, id, t)
 	return true, "+" .. food .. " 🍖"
 end

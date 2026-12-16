@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("DragonHaven")
 local Config = require(Shared:WaitForChild("Config"))
 local Battle = require(Shared:WaitForChild("Battle"))
 local Progression = require(script.Parent:WaitForChild("Progression"))
+local QuestService = require(script.Parent:WaitForChild("QuestService"))
 
 local BattleService = {}
 local Actions = {}
@@ -17,7 +18,7 @@ BattleService.Quiet = { startBattle = true, battleMove = true, forfeitBattle = t
 -- ids : l'équipe dans l'ordre d'entrée (une liste vide = les plus forts, choisis automatiquement)
 function Actions.setTeam(player, prof, t, ids)
 	local data = prof.data
-	if type(ids) ~= "table" or #ids > Config.TeamSize then
+	if type(ids) ~= "table" or #ids > Config.TeamSizeFor(prof.data) then
 		return false
 	end
 	local team, seen = {}, {}
@@ -99,6 +100,7 @@ function Actions.battleMove(player, prof, t, moveId)
 		prof.battle = nil
 		if b.state.winner == "player" then
 			payload.reward = reward(player, prof.data, Config.CampaignById[b.stageId], t)
+			QuestService.Track(player, prof.data, "battlesWon")
 			payload.dirty = true
 		end
 	end

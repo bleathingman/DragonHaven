@@ -614,7 +614,7 @@ end
 function Config.BattleTeam(data)
 	local ids, seen = {}, {}
 	for _, id in ipairs(data.team or {}) do
-		if data.dragons[id] and not seen[id] and #ids < Config.TeamSize then
+		if data.dragons[id] and not seen[id] and #ids < Config.TeamSizeFor(data) then
 			seen[id] = true
 			table.insert(ids, id)
 		end
@@ -638,10 +638,195 @@ function Config.BattleTeam(data)
 		end
 		return tonumber(a) < tonumber(b)
 	end)
-	for i = 1, math.min(Config.TeamSize, #all) do
+	for i = 1, math.min(Config.TeamSizeFor(data), #all) do
 		ids[i] = all[i]
 	end
 	return ids, true
+end
+
+----------------------------------------------------------------------
+-- Phase 6 : gemmes 💎, quêtes du jour, succès, récompenses de niveau
+----------------------------------------------------------------------
+
+Config.LevelUpGems = 10 -- 💎 par niveau gagné
+Config.SkipSecondsPerGem = 30 -- finir un minuteur coûte 1 💎 par tranche de 30 s restantes
+
+-- Prix en gemmes pour finir tout de suite un minuteur (œuf, croisement, culture)
+function Config.SkipCost(seconds)
+	return math.max(1, math.ceil(seconds / Config.SkipSecondsPerGem))
+end
+
+-- Places achetées en gemmes : couveuse 3 → 5 œufs, équipe de combat 3 → 4 dragons
+Config.SlotUpgrades = {
+	eggs = { name = "Hatchery Slot", icon = "🥚", costs = { 100, 250 } },
+	team = { name = "Team Slot", icon = "⚔️", costs = { 300 } },
+}
+function Config.HatcheryCapacityFor(data)
+	return Config.HatcheryCapacity + (data.slots and data.slots.eggs or 0)
+end
+function Config.TeamSizeFor(data)
+	return Config.TeamSize + (data.slots and data.slots.team or 0)
+end
+
+-- Œuf exclusif en gemmes : une espèce hybride au hasard (sinon obtenue seulement par croisement)
+Config.GemEgg = {
+	name = "Mystic Egg",
+	cost = 120,
+	odds = {
+		{ species = "Vaporis", chance = 0.16 },
+		{ species = "Magmor", chance = 0.16 },
+		{ species = "Cinderbloom", chance = 0.16 },
+		{ species = "Mirescale", chance = 0.16 },
+		{ species = "Lilyfin", chance = 0.16 },
+		{ species = "Mossboulder", chance = 0.15 },
+		{ species = "Prismora", chance = 0.05 },
+	},
+}
+
+-- Échanges : or ou nourriture contre gemmes, montant selon le niveau du joueur
+Config.GemPacks = {
+	{ id = "gold_s", name = "Pouch of Gold", icon = "💰", gems = 10, gold = 150 },
+	{ id = "gold_l", name = "Chest of Gold", icon = "💰", gems = 50, gold = 900 },
+	{ id = "food_s", name = "Basket of Food", icon = "🍖", gems = 10, food = 60 },
+	{ id = "food_l", name = "Crate of Food", icon = "🍖", gems = 50, food = 360 },
+}
+Config.GemPackById = {}
+for _, pack in ipairs(Config.GemPacks) do
+	Config.GemPackById[pack.id] = pack
+end
+-- Contenu d'un pack pour un joueur de ce niveau
+function Config.PackAmount(pack, level)
+	return (pack.gold or pack.food) * level
+end
+
+-- Compteurs du joueur (data.stats), qui font avancer quêtes et succès
+Config.StatNames = { "fed", "goldCollected", "harvests", "planted", "hatched", "eggsBought", "breeds", "battlesWon" }
+
+-- Quêtes du jour : 3 tirées au hasard chaque jour (minuit UTC). target : nombre fixe ou fonction du niveau.
+Config.DailyQuestCount = 3
+Config.DailyBonusGems = 20 -- les 3 quêtes du jour réclamées
+Config.QuestPool = {
+	{ id = "feed", stat = "fed", icon = "🍖", text = "Feed your dragons %d times", target = 5, gems = 10 },
+	{ id = "collect", stat = "goldCollected", icon = "💰", text = "Collect %d gold from habitats",
+		target = function(level) return 300 + 100 * level end, gems = 10 },
+	{ id = "harvest", stat = "harvests", icon = "🌾", text = "Harvest %d crops", target = 3, gems = 10 },
+	{ id = "plant", stat = "planted", icon = "🌱", text = "Plant %d crops", target = 3, gems = 10 },
+	{ id = "hatch", stat = "hatched", icon = "🐣", text = "Hatch %d eggs", target = 2, gems = 15 },
+	{ id = "buyEgg", stat = "eggsBought", icon = "🥚", text = "Buy %d eggs", target = 2, gems = 10 },
+	{ id = "breed", stat = "breeds", icon = "💞", text = "Start %d breeding", target = 1, gems = 15 },
+	{ id = "battle", stat = "battlesWon", icon = "⚔️", text = "Win %d battles", target = 2, gems = 15 },
+}
+Config.QuestById = {}
+for _, q in ipairs(Config.QuestPool) do
+	Config.QuestById[q.id] = q
+end
+
+function Config.Today(t)
+	return math.floor(t / 86400)
+end
+
+-- Quête du jour { id, base, target, claimed } : progression = compteur actuel - compteur au tirage
+function Config.QuestProgress(data, quest)
+	local def = Config.QuestById[quest.id]
+	local value = def and data.stats and data.stats[def.stat] or 0
+	return math.clamp(value - (quest.base or 0), 0, quest.target)
+end
+
+function Config.QuestText(quest)
+	local def = Config.QuestById[quest.id]
+	return def and string.format(def.text, quest.target) or "?"
+end
+
+-- Récompense en or d'une quête (en plus des gemmes)
+function Config.QuestGold(level)
+	return 50 * level
+end
+
+-- Succès : paliers permanents. value(data) donne la valeur actuelle ; gems[i] = récompense du palier i.
+local function count(t)
+	local n = 0
+	for _ in pairs(t or {}) do
+		n += 1
+	end
+	return n
+end
+Config.Achievements = {
+	{ id = "keeper", name = "Dragon Keeper", icon = "🐉", text = "Own %d dragons", tiers = { 5, 10, 25, 50 },
+		value = function(data) return count(data.dragons) end },
+	{ id = "collector", name = "Collector", icon = "📖", text = "Discover %d species", tiers = { 5, 10, 15, 17 },
+		value = function(data) return count(data.book) end },
+	{ id = "level", name = "Rising Star", icon = "⭐", text = "Reach level %d", tiers = { 5, 10, 20, 30 },
+		value = function(data) return (Config.LevelFromXp(data.xp)) end },
+	{ id = "hatcher", name = "Hatcher", icon = "🐣", text = "Hatch %d eggs", tiers = { 5, 25, 100 }, stat = "hatched" },
+	{ id = "caretaker", name = "Caretaker", icon = "🍖", text = "Feed dragons %d times", tiers = { 25, 100, 500 }, stat = "fed" },
+	{ id = "matchmaker", name = "Matchmaker", icon = "💞", text = "Breed %d times", tiers = { 1, 10, 50 }, stat = "breeds" },
+	{ id = "farmer", name = "Farmer", icon = "🌾", text = "Harvest %d crops", tiers = { 10, 50, 250 }, stat = "harvests" },
+	{ id = "hoarder", name = "Treasure Hoarder", icon = "💰", text = "Collect %s gold", tiers = { 10000, 100000, 1000000 },
+		stat = "goldCollected" },
+	{ id = "champion", name = "Champion", icon = "⚔️", text = "Win %d battles", tiers = { 5, 25, 100 }, stat = "battlesWon" },
+	{ id = "conqueror", name = "Conqueror", icon = "👑", text = "Clear %d campaign battles", tiers = { 5, 10, 20 },
+		value = function(data) return count(data.campaign) end },
+}
+Config.AchievementGems = { 15, 30, 60, 100 } -- par palier
+Config.AchievementById = {}
+for _, a in ipairs(Config.Achievements) do
+	Config.AchievementById[a.id] = a
+end
+
+function Config.AchievementValue(data, ach)
+	if ach.value then
+		return ach.value(data)
+	end
+	return data.stats and data.stats[ach.stat] or 0
+end
+
+-- Palier suivant d'un succès : index, objectif (nil si tous réclamés)
+function Config.AchievementNext(data, ach)
+	local claimed = data.achievements and data.achievements[ach.id] or 0
+	local tier = claimed + 1
+	return tier, ach.tiers[tier]
+end
+
+-- Nombre de récompenses à réclamer (quêtes finies, bonus du jour, paliers de succès atteints)
+function Config.ClaimableCount(data, t)
+	local n = 0
+	local quests = data.quests
+	if quests and quests.day == Config.Today(t) then
+		local all = #quests.list > 0
+		for _, q in ipairs(quests.list) do
+			if not q.claimed and Config.QuestProgress(data, q) >= q.target then
+				n += 1
+			end
+			all = all and q.claimed
+		end
+		if all and not quests.bonus then
+			n += 1
+		end
+	end
+	for _, ach in ipairs(Config.Achievements) do
+		local _, goal = Config.AchievementNext(data, ach)
+		if goal and Config.AchievementValue(data, ach) >= goal then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Ce qui se débloque en atteignant ce niveau (pour le message de passage de niveau)
+function Config.UnlocksAt(level)
+	local out = {}
+	for _, element in ipairs(Config.ElementOrder) do
+		local e = Config.Elements[element]
+		if e.minLevel == level then
+			table.insert(out, e.emoji .. " " .. e.name .. " eggs & habitat")
+		end
+	end
+	for _, zone in ipairs(Config.Zones) do
+		if zone.minLevel == level then
+			table.insert(out, "🏝️ " .. zone.name)
+		end
+	end
+	return out
 end
 
 -- x, z = case du coin du bâtiment ; rot = quart de tour (0 à 3)
@@ -673,6 +858,11 @@ function Config.NewData()
 		book = {
 			Emberwing = { at = 0, via = "starter", count = 1 },
 		},
+		gems = 0, -- 💎 gagnées par les niveaux, les quêtes et les succès
+		stats = {}, -- compteurs (Config.StatNames) : quêtes et succès
+		quests = { day = -1, list = {}, bonus = false }, -- quêtes du jour : { id, base, target, claimed }
+		achievements = {}, -- [id du succès] = nombre de paliers réclamés
+		slots = { eggs = 0, team = 0 }, -- places achetées en gemmes
 	}
 end
 

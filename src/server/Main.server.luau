@@ -10,6 +10,8 @@ local Progression = require(script.Parent:WaitForChild("Progression"))
 local BuildingService = require(script.Parent:WaitForChild("BuildingService"))
 local DragonService = require(script.Parent:WaitForChild("DragonService"))
 local BattleService = require(script.Parent:WaitForChild("BattleService"))
+local QuestService = require(script.Parent:WaitForChild("QuestService"))
+local GemService = require(script.Parent:WaitForChild("GemService"))
 
 local AUTOSAVE_INTERVAL = 120
 
@@ -25,7 +27,7 @@ local Actions = {}
 -- Actions « discrètes » : elles ne touchent pas à la sauvegarde, sauf si leur payload le signale
 -- (payload.dirty) ; sans ça, chaque tour de combat renverrait toutes les données du joueur.
 local Quiet = {}
-for _, service in ipairs({ BuildingService, DragonService, BattleService }) do
+for _, service in ipairs({ BuildingService, DragonService, BattleService, QuestService, GemService }) do
 	for name, fn in pairs(service.Actions) do
 		assert(Actions[name] == nil, "Action en double : " .. name)
 		Actions[name] = fn
@@ -142,17 +144,18 @@ end
 
 -- Studio uniquement : outil de test appelé depuis la barre de commande (ServerStorage.DH_Debug).
 -- N'existe pas en jeu publié, et aucun remote n'y donne accès.
--- Invoke(userId, "get") renvoie une copie des données ; Invoke(userId, "grant", or, xp, nourriture) en ajoute.
+-- Invoke(userId, "get") renvoie une copie des données ; Invoke(userId, "grant", or, xp, nourriture, gemmes) en ajoute.
 if game:GetService("RunService"):IsStudio() then
 	local debugFn = Instance.new("BindableFunction")
 	debugFn.Name = "DH_Debug"
-	debugFn.OnInvoke = function(userId, op, gold, xp, food)
+	debugFn.OnInvoke = function(userId, op, gold, xp, food, gems)
 		for player, prof in pairs(profiles) do
 			if player.UserId == userId and prof.ready then
 				if op == "grant" then
 					prof.data.gold += tonumber(gold) or 0
 					prof.data.xp += tonumber(xp) or 0
 					prof.data.food += tonumber(food) or 0
+					prof.data.gems = math.max(0, prof.data.gems + (tonumber(gems) or 0))
 					Progression.UpdateLeaderstats(player, prof.data)
 					pushState(player)
 				end
@@ -221,6 +224,7 @@ local function onPlayerAdded(player)
 			b.since = t
 		end
 	end
+	QuestService.Refresh(data, t) -- quêtes du jour (nouveau tirage si on a changé de jour)
 	prof.ready = true
 	PlotService.RenderAll(player, data, t)
 	Progression.UpdateLeaderstats(player, data)
@@ -274,6 +278,11 @@ task.spawn(function()
 				local ok, err = pcall(PlotService.UpdateAll, player, prof.data, t)
 				if not ok then
 					warn("[DragonHaven] Mise à jour :", err)
+				end
+				-- minuit UTC passé pendant la partie : nouvelles quêtes du jour
+				if QuestService.Refresh(prof.data, t) then
+					pushState(player)
+					Net.Notify(player, "📜 New daily quests are here!", "level")
 				end
 			end
 		end

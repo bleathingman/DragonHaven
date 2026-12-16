@@ -15,12 +15,20 @@ function Progression.AddXp(player, data, amount)
 	data.xp += amount
 	local after = Config.LevelFromXp(data.xp)
 	if after > before then
-		local reward = 0
+		-- récompense : or et gemmes par niveau gagné, plus ce qui se débloque (œufs, habitats, terrains)
+		local reward, unlocks = 0, {}
 		for lvl = before + 1, after do
 			reward += 100 * lvl
+			table.move(Config.UnlocksAt(lvl), 1, #Config.UnlocksAt(lvl), #unlocks + 1, unlocks)
 		end
+		local gems = Config.LevelUpGems * (after - before)
 		data.gold += reward
-		Net.Notify(player, string.format("⭐ Level %d! +%d 💰", after, reward), "level")
+		data.gems = (data.gems or 0) + gems
+		local text = string.format("⭐ Level %d! +%d 💰 +%d 💎", after, reward, gems)
+		if #unlocks > 0 then
+			text ..= " · Unlocked: " .. table.concat(unlocks, ", ")
+		end
+		Net.Notify(player, text, "level")
 	end
 end
 

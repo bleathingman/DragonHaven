@@ -155,6 +155,45 @@ function DataService.Sanitize(data)
 	data.gold = math.max(0, num(data.gold, template.gold))
 	data.food = math.max(0, num(data.food, template.food))
 	data.xp = math.max(0, num(data.xp, 0))
+	data.gems = math.max(0, int(data.gems, 0))
+	-- Compteurs : noms connus seulement, entiers positifs
+	local stats = {}
+	for _, name in ipairs(Config.StatNames) do
+		stats[name] = math.max(0, int(data.stats[name], 0))
+	end
+	data.stats = stats
+	-- Places achetées : bornées au nombre d'améliorations prévues
+	data.slots = {
+		eggs = math.clamp(int(data.slots.eggs, 0), 0, #Config.SlotUpgrades.eggs.costs),
+		team = math.clamp(int(data.slots.team, 0), 0, #Config.SlotUpgrades.team.costs),
+	}
+	-- Succès : paliers réclamés, succès connus seulement
+	local achievements = {}
+	for id, claimed in pairs(data.achievements) do
+		local ach = type(id) == "string" and Config.AchievementById[id]
+		if ach then
+			achievements[id] = math.clamp(int(claimed, 0), 0, #ach.tiers)
+		end
+	end
+	data.achievements = achievements
+	-- Quêtes du jour : quêtes connues, objectifs positifs ; sinon tirage d'une nouvelle liste
+	local quests = { day = int(data.quests.day, -1), list = {}, bonus = data.quests.bonus == true }
+	if type(data.quests.list) == "table" then
+		for _, q in ipairs(data.quests.list) do
+			if type(q) == "table" and Config.QuestById[q.id] and #quests.list < Config.DailyQuestCount then
+				table.insert(quests.list, {
+					id = q.id,
+					base = math.max(0, int(q.base, 0)),
+					target = math.max(1, int(q.target, 1)),
+					claimed = q.claimed == true,
+				})
+			end
+		end
+	end
+	if #quests.list == 0 then
+		quests.day = -1
+	end
+	data.quests = quests
 
 	local maxId, count = 0, 0
 	for id, b in pairs(data.buildings) do
@@ -245,10 +284,10 @@ function DataService.Sanitize(data)
 		table.remove(history, 1)
 	end
 	data.breedHistory = history
-	-- Équipe de combat : dragons existants, sans doublon, TeamSize au plus
+	-- Équipe de combat : dragons existants, sans doublon, TeamSizeFor(data) au plus
 	local team = {}
 	for _, id in ipairs(data.team) do
-		if type(id) == "string" and data.dragons[id] and not table.find(team, id) and #team < Config.TeamSize then
+		if type(id) == "string" and data.dragons[id] and not table.find(team, id) and #team < Config.TeamSizeFor(data) then
 			table.insert(team, id)
 		end
 	end
@@ -307,7 +346,7 @@ function DataService.Sanitize(data)
 
 	local eggs, eggIds, maxEggId = {}, {}, 0
 	for _, egg in ipairs(data.eggs) do
-		if type(egg) == "table" and Config.Dragons[egg.species] and #eggs < Config.HatcheryCapacity then
+		if type(egg) == "table" and Config.Dragons[egg.species] and #eggs < Config.HatcheryCapacityFor(data) then
 			egg.readyAt = num(egg.readyAt, 0)
 			egg.id = int(egg.id, nil)
 			if egg.id and not eggIds[egg.id] then
