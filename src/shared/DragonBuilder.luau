@@ -57,6 +57,13 @@ local RIG_STAGE = {
 	Adult = { Head = 0.78, Wing = 1.85, Tail = 1.3, Leg = 1.15 },
 }
 
+-- Envergure par espèce (facteur sur les ailes à tous les stades) pour les modèles aux ailes très
+-- larges, qui débordaient des habitats une fois adultes.
+local WING_SPAN = {
+	Skydancer = 0.75,
+	Prismora = 0.75,
+}
+
 local function buildFromTemplate(template, species, level)
 	local def = Config.Dragons[species]
 	local model = template:Clone()
@@ -64,6 +71,11 @@ local function buildFromTemplate(template, species, level)
 	local body = model.PrimaryPart
 	local stage = Config.Stage(level)
 	local shape = RIG_STAGE[stage.id] or RIG_STAGE.Adult
+	local span = WING_SPAN[species]
+	if span then
+		shape = table.clone(shape)
+		shape.Wing = (shape.Wing or 1) * span
+	end
 	local hinges = {}
 	for _, a in body:GetChildren() do
 		if a:IsA("Attachment") and string.sub(a.Name, 1, 6) == "Hinge_" then
