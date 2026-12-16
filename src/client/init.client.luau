@@ -16,6 +16,7 @@ local UI = require(script:WaitForChild("UI"))
 local Placement = require(script:WaitForChild("Placement"))
 require(script:WaitForChild("EggIdle")) -- flottement des œufs tagués DH_IdleEgg
 require(script:WaitForChild("IslandLabels")) -- textes et comptes à rebours des panneaux d'île
+require(script:WaitForChild("DecorSpin")) -- moulin, moulinets et cubes arcanes qui tournent (tag DH_Spin)
 local Hatch = require(script:WaitForChild("Hatch")) -- animation d'éclosion plein écran
 local Arena = require(script:WaitForChild("Arena")) -- arène de combat plein écran
 local Remotes = Shared:WaitForChild("Remotes")

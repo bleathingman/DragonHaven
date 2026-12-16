@@ -64,6 +64,7 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   Placement        Mode placement : fantôme, quadrillage, commandes.
   EggIdle          Flottement et fissures des œufs posés sur les îles.
   IslandLabels     Textes et comptes à rebours des panneaux d'île, d'après leurs attributs.
+  DecorSpin        Fait tourner les groupes de décor tagués DH_Spin (moulin, moulinets, cubes arcanes).
   Hatch            Animations d'éclosion et d'évolution.
   Arena            Arène de combat plein écran : dragons face à face, PV, coups, Auto, résultat.
   Sfx              Sons d'interface 2D (AudioPlayer → Wire → AudioDeviceOutput), sons sous licence Roblox.

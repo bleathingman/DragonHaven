@@ -185,6 +185,23 @@ local function emitterArea(model, cf, size)
 	return block(model, "Emitter", cf, size, WHITE, M.SmoothPlastic, { Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
 end
 
+-- Groupe de pièces qui tourne côté client (module DecorSpin) : un sous-modèle tagué DH_Spin,
+-- dont le pivot (une petite pièce invisible) est l'axe de rotation. axis est dans le repère du pivot,
+-- speed en radians par seconde. On construit ensuite les pièces dans le groupe renvoyé.
+local function spinner(model, name, cf, axis, speed)
+	local group = Instance.new("Model")
+	group.Name = name
+	group.PrimaryPart = newPart(group, cf, {
+		Name = "SpinCore", Size = Vector3.new(0.2, 0.2, 0.2), Transparency = 1,
+		CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+	})
+	group:SetAttribute("SpinAxis", axis)
+	group:SetAttribute("SpinSpeed", speed)
+	group:AddTag("DH_Spin")
+	group.Parent = model
+	return group
+end
+
 -- Point du cercle d'angle a (0 = +X) au rayon r
 local function onCircle(a, r, y)
 	return Vector3.new(math.cos(a) * r, y, math.sin(a) * r)
@@ -574,11 +591,12 @@ DECOR.Wind = function(model, rng, level)
 		y += 0.8
 	end
 	local hub = Vector3.new(x, TOP + 6.2, z - 1.9)
-	ball(model, "Hub", hub, 1.1, WOOD, M.Wood)
+	local sails = spinner(model, "Sails", CFrame.new(hub), Vector3.zAxis, -1.1)
+	ball(sails, "Hub", hub, 1.1, WOOD, M.Wood)
 	for k = 0, 3 do
 		local turn = CFrame.new(hub) * CFrame.Angles(0, 0, k * math.pi / 2 + 0.3)
-		block(model, "Blade", turn * CFrame.new(0, 2.6, -0.15), Vector3.new(0.35, 5, 0.18), WOOD, M.Wood)
-		block(model, "Sail", turn * CFrame.new(0.7, 2.9, -0.18), Vector3.new(1.1, 4, 0.08), WHITE, M.Fabric)
+		block(sails, "Blade", turn * CFrame.new(0, 2.6, -0.15), Vector3.new(0.35, 5, 0.18), WOOD, M.Wood)
+		block(sails, "Sail", turn * CFrame.new(0.7, 2.9, -0.18), Vector3.new(1.1, 4, 0.08), WHITE, M.Fabric)
 	end
 	-- tourbillon de pierre à gauche : blocs empilés qui tournent et s'élargissent
 	local wx, wz = -5.8, 6.6
@@ -599,8 +617,10 @@ DECOR.Wind = function(model, rng, level)
 		local colors = { rgb(255, 110, 130), rgb(255, 210, 80), rgb(110, 200, 255), rgb(150, 230, 120) }
 		for _, p in ipairs({ { -7, -6 }, { 7.4, -6.2 }, { -1.6, 8.6 } }) do
 			block(model, "Pole", CFrame.new(p[1], TOP + 1.6, p[2]), Vector3.new(0.22, 3.2, 0.22), WHITE, M.SmoothPlastic)
+			local centre = CFrame.new(p[1], TOP + 3.2, p[2] - 0.2)
+			local wheel = spinner(model, "Pinwheel", centre, Vector3.zAxis, -3.5)
 			for k = 0, 3 do
-				block(model, "Pinwheel", CFrame.new(p[1], TOP + 3.2, p[2] - 0.2) * CFrame.Angles(0, 0, k * math.pi / 2 + 0.6) * CFrame.new(0, 0.6, 0),
+				block(wheel, "Pinwheel", centre * CFrame.Angles(0, 0, k * math.pi / 2 + 0.6) * CFrame.new(0, 0.6, 0),
 					Vector3.new(0.6, 1.2, 0.08), colors[k + 1], M.SmoothPlastic)
 			end
 		end
@@ -717,9 +737,10 @@ DECOR.Arcane = function(model, rng, level)
 	crystal(model, CFrame.new(centre - Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, math.pi / 4, 0), 1.9, h, pink, M.Neon)
 	crystal(model, CFrame.new(centre - Vector3.new(0, h / 2 - 0.05, 0)) * CFrame.Angles(math.pi, math.pi / 4, 0), 1.9, h * 0.45, pink, M.Neon)
 	local cubes = level >= 3 and 10 or 7
+	local orbit = spinner(model, "Orbit", CFrame.new(centre), Vector3.yAxis, 0.8)
 	for k = 1, cubes do
 		local a = k / cubes * math.pi * 2
-		block(model, "Orbit", CFrame.new(centre + onCircle(a, 2.9, 0)) * CFrame.Angles(a, a, 0), Vector3.new(0.6, 0.6, 0.6), cyan, M.Neon)
+		block(orbit, "Orbit", CFrame.new(centre + onCircle(a, 2.9, 0)) * CFrame.Angles(a, a, 0), Vector3.new(0.6, 0.6, 0.6), cyan, M.Neon)
 	end
 	local light = emitterArea(model, CFrame.new(centre), Vector3.new(0.5, 0.5, 0.5))
 	glow(light, violet, 18, 1.5)

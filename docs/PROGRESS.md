@@ -1,5 +1,18 @@
 # Avancement
 
+## 2026-12-16 : décor qui tourne dans les habitats
+- `BuildingBuilder` : nouvelle fonction `spinner` qui crée un sous-modèle tagué `DH_Spin`.
+  - Son pivot est une petite pièce invisible `SpinCore`.
+  - Ses attributs `SpinAxis` et `SpinSpeed` donnent l'axe et la vitesse.
+  - Groupes créés : les ailes du moulin (Vent), les 3 moulinets (Vent, niveau 2 et plus) et les cubes autour du cristal (Arcane).
+- Nouveau module client `DecorSpin` :
+  - il fait tourner ces groupes autour de leur position de repos, gardée par rapport au bâtiment, pour qu'ils suivent aussi le fantôme du mode placement ;
+  - au-delà de 250 studs de la caméra, rien ne tourne.
+- **Testé en Play** :
+  - les 5 groupes de l'île de test tournent sans que leur centre bouge ;
+  - un habitat Vent déplacé puis tourné garde ses ailes au bon endroit ;
+  - console propre (hors l'asset 203785492 connu).
+
 ## 2026-12-16 : îles agrandies
 Demande de l'utilisateur : plus de place sur les îles.
 - Dans la place (pas dans Rojo), par un script lancé via MCP :
