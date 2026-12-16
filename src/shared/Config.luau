@@ -542,6 +542,108 @@ function Config.BookProgress(data)
 	return found, #Config.DragonOrder
 end
 
+----------------------------------------------------------------------
+-- Combat (phase 5) : contre l'ordinateur, équipes de 3, tour par tour (moteur : shared/Battle)
+----------------------------------------------------------------------
+
+Config.TeamSize = 3
+Config.BattleMaxTurns = 30 -- au-delà, le combat est perdu (évite les combats sans fin)
+Config.StrikePower = 40 -- attaque de base, sans élément, toujours disponible
+Config.SkillPower = 65 -- capacité d'élément (une par élément du dragon)
+Config.SkillCooldown = 2 -- tours d'attente après une capacité
+Config.BattleRepeatReward = 0.15 -- part de la récompense quand le combat est déjà gagné
+Config.BattleRepeatCooldown = 600 -- s entre deux récompenses d'un même combat déjà gagné
+Config.BattleMoveInterval = 0.6 -- s minimum entre deux tours (le client anime chaque tour)
+
+-- Nom de la capacité de chaque élément
+Config.ElementSkills = {
+	Fire = "Flame Burst",
+	Water = "Tidal Splash",
+	Nature = "Thorn Lash",
+	Earth = "Rock Slam",
+	Electric = "Thunder Jolt",
+	Ice = "Frost Breath",
+	Wind = "Gale Slash",
+	Light = "Radiant Beam",
+	Shadow = "Shadow Bite",
+	Arcane = "Arcane Surge",
+}
+
+-- Campagne : chaque combat se débloque en gagnant le précédent. enemies = { espèce, niveau }.
+-- Récompense : or et XP joueur, entières à la première victoire, puis BattleRepeatReward au plus
+-- toutes les BattleRepeatCooldown secondes.
+Config.Campaign = {
+	{ name = "Wild Hatchling", enemies = { { "Emberwing", 1 } } },
+	{ name = "Pond Ambush", enemies = { { "Aquafin", 1 }, { "Thornback", 1 } } },
+	{ name = "Rocky Path", enemies = { { "Stonehorn", 2 }, { "Emberwing", 2 } } },
+	{ name = "Grove Keeper", enemies = { { "Thornback", 3 }, { "Aquafin", 2 }, { "Stonehorn", 2 } } },
+	{ name = "Storm Cub", enemies = { { "Voltwing", 3 }, { "Emberwing", 3 }, { "Aquafin", 3 } } },
+	{ name = "Frozen Ridge", enemies = { { "Frostbite", 4 }, { "Stonehorn", 3 }, { "Thornback", 4 } } },
+	{ name = "Gale Pass", enemies = { { "Skydancer", 4 }, { "Voltwing", 4 }, { "Frostbite", 4 } } },
+	{ name = "Steam Vents", enemies = { { "Vaporis", 5 }, { "Emberwing", 5 }, { "Aquafin", 5 } } },
+	{ name = "Molten Hollow", enemies = { { "Magmor", 5 }, { "Stonehorn", 5 }, { "Frostbite", 5 } } },
+	{ name = "Guardian of Dawn", boss = true, enemies = { { "Skydancer", 5 }, { "Voltwing", 6 }, { "Solarius", 6 } } },
+	{ name = "Ember Meadow", enemies = { { "Thornback", 6 }, { "Emberwing", 6 }, { "Cinderbloom", 6 } } },
+	{ name = "Murky Marsh", enemies = { { "Aquafin", 7 }, { "Lilyfin", 6 }, { "Mirescale", 6 } } },
+	{ name = "Night Watch", enemies = { { "Skydancer", 6 }, { "Frostbite", 7 }, { "Nightfang", 7 } } },
+	{ name = "Mossy Fort", enemies = { { "Stonehorn", 7 }, { "Thornback", 7 }, { "Mossboulder", 7 } } },
+	{ name = "Twilight Pair", enemies = { { "Voltwing", 7 }, { "Solarius", 7 }, { "Nightfang", 7 } } },
+	{ name = "Lotus Lake", enemies = { { "Mirescale", 8 }, { "Vaporis", 8 }, { "Lilyfin", 8 } } },
+	{ name = "Arcane Spire", enemies = { { "Skydancer", 8 }, { "Nightfang", 8 }, { "Arcanis", 8 } } },
+	{ name = "Volcano Heart", enemies = { { "Vaporis", 9 }, { "Cinderbloom", 9 }, { "Magmor", 9 } } },
+	{ name = "Elder Grove", enemies = { { "Lilyfin", 9 }, { "Mossboulder", 9 }, { "Arcanis", 9 } } },
+	{ name = "Prism Guardian", boss = true, enemies = { { "Solarius", 10 }, { "Arcanis", 10 }, { "Prismora", 10 } } },
+}
+Config.CampaignById = {}
+for i, stage in ipairs(Config.Campaign) do
+	stage.id = tostring(i)
+	stage.index = i
+	local bonus = stage.boss and 1.5 or 1
+	stage.gold = math.floor((50 + 40 * i) * bonus)
+	stage.xp = math.floor((20 + 15 * i) * bonus)
+	Config.CampaignById[stage.id] = stage
+end
+
+-- Un combat est ouvert si c'est le premier ou si le précédent a été gagné
+function Config.StageUnlocked(data, stage)
+	return stage.index == 1 or (data.campaign ~= nil and data.campaign[tostring(stage.index - 1)] ~= nil)
+end
+
+-- Équipe de combat : celle choisie (dragons existants, sans doublon, TeamSize au plus) ; si elle est
+-- vide, les plus forts (niveau, puis rareté). Même calcul côté serveur et côté client.
+function Config.BattleTeam(data)
+	local ids, seen = {}, {}
+	for _, id in ipairs(data.team or {}) do
+		if data.dragons[id] and not seen[id] and #ids < Config.TeamSize then
+			seen[id] = true
+			table.insert(ids, id)
+		end
+	end
+	if #ids > 0 then
+		return ids, false
+	end
+	local all = {}
+	for id in pairs(data.dragons) do
+		table.insert(all, id)
+	end
+	table.sort(all, function(a, b)
+		local da, db = data.dragons[a], data.dragons[b]
+		if da.level ~= db.level then
+			return da.level > db.level
+		end
+		local ra = Config.Rarities[Config.Dragons[da.species].rarity].order
+		local rb = Config.Rarities[Config.Dragons[db.species].rarity].order
+		if ra ~= rb then
+			return ra > rb
+		end
+		return tonumber(a) < tonumber(b)
+	end)
+	for i = 1, math.min(Config.TeamSize, #all) do
+		ids[i] = all[i]
+	end
+	return ids, true
+end
+
 -- x, z = case du coin du bâtiment ; rot = quart de tour (0 à 3)
 -- Dragon : species, level, habitat, nickname (filtré, facultatif), source (comment il a été obtenu),
 -- born (heure serveur d'éclosion). Le stade et les stats se déduisent du niveau (Config.Stage, DragonStats).
@@ -565,6 +667,8 @@ function Config.NewData()
 		},
 		eggs = {},
 		breedHistory = {}, -- derniers croisements récoltés : { a, b, result, at, new }
+		team = {}, -- équipe de combat : jusqu'à 3 identifiants de dragons, dans l'ordre d'entrée
+		campaign = {}, -- combats gagnés : [id du combat] = heure de la dernière récompense
 		expansions = {},
 		book = {
 			Emberwing = { at = 0, via = "starter", count = 1 },

@@ -156,6 +156,10 @@ function Actions.sellDragon(player, prof, t, dragonId)
 	settle(data, dragon.habitat, t)
 	local value = Config.SellValue(dragon)
 	data.dragons[dragonId] = nil
+	local slot = table.find(data.team, dragonId)
+	if slot then
+		table.remove(data.team, slot)
+	end
 	data.gold += value
 	renderHabitat(player, data, dragon.habitat, t)
 	return true, Config.DragonDisplayName(dragon) .. " released: +" .. value .. " 💰"

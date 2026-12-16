@@ -1,5 +1,13 @@
 # Avancement
 
+## 2026-12-16 : phase 5, combat contre l'ordinateur
+Choix de l'utilisateur : PvE d'abord ; le joueur choisit ses coups (avec un bouton Auto) ; arène plein écran comme l'éclosion ; récompenses en or et XP joueur seulement.
+- **Moteur** `src/shared/Battle.luau` : Strike + une capacité par élément (`Config.ElementSkills`), efficacité multipliée sur les éléments de la cible, dégâts selon attaque/défense, le plus rapide d'abord, remplacement des K.O., 30 tours au plus. L'ennemi joue le coup le plus fort (même fonction que le mode Auto).
+- **Serveur** `BattleService` : `setTeam`, `startBattle`, `battleMove` (0,6 s minimum), `forfeitBattle`. Main renvoie maintenant un `payload` dans `data` ; les tours n'envoient pas `State` (seule la victoire récompensée le fait). `Sanitize` nettoie `team` et `campaign` ; relâcher un dragon le retire de l'équipe.
+- **Client** : bouton ⚔️ Battle ; menu équipe (ordre, retrait, ajout, « Strongest ») et campagne (combats gagnés ✅, récompense ou délai restant, prochain combat verrouillé) ; `Arena.luau` : plateforme, dragons animés (`DragonRig` marche dans un `WorldModel`), élan, boule d'énergie de l'élément, flash rouge, dégâts et efficacité, K.O., entrée du suivant, cartes de PV, coups avec dégâts estimés (▲ / ▼) et recharge, Auto, abandon confirmé, écran de victoire ou défaite (jingle).
+- **Testé en Play** : les 20 combats simulés côté serveur avec l'équipe automatique de la save de test (Voltwing 10, Arcanis 7, Skydancer 7) : 15 victoires (le 14e en 30 tours tout juste), défaites à partir du 16e ; coups invalides, doublons, équipe de 4, combat inconnu refusés ✅. Arène : combat 1 gagné en mode Auto, +90 💰 +35 XP ✅ ; combat 2 lancé depuis le menu, abandonné, le serveur n'a plus le combat (`gone`) ✅ ; `setTeam` puis retour à l'automatique ✅ ; console propre (hors l'asset 203785492 connu) ✅. Save de test : combat 1 gagné.
+- **Note test** : une capture d'écran MCP semble cliquer au centre de l'écran (elle a validé « Continue »).
+
 ## 2026-12-16 : phases 3 et 4 terminées
 - **Phase 3 close :** les 17 espèces ont leur modèle Blender animé (ailes, tête, pattes, queue, orbite d'Arcanis). Marche et attaque viendront avec le combat.
 - **Sons d'éclosion et d'évolution** (`src/client/Sfx.luau`, API Audio : AudioPlayer → Wire → AudioDeviceOutput) :

@@ -9,21 +9,29 @@ local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local Progression = require(script.Parent:WaitForChild("Progression"))
 local BuildingService = require(script.Parent:WaitForChild("BuildingService"))
 local DragonService = require(script.Parent:WaitForChild("DragonService"))
+local BattleService = require(script.Parent:WaitForChild("BattleService"))
 
 local AUTOSAVE_INTERVAL = 120
 
-local profiles = {} -- player -> { data, ready, canSave, lastAction }
+local profiles = {} -- player -> { data, ready, canSave, lastAction, battle }
 
 local function now()
 	return workspace:GetServerTimeNow()
 end
 
--- Toutes les actions que le client peut demander
+-- Toutes les actions que le client peut demander. Une action renvoie ok, message, et parfois des
+-- données pour le client (payload).
 local Actions = {}
-for _, service in ipairs({ BuildingService, DragonService }) do
+-- Actions « discrètes » : elles ne touchent pas à la sauvegarde, sauf si leur payload le signale
+-- (payload.dirty) ; sans ça, chaque tour de combat renverrait toutes les données du joueur.
+local Quiet = {}
+for _, service in ipairs({ BuildingService, DragonService, BattleService }) do
 	for name, fn in pairs(service.Actions) do
 		assert(Actions[name] == nil, "Action en double : " .. name)
 		Actions[name] = fn
+	end
+	for name in pairs(service.Quiet or {}) do
+		Quiet[name] = true
 	end
 end
 
@@ -112,19 +120,24 @@ Net.Action.OnServerInvoke = function(player, name, ...)
 		return { ok = true, data = clientView(prof.data) }
 	end
 
-	local success, ok, msg = pcall(fn, player, prof, now(), ...)
+	local success, ok, msg, payload = pcall(fn, player, prof, now(), ...)
 	if not success then
 		warn("[DragonHaven] Erreur action", name, ok)
 		-- l'action a pu changer une partie des données avant l'erreur : le client se resynchronise
 		pushState(player)
 		return { ok = false, message = "Oops, something went wrong." }
 	end
-	if ok == true then
-		-- un refus ne change rien : pas besoin de renvoyer l'état (ni de reconstruire le menu ouvert)
+	local accepted = ok == true
+	local dirty = type(payload) == "table" and payload.dirty
+	if dirty then
+		payload.dirty = nil
+	end
+	-- un refus ne change rien : pas besoin de renvoyer l'état (ni de reconstruire le menu ouvert)
+	if accepted and (dirty or not Quiet[name]) then
 		Progression.UpdateLeaderstats(player, prof.data)
 		pushState(player)
 	end
-	return { ok = ok == true, message = msg }
+	return { ok = accepted, message = msg, data = payload }
 end
 
 -- Studio uniquement : outil de test appelé depuis la barre de commande (ServerStorage.DH_Debug).

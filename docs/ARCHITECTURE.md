@@ -36,6 +36,8 @@ ReplicatedStorage/DragonHaven/          (src/shared)
                    Utilisé par le client (aperçu) ET le serveur (validation).
   BuildingBuilder  Modèles des habitats et des fermes (apparence selon le niveau).
   DragonBuilder    Modèles des dragons et des œufs.
+  Battle           Moteur de combat (tour par tour, 3 contre 3) : coups, efficacité, dégâts, IA.
+                   Joué par le serveur ; le client s'en sert pour afficher les coups et le mode Auto.
   Remotes/         Créé par le serveur (Net) : Action, State, Notify.
 
 ServerScriptService/DragonHaven/        (src/server)
@@ -48,6 +50,8 @@ ServerScriptService/DragonHaven/        (src/server)
                    Panneaux d'île : attributs seulement (DH_LiveLabel), le texte est fait par le client.
   BuildingService  Actions : build, move, upgrade, sellBuilding, expand, collect, plant, harvest.
   DragonService    Actions : buyEgg, placeEgg, feed, sellDragon, breed, collectBreed.
+  BattleService    Actions : setTeam, startBattle, battleMove, forfeitBattle. Le combat en cours
+                   reste en mémoire (prof.battle), il n'est pas sauvegardé.
 
 StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   (LocalScript)    HUD, menus, prompts, animation des dragons.
@@ -56,6 +60,7 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   EggIdle          Flottement et fissures des œufs posés sur les îles.
   IslandLabels     Textes et comptes à rebours des panneaux d'île, d'après leurs attributs.
   Hatch            Animations d'éclosion et d'évolution.
+  Arena            Arène de combat plein écran : dragons face à face, PV, coups, Auto, résultat.
   Sfx              Sons d'interface 2D (AudioPlayer → Wire → AudioDeviceOutput), sons sous licence Roblox.
 
 Workspace/DragonHaven/
@@ -97,7 +102,17 @@ Le monde (îles, ponts, décor) a été généré une fois avec un script lancé
 3. Le serveur modifie les données, met à jour le rendu de l'île, puis envoie `State` au joueur.
 4. Le client redessine le HUD et le menu ouvert. Les comptes à rebours sont calculés localement avec `workspace:GetServerTimeNow()`, sans échange réseau.
 
-Actions disponibles : `sync`, puis celles de BuildingService et de DragonService (listées plus haut). Main refuse au démarrage deux actions de même nom.
+Actions disponibles : `sync`, puis celles de BuildingService, DragonService et BattleService (listées plus haut). Main refuse au démarrage deux actions de même nom.
+
+Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message, payload` ; `payload` part dans `data` (ex. l'état du combat). Les actions listées dans `Service.Quiet` (combat) n'envoient pas `State`, sauf si leur payload porte `dirty = true` (victoire récompensée) : sinon chaque tour renverrait toutes les données du joueur.
+
+## Combat (phase 5)
+
+- **Campagne** (`Config.Campaign`) : 20 combats contre l'ordinateur, débloqués un par un ; les 10e et 20e sont des boss (récompense ×1,5).
+- **Équipe** : jusqu'à 3 dragons (`data.team`) ; vide = les plus forts (`Config.BattleTeam`, même calcul des deux côtés).
+- **Tour** : le joueur choisit un coup (Strike, puissance 40, ou une capacité par élément, puissance 65, recharge 2 tours) ; l'ennemi prend le coup qui fait le plus de dégâts. Le plus rapide agit d'abord. Dégâts = puissance/40 × attaque × 30/(30 + défense) × efficacité (produit sur les éléments de la cible, entre 0,45 et 2,25) × aléa de ±10 %. Un dragon K.O. est remplacé en fin de tour. Au-delà de 30 tours, le combat est perdu.
+- **Récompenses** : or et XP joueur seulement. Entières à la première victoire, puis 15 % au plus toutes les 10 min (`data.campaign[id]` = heure de la dernière récompense).
+- **Anti-triche** : le serveur garde l'état et le tirage aléatoire, le client n'envoie que l'identifiant du coup ; 0,6 s minimum entre deux tours.
 
 ## Données joueur (DataStore `DragonHaven_v1`, clé `User_<UserId>`)
 
@@ -116,6 +131,8 @@ data = {
   book      = { ["<espèce>"] = { at, via, count } }, -- livre des dragons : découverte, origine, nombre éclos
   breeding  = { species, readyAt, a, b } | nil,  -- résultat tiré au lancement, révélé à la récupération (species jamais envoyé au client) ; a, b = espèces des parents
   breedHistory = { { a, b, result, at, new } }, -- 10 derniers croisements récoltés (Config.BreedHistoryMax)
+  team      = { "<id de dragon>", ... },          -- équipe de combat (3 max, ordre d'entrée) ; vide = les plus forts
+  campaign  = { ["<id du combat>"] = heure },     -- combats gagnés : heure de la dernière récompense
   expansions = { ["<zone id>"] = true },
 }
 ```

@@ -43,8 +43,11 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Animation d'éclosion : œuf fissuré, secousses, ouverture, apparition du dragon, sons (craquements, scintillement, jingle)
 - ✅ Historique des 10 derniers croisements (parents, résultat, date, nouvelle espèce) ; coût du croisement : 50 🍖
 
-## Phase 5 : combat
-- ⬜ Équipes de 3, tour par tour, table d'efficacité des éléments, capacités, PNJ
+## Phase 5 : combat ✅ (contre l'ordinateur)
+- ✅ Équipes de 3 (choisies ou automatiques), tour par tour, table d'efficacité des éléments, une capacité par élément avec recharge
+- ✅ Campagne de 20 combats (2 boss), récompenses or + XP joueur (entières la 1re fois, 15 % ensuite toutes les 10 min)
+- ✅ Arène plein écran : dragons animés face à face, attaques, dégâts, K.O., mode Auto, abandon, écran de victoire / défaite
+- ⬜ Combats entre joueurs (PvP) : plus tard
 
 ## Phase 6 : progression et contenu
 - 🟡 Niveaux joueur et récompenses
@@ -59,4 +62,4 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ⬜ Sons, tutoriel, optimisation mobile, audit sécurité, tests de persistance en jeu publié
 
 ## Prochaine étape recommandée
-1. Phase 5 : combat. Proposition de conception à valider avant de coder (voir PROGRESS).
+1. Finitions demandées par l'utilisateur (polish), puis phase 6 : quêtes, succès, gemmes.

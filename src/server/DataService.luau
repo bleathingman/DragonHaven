@@ -245,6 +245,22 @@ function DataService.Sanitize(data)
 		table.remove(history, 1)
 	end
 	data.breedHistory = history
+	-- Équipe de combat : dragons existants, sans doublon, TeamSize au plus
+	local team = {}
+	for _, id in ipairs(data.team) do
+		if type(id) == "string" and data.dragons[id] and not table.find(team, id) and #team < Config.TeamSize then
+			table.insert(team, id)
+		end
+	end
+	data.team = team
+	-- Campagne : étape -> heure de la dernière récompense, étapes connues seulement
+	local campaign = {}
+	for stageId, at in pairs(data.campaign) do
+		if type(stageId) == "string" and Config.CampaignById[stageId] and type(at) == "number" and at == at then
+			campaign[stageId] = at
+		end
+	end
+	data.campaign = campaign
 	-- Habitat incompatible (élément) ou trop plein (capacité) : le dragon en trop est sorti, puis relogé
 	-- ci-dessous comme un dragon sans habitat. HabitatDragons donne un ordre stable (identifiants triés).
 	for bid, b in pairs(data.buildings) do

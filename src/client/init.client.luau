@@ -17,6 +17,7 @@ local Placement = require(script:WaitForChild("Placement"))
 require(script:WaitForChild("EggIdle")) -- flottement des œufs tagués DH_IdleEgg
 require(script:WaitForChild("IslandLabels")) -- textes et comptes à rebours des panneaux d'île
 local Hatch = require(script:WaitForChild("Hatch")) -- animation d'éclosion plein écran
+local Arena = require(script:WaitForChild("Arena")) -- arène de combat plein écran
 local Remotes = Shared:WaitForChild("Remotes")
 local ActionRemote = Remotes:WaitForChild("Action")
 local StateRemote = Remotes:WaitForChild("State")
@@ -159,6 +160,7 @@ local shopButton = menuButton(1, "🥚", "Shop", C.gold)
 local dragonsButton = menuButton(2, "🐉", "Dragons", C.blue)
 local buildButton = menuButton(3, "🔨", "Build", C.orange)
 local bookButton = menuButton(4, "📖", "Book", C.purple)
+local battleButton = menuButton(5, "⚔️", "Battle", C.red)
 
 ----------------------------------------------------------------------
 -- Fenêtre principale (réutilisée par tous les menus)
@@ -495,9 +497,18 @@ local function closeView()
 end
 closeButton.Activated:Connect(closeView)
 
-local function act(name, ...)
+-- Demande une action au serveur et renvoie sa réponse entière ({ ok, message, data }), ou nil
+local function request(name, ...)
 	local ok, res = pcall(ActionRemote.InvokeServer, ActionRemote, name, ...)
 	if not ok or type(res) ~= "table" then
+		return nil
+	end
+	return res
+end
+
+local function act(name, ...)
+	local res = request(name, ...)
+	if not res then
 		showToast("Connection error", "err")
 		return false
 	end
@@ -1443,6 +1454,196 @@ local function breedView()
 	breedHistorySection()
 end
 
+----------------------------------------------------------------------
+-- Combat : équipe et campagne (le combat lui-même se joue dans Arena)
+----------------------------------------------------------------------
+
+local teamEditing = false
+local openBattle -- défini plus bas
+
+local function startBattle(stageId)
+	local res = request("startBattle", stageId)
+	if not res or not res.ok then
+		showToast(res and res.message or "Connection error", "err")
+		return
+	end
+	closeView()
+	Arena.Start({
+		stage = Config.CampaignById[stageId],
+		battle = res.data.battle,
+		send = function(moveId)
+			return request("battleMove", moveId)
+		end,
+		forfeit = function()
+			request("forfeitBattle")
+		end,
+		onDone = function()
+			if not panel.Visible then
+				openBattle()
+			end
+		end,
+	})
+end
+
+local function battleView()
+	local team, isAuto = Config.BattleTeam(state)
+	local function setTeam(ids)
+		act("setTeam", ids)
+	end
+
+	addText("🛡️ Your team", C.text, 20)
+	if #team == 0 then
+		addText("You need a dragon to battle. Buy an egg at the shop!", C.orange)
+	elseif isAuto then
+		addText("Your strongest dragons fight, in this order. Tap ✏️ to pick your own team!")
+	else
+		addText("Your dragons fight in this order. When one faints, the next one comes in.")
+	end
+	for slot, id in ipairs(team) do
+		local dragon = state.dragons[id]
+		local stats = Config.DragonStats(dragon.species, dragon.level)
+		local buttons = {}
+		if slot > 1 then
+			table.insert(buttons, {
+				text = "▲",
+				width = 50,
+				color = C.blue,
+				onClick = function()
+					local ids = table.clone(team)
+					ids[slot], ids[slot - 1] = ids[slot - 1], ids[slot]
+					setTeam(ids)
+				end,
+			})
+		end
+		table.insert(buttons, {
+			text = "Remove",
+			width = 90,
+			color = C.red,
+			enabled = #team > 1,
+			onClick = function()
+				local ids = table.clone(team)
+				table.remove(ids, slot)
+				setTeam(ids)
+			end,
+		})
+		addRow({
+			title = slot .. ". " .. Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level,
+			subtitle = string.format("%s ❤️ %d  ⚔️ %d  🛡️ %d  💨 %d", Config.ElementEmojis(dragon.species), stats.hp, stats.attack, stats.defense, stats.speed),
+			color = (Config.DragonColors(dragon.species)),
+			model = dragonModel(dragon.species, dragon.level),
+			buttons = buttons,
+		})
+	end
+	local teamButtons = {
+		{
+			text = teamEditing and "✅ Done" or "✏️ Change team",
+			color = C.blue,
+			onClick = function()
+				teamEditing = not teamEditing
+				rerenderKeepScroll()
+			end,
+		},
+	}
+	if not isAuto then
+		table.insert(teamButtons, {
+			text = "⭐ Strongest",
+			color = C.purple,
+			onClick = function()
+				setTeam({})
+			end,
+		})
+	end
+	if #team > 0 then
+		addButtons(teamButtons)
+	end
+	if teamEditing then
+		for _, id in ipairs(sortedDragonIds()) do
+			if not table.find(team, id) then
+				local dragon = state.dragons[id]
+				addRow({
+					title = Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level,
+					subtitle = Config.ElementEmojis(dragon.species) .. " " .. Config.Rarities[Config.Dragons[dragon.species].rarity].name,
+					color = (Config.DragonColors(dragon.species)),
+					model = dragonModel(dragon.species, dragon.level),
+					buttons = {
+						{
+							text = "Add",
+							width = 90,
+							color = C.green,
+							enabled = #team < Config.TeamSize,
+							onClick = function()
+								local ids = table.clone(team)
+								table.insert(ids, id)
+								setTeam(ids)
+							end,
+						},
+					},
+				})
+			end
+		end
+		if #team >= Config.TeamSize then
+			addText("Your team is full (" .. Config.TeamSize .. " dragons). Remove one to add another.", C.orange)
+		end
+	end
+
+	-- Campagne : les combats ouverts, puis le prochain (verrouillé)
+	addText("🗺️ Campaign", C.text, 20)
+	local campaign = state.campaign or {}
+	for _, stage in ipairs(Config.Campaign) do
+		local unlocked = Config.StageUnlocked(state, stage)
+		local cleared = campaign[stage.id] ~= nil
+		local names = {}
+		for _, e in ipairs(stage.enemies) do
+			table.insert(names, Config.Dragons[e[1]].name .. " " .. e[2])
+		end
+		local enemies = table.concat(names, " · ")
+		local boss = stage.enemies[#stage.enemies]
+		local subtitle
+		if cleared then
+			local repGold = math.floor(stage.gold * Config.BattleRepeatReward)
+			local repXp = math.floor(stage.xp * Config.BattleRepeatReward)
+			subtitle = function()
+				local left = (campaign[stage.id] or 0) + Config.BattleRepeatCooldown - now()
+				if left > 0 then
+					return "Reward in " .. Config.FormatTime(math.ceil(left)) .. " · " .. enemies
+				end
+				return "💰 " .. repGold .. "  " .. repXp .. " XP · " .. enemies
+			end
+		else
+			subtitle = "💰 " .. stage.gold .. "  " .. stage.xp .. " XP · " .. enemies
+		end
+		addRow({
+			title = (stage.boss and "👑 " or "") .. stage.index .. ". " .. stage.name .. (cleared and "  ✅" or ""),
+			subtitle = subtitle,
+			color = unlocked and (Config.DragonColors(boss[1])) or C.disabled,
+			icon = "🔒",
+			model = unlocked and dragonModel(boss[1], boss[2]) or nil,
+			buttons = {
+				{
+					text = unlocked and (cleared and "Replay" or "⚔️ Fight") or "🔒",
+					width = 100,
+					color = cleared and C.blue or C.red,
+					enabled = unlocked and #team > 0,
+					onClick = function()
+						startBattle(stage.id)
+					end,
+				},
+			},
+		})
+		if not unlocked then
+			local left = #Config.Campaign - stage.index
+			if left > 0 then
+				addText("🔒 " .. left .. " more battle" .. (left > 1 and "s" or "") .. " after this one.")
+			end
+			break
+		end
+	end
+end
+
+openBattle = function()
+	openView("⚔️ Battle", C.red, battleView)
+end
+
 local function openShop()
 	openView("🥚 Egg Shop", C.gold, shopView)
 end
@@ -1468,13 +1669,14 @@ shopButton.Activated:Connect(menuAction(openShop))
 dragonsButton.Activated:Connect(menuAction(openDragons))
 buildButton.Activated:Connect(menuAction(openBuild))
 bookButton.Activated:Connect(menuAction(openBook))
+battleButton.Activated:Connect(menuAction(openBattle))
 
 ----------------------------------------------------------------------
 -- Interactions avec l'île (ProximityPrompts)
 ----------------------------------------------------------------------
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
-	if prompt:GetAttribute("DH_Owner") ~= player.UserId or not state or Placement.IsActive() then
+	if prompt:GetAttribute("DH_Owner") ~= player.UserId or not state or Placement.IsActive() or Arena.IsOpen() then
 		return
 	end
 	local action = prompt:GetAttribute("DH_Action")
