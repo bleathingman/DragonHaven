@@ -1,5 +1,37 @@
 # Avancement
 
+## 2026-12-16 : Emberwing V3
+Demande de l'utilisateur, en deux cahiers des charges :
+- 1re passe : plus proche de `idees/dragon_ember_model_colors.png`. Moins de violet, plaques volcaniques, magma plus visible, flamme de queue bien visible.
+- 2e passe : une vraie tête de dragon. Museau et mâchoires, narines, petites dents, cornes épaisses courbées vers l'arrière (pas des oreilles), yeux en amande plus petits à pupille fendue, arcades sombres.
+
+Résultat et mise en place :
+- `make_emberwing.py` modifié. `dragon_common.py` : seulement des ajouts (`lp_vein`, `lp_surface_walk`, `lp_crack_walk`, `lp_shard`, `lp_rim_arc`, `lp_box`, `lp_almond_eye`). Le projet Blender est enregistré dans `assets/models/Ember_Baby_V3.blend` (copie identique : `Emberwing.blend`).
+- Environ 9 600 triangles, 49 pièces. Nouvelles matières : `Belly` (poitrail), `Tooth` ; nouvelles pièces `WingL_Plates` / `WingR_Plates` (os des ailes). Les 10 charnières ne changent pas.
+- **`Skin` et `Plates` sont inversés par rapport à la V2** : `Skin` est maintenant le cramoisi et `Plates` la roche sombre.
+- Palette dans Studio :
+
+| Matière | RGB | Matériau |
+|---|---|---|
+| Skin | 150, 26, 30 | SmoothPlastic |
+| Plates | 44, 38, 38 | SmoothPlastic |
+| Horn | 24, 19, 19 | SmoothPlastic |
+| Belly | 235, 120, 32 | SmoothPlastic |
+| Tooth | 232, 214, 186 | SmoothPlastic |
+| Membrane | 105, 20, 24 | SmoothPlastic |
+| Eye | 255, 165, 30 | SmoothPlastic |
+| Pupil | 14, 10, 10 | SmoothPlastic |
+| Glow | 255, 128, 24 | Neon |
+| Flame | 255, 96, 18 | Neon |
+| FlameCore | 255, 214, 90 | Neon |
+| Shine | 255, 255, 255 | Neon |
+
+- Mise en place dans Studio : même méthode que la V2. Les charnières sont placées par `WorldPosition` = centre de `Body_Skin` + (dx, dz, -dy) × 3, d'après le nouveau `Emberwing_rig.json`. La V2 est gardée dans `ServerStorage.DH_Backup.Emberwing_V2`.
+- **Testé** :
+  - en Edit, chaque charnière est dans sa pièce, et l'aperçu des stades 1, 4 et 7 donne des tailles d'environ 5,1 / 8,1 / 12,5 studs ;
+  - en Play, les 4 Emberwing de l'habitat Feu sont rendus et animés ;
+  - console propre (hors l'asset 203785492 connu).
+
 ## 2026-12-16 : décor qui tourne dans les habitats
 - `BuildingBuilder` : nouvelle fonction `spinner` qui crée un sous-modèle tagué `DH_Spin`.
   - Son pivot est une petite pièce invisible `SpinCore`.

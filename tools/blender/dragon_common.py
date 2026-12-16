@@ -612,3 +612,200 @@ def lp_decal(name, surf, center, ex, ey, rx, ry, seg=14, lift=0.003, thick=0.004
         if f.normal.dot(n0) < 0:
             f.normal_flip()
     return lp_shade_flat(solid_mesh(name, bm, thick, offset=0.0))
+
+
+# ---------------------------------------------------------------- armure volcanique (ajout pour l'Emberwing V3)
+# Fonctions optionnelles : plaques de roche en relief, veines de magma économes en triangles, fissures
+# qui marchent librement sur la surface facettée. Les autres espèces ne les utilisent pas.
+def lp_vein(name, surf, pts, widths, lift=0.009, sink=0.006, sub=2):
+    """Veine de magma en « toit » : une arête centrale soulevée et deux bords enfoncés dans la peau.
+    Pas de face cachée (2 fois moins de triangles qu'un ruban épaissi), aucun jour visible sous les bords."""
+    P, W = [], []
+    for k in range(len(pts) - 1):
+        for s in range(sub):
+            P.append(Vector(pts[k]).lerp(Vector(pts[k + 1]), s / sub))
+            W.append(widths[k] + (widths[k + 1] - widths[k]) * s / sub)
+    P.append(Vector(pts[-1]))
+    W.append(widths[-1])
+    snapped = [surf.snap(p) for p in P]
+    bm = bmesh.new()
+    L, C, R, N = [], [], [], []
+    last = len(snapped) - 1
+    for i, (p, n) in enumerate(snapped):
+        t = snapped[min(i + 1, last)][0] - snapped[max(i - 1, 0)][0]
+        s = n.cross(t)
+        s = s.normalized() if s.length > 1e-6 else n.orthogonal().normalized()
+        L.append(bm.verts.new(p - s * W[i] / 2 - n * sink))
+        C.append(bm.verts.new(p + n * lift))
+        R.append(bm.verts.new(p + s * W[i] / 2 - n * sink))
+        N.append(n)
+    for i in range(last):
+        for f in (bm.faces.new((L[i], L[i + 1], C[i + 1], C[i])), bm.faces.new((C[i], C[i + 1], R[i + 1], R[i]))):
+            f.normal_update()
+            if f.normal.dot(N[i]) < 0:
+                f.normal_flip()
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return lp_shade_flat(o)
+
+
+def lp_surface_walk(surf, start, heading, steps, step, rnd, turn=30):
+    """Marche aléatoire directement sur la surface facettée : liste de points (trajet d'une fissure)."""
+    p, n = surf.snap(start)
+    h = Vector(heading)
+    pts = [p]
+    for _ in range(steps):
+        h = h - n * h.dot(n)
+        h = h.normalized() if h.length > 1e-6 else n.orthogonal().normalized()
+        h = Quaternion(n, math.radians(rnd.uniform(-turn, turn))) @ h
+        p, n = surf.snap(p + h * step * rnd.uniform(0.75, 1.2))
+        pts.append(p)
+    return pts
+
+
+def lp_crack_walk(name, surf, start, heading, steps, rnd, step=0.07, width=0.035, branches=1, turn=30,
+                  lead=None):
+    """Fissure de lave qui marche sur la surface facettée (cuisses, queue, tête), en veines lp_vein.
+    lead : points du début imposés (ex. le bord d'une plaque que la lave longe avant de s'en échapper) ;
+    la veine y est plus fine, s'élargit là où elle quitte la plaque, puis s'effile."""
+    lead = list(lead or [])
+    walk = lp_surface_walk(surf, start, heading, steps, step, rnd, turn)
+    pts = lead + walk[1:] if lead else walk
+    nl, n = len(lead), len(pts) - 1
+    ws = []
+    for k in range(n + 1):
+        if lead and k < nl:
+            ws.append(width * (0.25 + 0.45 * k / max(1, nl - 1)))
+        else:
+            j = (k - max(0, nl - 1)) / max(1, n - max(0, nl - 1))
+            ws.append(width * ((1 - 0.85 * j) if lead else (0.35 + 0.65 * math.sin(math.pi * j))))
+    ws[-1] = width * 0.1
+    objs = [lp_vein(name, surf, pts, ws)]
+    for _ in range(branches):
+        i = rnd.randint(1, max(1, len(walk) - 3))
+        p, nn = surf.snap(walk[i])
+        hb = Quaternion(nn, math.radians(rnd.choice((-1, 1)) * rnd.uniform(40, 70))) @ (walk[i + 1] - walk[i])
+        bw = lp_surface_walk(surf, walk[i], hb, max(2, steps // 2), step * 0.85, rnd, turn)
+        k_n = len(bw) - 1
+        objs.append(lp_vein(name, surf, bw, [width * 0.6 * (1 - 0.85 * k / k_n) for k in range(k_n + 1)]))
+    return objs
+
+
+def lp_shard(name, surf, at, radius, rnd, sides=6, height=0.035, aspect=1.0, along=None, sink=0.014,
+             peak=0.35, inset=0.3, wobble=0.22):
+    """Plaque de roche ou d'obsidienne posée sur la surface : contour polygonal irrégulier, bord en biseau,
+    dessus à facettes avec un sommet décentré (éclat de roche, pas un disque régulier).
+    aspect > 1 allonge la plaque dans la direction `along`. Renvoie (objet, centre, normale, contour)."""
+    p, n = surf.snap(at)
+    a0 = Vector(along) if along is not None else n.orthogonal()
+    t1 = a0 - n * a0.dot(n)
+    t1 = t1.normalized() if t1.length > 1e-5 else n.orthogonal().normalized()
+    t2 = n.cross(t1)
+    bm = bmesh.new()
+    base, top, outline = [], [], []
+    off = rnd.uniform(0, 2 * math.pi / sides)
+    for k in range(sides):
+        a = off + 2 * math.pi * (k + rnd.uniform(-wobble, wobble)) / sides
+        r = radius * rnd.uniform(0.72, 1.12)
+        s, sn = surf.snap(p + (t1 * math.cos(a) * aspect + t2 * math.sin(a)) * r)
+        outline.append(s)
+        base.append(bm.verts.new(s - sn * sink))
+        top.append(bm.verts.new(s + (p - s) * inset * rnd.uniform(0.7, 1.3) + sn * height * rnd.uniform(0.7, 1.2)))
+    apex = bm.verts.new(p + n * height * (1 + peak) + (t1 * rnd.uniform(-1, 1) + t2 * rnd.uniform(-1, 1))
+                        * radius * 0.2)
+    for k in range(sides):
+        k2 = (k + 1) % sides
+        bm.faces.new((base[k], base[k2], top[k2], top[k]))
+        bm.faces.new((top[k], top[k2], apex))
+    bm.faces.new(list(reversed(base)))
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return lp_shade_flat(o), p, n, outline
+
+
+def lp_rim_arc(surf, center, outline, i_end, count, grow=0.012, sub=2):
+    """Points d'un arc du contour d'une plaque (count arêtes, qui finit au sommet i_end), poussés de `grow`
+    vers l'extérieur et plaqués sur la surface : trajet d'une coulure de lave qui longe le bord."""
+    m = len(outline)
+    c, n0 = surf.snap(center)
+    pts = []
+    for e in range(count, 0, -1):
+        a, b = Vector(outline[(i_end - e) % m]), Vector(outline[(i_end - e + 1) % m])
+        for s in range(sub):
+            q = a.lerp(b, s / sub)
+            d = q - c
+            d = d - n0 * d.dot(n0)
+            pts.append(surf.snap(q + d.normalized() * grow)[0])
+    q = Vector(outline[i_end % m])
+    d = q - c
+    d = d - n0 * d.dot(n0)
+    pts.append(surf.snap(q + d.normalized() * grow)[0])
+    return pts
+
+
+# ---------------------------------------------------------------- tête de reptile (ajout pour l'Emberwing V3, passe tête)
+def lp_box(name, c, size, rot=(0, 0, 0)):
+    """Volume en boîte (dimensions complètes `size`, rotation d'Euler en degrés) à fusionner avec lp_fuse :
+    garde des plans nets après la fusion voxel (front anguleux, arête du museau, arcades)."""
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = size
+    o.rotation_euler = tuple(math.radians(a) for a in rot)
+    o.location = c
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    return o
+
+
+def lp_almond_eye(name, surf, center, fwd, a, b_up, b_dn, depth=0.045, tilt=0.0, sink=0.012, seg=8):
+    """Œil en amande posé dans la surface : contour à coins pointus (arc haut b_up, arc bas b_dn, demi-largeur
+    a, le long de `fwd` = direction du museau), légèrement bombé. tilt (radians) relève le coin arrière.
+    Renvoie (objet, arc du haut, arc du bas, centre, normale, fwd, haut) ; les arcs vont de l'arrière à l'avant."""
+    c, n = surf.snap(center)
+    f = Vector(fwd) - n * Vector(fwd).dot(n)
+    f.normalize()
+    u_ax = n.cross(f) if n.cross(f).dot(Vector((0, 0, 1))) > 0 else f.cross(n)
+    u_ax.normalize()
+
+    def at(u, v):
+        uu, vv = u * math.cos(tilt) + v * math.sin(tilt), -u * math.sin(tilt) + v * math.cos(tilt)
+        return c + f * uu + u_ax * vv
+
+    def prof(x):   # 1 au milieu, 0 aux coins, pente finie : coins pointus mais œil bien plein
+        return 1 - abs(x) ** 2.4
+    up_arc = [at(a * (-1 + 2 * k / seg), b_up * prof(-1 + 2 * k / seg)) for k in range(seg + 1)]
+    dn_arc = [at(a * (-1 + 2 * k / seg), -b_dn * prof(-1 + 2 * k / seg)) for k in range(seg + 1)]
+    outline = up_arc + list(reversed(dn_arc[1:-1]))
+    bm = bmesh.new()
+    rings = []
+    for s in (1.0, 0.68, 0.34):
+        ring = []
+        for q in outline:
+            p, pn = surf.snap(c + (q - c) * s)
+            ring.append(bm.verts.new(p + n * (depth * (1 - s * s) - sink)))
+        rings.append(ring)
+    apex = bm.verts.new(c + n * (depth - sink))
+    m = len(outline)
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(m):
+            bm.faces.new((r0[k], r0[(k + 1) % m], r1[(k + 1) % m], r1[k]))
+    for k in range(m):
+        bm.faces.new((rings[-1][k], rings[-1][(k + 1) % m], apex))
+    bm.faces.new(list(reversed(rings[0])))
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return lp_shade_flat(o), up_arc, dn_arc, c, n, f, u_ax
