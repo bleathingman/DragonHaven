@@ -34,7 +34,8 @@ ReplicatedStorage/DragonHaven/          (src/shared)
                    niveaux des bâtiments, zones d'extension, formules.
   Grid             Grille de construction : emprise, rotation, zones, vérification de placement.
                    Utilisé par le client (aperçu) ET le serveur (validation).
-  BuildingBuilder  Modèles des habitats et des fermes (apparence selon le niveau).
+  BuildingBuilder  Modèles des habitats (petite île ronde, décor propre à chaque élément) et des fermes,
+                   apparence selon le niveau.
   DragonBuilder    Modèles des dragons et des œufs.
   Battle           Moteur de combat (tour par tour, 3 contre 3) : coups, efficacité, dégâts, IA.
                    Joué par le serveur ; le client s'en sert pour afficher les coups et le mode Auto.

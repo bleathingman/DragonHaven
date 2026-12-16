@@ -173,6 +173,8 @@ local function makeGhost(kind, element, level)
 			d.CanTouch = false
 			d.CastShadow = false
 			d.Transparency = math.max(d.Transparency, 0.35)
+		elseif d:IsA("ParticleEmitter") or d:IsA("Light") then
+			d.Enabled = false -- le fantôme ne fait ni particules ni lumière
 		end
 	end
 	local highlight = new("Highlight", {

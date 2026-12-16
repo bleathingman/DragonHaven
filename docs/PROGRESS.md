@@ -1,5 +1,24 @@
 # Avancement
 
+## 2026-12-16 : nouveaux habitats
+Demande de l'utilisateur : refaire les habitats en s'inspirant des images de `idees/` (habitats.jpg, habitats2.jpg). On en reprend l'idée générale (petit décor rond, une grande pièce maîtresse par élément), avec des compositions propres au jeu.
+- `BuildingBuilder` : chaque habitat est une petite île ronde et épaisse (terre, sol dans la matière de l'élément, bord décoré), grand décor au fond, dragons au centre. Construit en pièces dans le code : rien à importer.
+  - Feu : volcan avec cratère et coulées de lave, bassin de lave, orgues de basalte, fissures lumineuses.
+  - Eau : bassin entouré de galets, falaise moussue et cascade ; nénuphars et roseaux, puis coraux et écume.
+  - Nature : grand arbre, buissons, souche ; fleurs et champignons, puis second arbre et lucioles.
+  - Terre : mesas à strates de grès ; cristaux d'ambre, puis rocher en équilibre et poussière.
+  - Électrique : deux grandes bobines, générateur, batteries, pistes lumineuses, rambarde jaune et noire ; paratonnerre, puis arc électrique et étincelles.
+  - Glace : neige, mare gelée, bouquet de cristaux lumineux, éclats de glace au bord ; sapins enneigés, puis chute de neige.
+  - Vent : moulin à vent, tourbillon de pierre, bord en nuages ; moulinets, puis îlots flottants et souffle.
+  - Lumière : colonnes de marbre en arc, soleil doré au sol ; chapiteaux dorés, puis auréole et éclats de lumière.
+  - Ombre : croissant de lune sur un socle d'obsidienne, aiguilles, failles violettes ; orbes sombres, puis volutes.
+  - Arcane : cercle de runes, cristal flottant entouré de cubes, piliers à cristaux ; second cercle et obélisques, puis étincelles.
+  - Niveau 2 : décors en plus et bordure de la couleur de l'élément ; niveau 3 : pièce maîtresse agrandie, bordure lumineuse, particules.
+  - Un tirage fixe par élément : le serveur et l'aperçu de placement montrent le même habitat. 50 à 80 pièces par habitat, une seule lumière.
+  - Le socle (`Base`) est maintenant invisible : il sert de pivot et porte les invites, comme avant. Les places des dragons montent de 0,7 (sol plus haut).
+- Placement : le fantôme n'émet ni particules ni lumière.
+- **Testé** : aperçu des 10 éléments × 3 niveaux généré en Edit (puis supprimé) ; en Play, l'île de test avec ses 10 habitats et leurs dragons, invite « Manage » ✅ ; console propre (hors l'asset 203785492 connu).
+
 ## 2026-12-16 : phase 6, quêtes, succès et gemmes
 Choix de l'utilisateur : quêtes du jour + succès ; gemmes dépensées pour finir les minuteurs, un œuf exclusif, des échanges or / nourriture et des places en plus ; pas de Robux pour l'instant ; nouvelles îles plus tard.
 - **Données** : `gems`, `stats`, `quests`, `achievements`, `slots` (remplis et nettoyés par `Sanitize`, pas de changement de version).
