@@ -7,6 +7,14 @@ Choix de l'utilisateur : PvE d'abord ; le joueur choisit ses coups (avec un bout
 - **Client** : bouton ⚔️ Battle ; menu équipe (ordre, retrait, ajout, « Strongest ») et campagne (combats gagnés ✅, récompense ou délai restant, prochain combat verrouillé) ; `Arena.luau` : plateforme, dragons animés (`DragonRig` marche dans un `WorldModel`), élan, boule d'énergie de l'élément, flash rouge, dégâts et efficacité, K.O., entrée du suivant, cartes de PV, coups avec dégâts estimés (▲ / ▼) et recharge, Auto, abandon confirmé, écran de victoire ou défaite (jingle).
 - **Testé en Play** : les 20 combats simulés côté serveur avec l'équipe automatique de la save de test (Voltwing 10, Arcanis 7, Skydancer 7) : 15 victoires (le 14e en 30 tours tout juste), défaites à partir du 16e ; coups invalides, doublons, équipe de 4, combat inconnu refusés ✅. Arène : combat 1 gagné en mode Auto, +90 💰 +35 XP ✅ ; combat 2 lancé depuis le menu, abandonné, le serveur n'a plus le combat (`gone`) ✅ ; `setTeam` puis retour à l'automatique ✅ ; console propre (hors l'asset 203785492 connu) ✅. Save de test : combat 1 gagné.
 - **Note test** : une capture d'écran MCP semble cliquer au centre de l'écran (elle a validé « Continue »).
+- **Sons du combat** (polish) : vrais sons d'impact, tous sous licence Roblox (ProSoundEffects / APM), trouvés avec `AssetService:SearchAudio` en ne gardant que l'artiste « Pro Sound Effects » ou la mention « Courtesy of APM Music » :
+  - élan du Strike : Wood Whoosh Slicing Air Quick Swings 1 (9120972444) ;
+  - souffle d'une capacité : Flame Licks 8 (9114463219) ;
+  - coup : Punch Kit Beefy Hit 2, 3 et 4 (9117969687, 9117969717, 9117969878), une variante au hasard, hauteur ±8 % ;
+  - impact d'une capacité : le coup + Mortar Explosion 3 (9116973611) ;
+  - « Super effective! » : Magic Glows Soft Clusters Of Chiming Hits 1 (9116394545) ;
+  - K.O. : Body Falls 4 (9113479620) ; défaite : Loser Sting 1 (APM, 1839846554) ; victoire : le jingle de l'éclosion.
+  - Testé en Play : les 9 sons se chargent ; combat perdu exprès (un Emberwing niveau 1 contre le combat 2) : souffle → coup + explosion (+ cristallin si super efficace), élan → coup, K.O., jingle de défaite, dans l'ordre ✅. Corrigé au passage : la défaite « Out of time! » lisait le nombre de tours avant le dernier tour.
 
 ## 2026-12-16 : phases 3 et 4 terminées
 - **Phase 3 close :** les 17 espèces ont leur modèle Blender animé (ailes, tête, pattes, queue, orbite d'Arcanis). Marche et attaque viendront avec le combat.

@@ -509,7 +509,7 @@ function Arena.Start(opts)
 	end
 	current = close
 
-	local function showResult(winner, reward)
+	local function showResult(winner, reward, turns)
 		local won = winner == "player"
 		auto = false
 		moveBar.Visible = false
@@ -537,10 +537,13 @@ function Arena.Start(opts)
 			else
 				lines = "Well fought!"
 			end
-		elseif snap.turn >= Config.BattleMaxTurns then
-			lines = "Out of time! (" .. Config.BattleMaxTurns .. " turns)\nFeed your dragons 🍖 and try again!"
 		else
-			lines = "Your team was defeated.\nFeed your dragons 🍖 and try again!"
+			Sfx.Play("defeat")
+			if turns >= Config.BattleMaxTurns then
+				lines = "Out of time! (" .. Config.BattleMaxTurns .. " turns)\nFeed your dragons 🍖 and try again!"
+			else
+				lines = "Your team was defeated.\nFeed your dragons 🍖 and try again!"
+			end
 		end
 		label({
 			Position = UDim2.fromOffset(20, 84),
@@ -578,7 +581,7 @@ function Arena.Start(opts)
 	end
 
 	-- Anime les événements d'un tour, dans l'ordre (cette fonction attend la fin des animations)
-	local function play(events, reward)
+	local function play(events, reward, turns)
 		for _, ev in ipairs(events) do
 			if closing then
 				return
@@ -592,17 +595,25 @@ function Arena.Start(opts)
 					view.lungeAt = os.clock()
 				end
 				if ev.element then
-					Sfx.Play("twinkle", 1.3)
+					Sfx.Play("breath", 1.15)
 					shoot(ev.side, ev.element, 0.35)
 					task.wait(0.35)
 				else
+					Sfx.Play("swing", 0.95 + math.random() * 0.15)
 					task.wait(0.22)
 				end
 				local targetView = views[targetSide]
 				if targetView then
 					targetView.hitAt = os.clock()
 				end
-				Sfx.Play("crack", 1.6)
+				-- coup : trois variantes, hauteur un peu au hasard ; capacité : coup + explosion sourde
+				Sfx.Play("hit" .. math.random(3), 0.92 + math.random() * 0.16)
+				if ev.element then
+					Sfx.Play("blast", 1.25)
+				end
+				if ev.effectiveness > 1.01 then
+					Sfx.Play("crit", 1.1)
+				end
 				popDamage(targetSide, ev.damage, ev.effectiveness)
 				setCardHp(targetSide, ev.targetIndex, ev.hp)
 				snap[targetSide].fighters[ev.targetIndex].hp = ev.hp
@@ -614,6 +625,7 @@ function Arena.Start(opts)
 				if view then
 					view.faintAt = os.clock()
 				end
+				Sfx.Play("faint")
 				task.wait(0.8)
 				removeView(ev.side)
 			elseif ev.type == "enter" then
@@ -626,7 +638,7 @@ function Arena.Start(opts)
 				log(ev.side == "player" and ("Go, " .. f.name .. "!") or ("Enemy sends out " .. f.name .. "!"))
 				task.wait(0.65)
 			elseif ev.type == "end" then
-				showResult(ev.winner, reward)
+				showResult(ev.winner, reward, turns)
 			end
 		end
 	end
@@ -662,7 +674,7 @@ function Arena.Start(opts)
 			refreshMoves()
 			return
 		end
-		play(res.data.events, res.data.reward)
+		play(res.data.events, res.data.reward, res.data.battle.turn)
 		if closing then
 			return
 		end
