@@ -1,5 +1,16 @@
 # Avancement
 
+## 2026-12-16 : Emberwing V2
+Demande de l'utilisateur : refaire le modèle de l'Emberwing d'après l'image de `idees/` (un dragon de feu d'un artiste ArtStation, voir `idees/info.txt`). On reprend le style général (petit dragon trapu, facettes, plaques rouges, fissures de lave), sans copier le modèle.
+- `tools/blender/make_emberwing.py` réécrit ; `dragon_common.py` reçoit des fonctions `lp_*` en option (formes à facettes), les autres dragons n'en dépendent pas.
+- Résultat : environ 8 300 triangles et 45 pièces (les 43 noms de la V1, plus `Tail1_Plates` et `Tail1_Glow`). Les 10 charnières sont les mêmes, donc `DragonRig` fonctionne sans changement.
+- Couleurs dans Studio : peau anthracite, plaques rouges, membranes rouge sombre, yeux ambre ; en Neon : fissures, flamme de la queue et reflets.
+- Mise en place dans Studio : échelle 3 studs par unité, tourné de 180°, `PrimaryPart` = `Body_Skin`, pivot neutre, charnières `Hinge_*` calculées depuis `Emberwing_rig.json`.
+  - **Piège** : après un `ScaleTo(0.03)`, le modèle garde ce facteur d'échelle, et `DragonBuilder` multiplie alors toutes les tailles par 33. Il faut déplacer les pièces dans un Model neuf pour que `GetScale()` revienne à 1.
+- La V1 est gardée dans `ServerStorage.DH_Backup.Emberwing_V1`.
+- **Testé** : aperçu des stades 1, 4 et 7 en Edit (tailles d'environ 4,5 / 7,8 / 12,5 studs, un peu plus petit que la V1). En Play, les Emberwing de l'habitat Feu sont rendus et animés (ailes, tête, queue) ; console propre (hors l'asset 203785492 connu).
+- À faire plus tard : passer les autres dragons dans le même style pour que l'ensemble reste cohérent.
+
 ## 2026-12-16 : nouveaux habitats
 Demande de l'utilisateur : refaire les habitats en s'inspirant des images de `idees/` (habitats.jpg, habitats2.jpg). On en reprend l'idée générale (petit décor rond, une grande pièce maîtresse par élément), avec des compositions propres au jeu.
 - `BuildingBuilder` : chaque habitat est une petite île ronde et épaisse (terre, sol dans la matière de l'élément, bord décoré), grand décor au fond, dragons au centre. Construit en pièces dans le code : rien à importer.

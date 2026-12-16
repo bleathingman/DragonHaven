@@ -335,3 +335,280 @@ def bez3(p0, p1, p2, p3, s):
     p0, p1, p2, p3 = (Vector(p) for p in (p0, p1, p2, p3))
     u = 1 - s
     return u ** 3 * p0 + 3 * u * u * s * p1 + 3 * u * s * s * p2 + s ** 3 * p3
+
+
+# ---------------------------------------------------------------- style low-poly facetté (ajout pour l'Emberwing V2)
+# Fonctions optionnelles, préfixées lp_ : les autres espèces ne les utilisent pas et ne changent pas.
+# Principe : on modèle en volumes simples (ellipsoïdes, tubes), on les fusionne en une seule surface
+# (remaillage voxel), puis on la réduit à quelques centaines de triangles : facettes planes et
+# irrégulières, ombrage plat. Les fissures, plaques et pointes sont ensuite posées sur cette surface.
+from mathutils.bvhtree import BVHTree
+from mathutils import noise as _lp_noise
+
+
+def lp_shade_flat(o):
+    """Ombrage plat : chaque facette garde sa normale (le FBX est exporté avec mesh_smooth_type=FACE)."""
+    select_only(o)
+    bpy.ops.object.shade_flat()
+    return o
+
+
+def lp_tris(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def lp_fuse(name, objs, voxel=0.03, tris=600, jitter=0.0, seed=0):
+    """Fusionne des volumes fermés en une surface (remaillage voxel), réduite à ~tris triangles.
+    jitter : petit déplacement aléatoire des sommets (facettes moins régulières)."""
+    o = join(name, objs) if len(objs) > 1 else objs[0]
+    o.name = name
+    m = o.modifiers.new("Remesh", "REMESH")
+    m.mode = "VOXEL"
+    m.voxel_size = voxel
+    apply_modifiers(o)
+    d = o.modifiers.new("Decimate", "DECIMATE")
+    d.decimate_type = "COLLAPSE"
+    d.use_collapse_triangulate = True
+    d.ratio = min(1.0, tris / max(1, lp_tris(o)))
+    apply_modifiers(o)
+    if jitter > 0:
+        import random
+        r = random.Random(seed)
+        for v in o.data.vertices:
+            v.co += Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-1, 1))) * jitter
+    return lp_shade_flat(o)
+
+
+def lp_split(o, pick, name):
+    """Sépare les facettes choisies dans un nouvel objet : pick(centre, normale) -> bool.
+    Même surface, deux matières : la teinte change par facettes, sans couture visible."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    flags = [bool(pick(f.calc_center_median(), f.normal.copy())) for f in bm.faces]
+    bm.free()
+    o2 = o.copy()
+    o2.data = o.data.copy()
+    o2.name = name
+    bpy.context.collection.objects.link(o2)
+    for ob, keep in ((o, False), (o2, True)):
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bm.faces.ensure_lookup_table()
+        dead = [f for f, fl in zip(bm.faces, flags) if fl != keep]
+        bmesh.ops.delete(bm, geom=dead, context="FACES")
+        bm.to_mesh(ob.data)
+        bm.free()
+    return o2 if any(flags) else None
+
+
+def lp_noise(p, freq=3.0, seed=0.0):
+    """Bruit 3D lisse dans [-1, 1] (taches de facettes sombres)."""
+    return _lp_noise.noise(Vector(p) * freq + Vector((seed, seed * 1.7, seed * 0.3)))
+
+
+class LpSurface:
+    """Surface réelle d'un objet facetté : pour poser fissures et plaques exactement dessus."""
+
+    def __init__(self, o):
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.transform(o.matrix_world)
+        self.bvh = BVHTree.FromBMesh(bm)
+        bm.free()
+
+    def snap(self, p, lift=0.0):
+        loc, n, _, _ = self.bvh.find_nearest(Vector(p))
+        return loc + n * lift, n
+
+
+def lp_ribbon(name, surf, pts, widths, lift=0.007, thick=0.01, sub=2):
+    """Ruban plaqué sur la surface (fissure de lave, liseré) : largeur par point, bouts effilés."""
+    P, W = [], []
+    for k in range(len(pts) - 1):
+        for s in range(sub):
+            P.append(Vector(pts[k]).lerp(Vector(pts[k + 1]), s / sub))
+            W.append(widths[k] + (widths[k + 1] - widths[k]) * s / sub)
+    P.append(Vector(pts[-1]))
+    W.append(widths[-1])
+    snapped = [surf.snap(p) for p in P]
+    bm = bmesh.new()
+    L, R, N = [], [], []
+    last = len(snapped) - 1
+    for i, (p, n) in enumerate(snapped):
+        t = snapped[min(i + 1, last)][0] - snapped[max(i - 1, 0)][0]
+        s = n.cross(t).normalized()
+        c = p + n * lift
+        L.append(bm.verts.new(c - s * W[i] / 2))
+        R.append(bm.verts.new(c + s * W[i] / 2))
+        N.append(n)
+    for i in range(last):
+        f = bm.faces.new((L[i], L[i + 1], R[i + 1], R[i]))
+        f.normal_update()
+        if f.normal.dot(N[i]) < 0:
+            f.normal_flip()
+    o = solid_mesh(name, bm, thick, offset=0.0)
+    return lp_shade_flat(o)
+
+
+def lp_crack(name, surf, ell, d0, h0, steps, rnd, step=0.12, width=0.03, branches=1, turn=34, lift=0.007):
+    """Fissure de lave ramifiée : trajet aléatoire (magma_path) sur l'ellipsoïde de référence,
+    plaqué sur la surface facettée. Plus large au milieu, effilée aux deux bouts."""
+    def one(path, w):
+        n = len(path) - 1
+        ws = [w * (0.35 + 0.65 * math.sin(math.pi * k / n)) for k in range(n + 1)]
+        ws[-1] = w * 0.12
+        return lp_ribbon(name, surf, [ell.point(d)[0] for d in path], ws, lift=lift)
+    path = magma_path(d0, h0, steps, step, rnd, turn)
+    objs = [one(path, width)]
+    for _ in range(branches):
+        i = rnd.randint(1, max(1, steps - 2))
+        hb = Quaternion(path[i], math.radians(rnd.choice((-1, 1)) * rnd.uniform(40, 70))) @ Vector(h0)
+        objs.append(one(magma_path(path[i], hb, max(2, steps // 2), step * 0.85, rnd, turn), width * 0.65))
+    return objs
+
+
+def lp_patch(name, surf, ell, dirfn, a0, a1, b0, b1, na=4, nb=2, lift=0.01, thick=0.03, dome=0.012):
+    """Plaque facettée posée sur la surface réelle (plaques du ventre) : comme ell_patch, peu de faces."""
+    bm = bmesh.new()
+    grid = []
+    for i in range(na + 1):
+        row = []
+        for j in range(nb + 1):
+            a = a0 + (a1 - a0) * i / na
+            b = b0 + (b1 - b0) * j / nb
+            bulge = dome * math.sin(math.pi * i / na) * math.sin(math.pi * j / nb)
+            p, _ = surf.snap(ell.point(dirfn(a, b))[0], lift + bulge)
+            row.append(bm.verts.new(p))
+        grid.append(row)
+    for i in range(na):
+        for j in range(nb):
+            bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+    for f in bm.faces:
+        f.normal_update()
+        if f.normal.dot(f.calc_center_median() - ell.c) < 0:
+            f.normal_flip()
+    return lp_shade_flat(solid_mesh(name, bm, thick, offset=-1.0))
+
+
+def _lp_curve(pts, s):
+    if len(pts) == 4:
+        return bez3(*pts, s)
+    p0, p1, p2 = (Vector(p) for p in pts)
+    return (1 - s) ** 2 * p0 + 2 * (1 - s) * s * p1 + s * s * p2
+
+
+def lp_horn(name, pts, r0, sides=5, segs=5, flat=1.0, roll=0.0, up=(0, 0, 1), power=0.85):
+    """Corne low-poly : anneaux de `sides` sommets le long d'une courbe (3 ou 4 points de contrôle),
+    rayon qui s'affine jusqu'à une pointe. flat < 1 aplatit la section (lame).
+    Renvoie (objet, liste de (centre, rayon, normale de référence)) pour y poser un liseré."""
+    C = [_lp_curve(pts, k / segs) for k in range(segs + 1)]
+    bm = bmesh.new()
+    rings, frames = [], []
+    N = None
+    for k, c in enumerate(C):
+        T = (C[min(k + 1, segs)] - C[max(k - 1, 0)]).normalized()
+        if N is None:
+            N = Vector(up) - T * Vector(up).dot(T)
+            if N.length < 1e-4:
+                N = Vector((1, 0, 0)) - T * T.x
+        N = (N - T * N.dot(T)).normalized()
+        B = T.cross(N)
+        r = r0 * (1 - k / segs) ** power
+        frames.append((c, r, N.copy()))
+        if k == segs:
+            rings.append([bm.verts.new(c)])
+            break
+        ring = []
+        for j in range(sides):
+            a = roll + 2 * math.pi * j / sides
+            ring.append(bm.verts.new(c + (N * math.cos(a) * flat + B * math.sin(a)) * r))
+        rings.append(ring)
+    for k in range(segs - 1):
+        for j in range(sides):
+            j2 = (j + 1) % sides
+            bm.faces.new((rings[k][j], rings[k][j2], rings[k + 1][j2], rings[k + 1][j]))
+    tip = rings[-1][0]
+    for j in range(sides):
+        bm.faces.new((rings[-2][j], rings[-2][(j + 1) % sides], tip))
+    bm.faces.new(list(reversed(rings[0])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return lp_shade_flat(o), frames
+
+
+def lp_spike(name, base, direction, length, width, along=(0, 1, 0), thin=0.45, bend=0.25):
+    """Pointe aplatie low-poly (crête du dos, épines des joues, griffes) : section en losange large
+    dans le sens `along`, qui s'affine et se courbe vers -along (bend)."""
+    d = Vector(direction).normalized()
+    a = Vector(along) - d * Vector(along).dot(d)
+    a = a.normalized() if a.length > 1e-4 else d.orthogonal().normalized()
+    mid = Vector(base) + d * length * 0.5 - a * length * bend * 0.3
+    tip = Vector(base) + d * length - a * length * bend
+    return _lp_spike_mesh(name, Vector(base), mid, tip, a, d, width, thin)
+
+
+def _lp_spike_mesh(name, base, mid, tip, a, d, width, thin):
+    b = d.cross(a).normalized()
+    bm = bmesh.new()
+    r0 = [bm.verts.new(base + a * width), bm.verts.new(base + b * width * thin),
+          bm.verts.new(base - a * width), bm.verts.new(base - b * width * thin)]
+    w1 = width * 0.55
+    r1 = [bm.verts.new(mid + a * w1), bm.verts.new(mid + b * w1 * thin),
+          bm.verts.new(mid - a * w1), bm.verts.new(mid - b * w1 * thin)]
+    t = bm.verts.new(tip)
+    for j in range(4):
+        j2 = (j + 1) % 4
+        bm.faces.new((r0[j], r0[j2], r1[j2], r1[j]))
+        bm.faces.new((r1[j], r1[j2], t))
+    bm.faces.new(list(reversed(r0)))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return lp_shade_flat(o)
+
+
+def lp_ring(name, c, quat, rx, ry, minor, seg=14, minor_seg=4):
+    """Anneau elliptique low-poly (contour des yeux), orienté par quat (axe Z = normale)."""
+    bpy.ops.mesh.primitive_torus_add(major_radius=1, minor_radius=minor, major_segments=seg,
+                                     minor_segments=minor_seg)
+    o = bpy.context.active_object
+    o.name = name
+    for v in o.data.vertices:   # ellipse : on étire le grand cercle sans épaissir le petit
+        q = Vector((v.co.x, v.co.y, 0))
+        ql = q.length
+        if ql > 1e-6:
+            core = q / ql
+            off = v.co - core
+            v.co = Vector((core.x * rx, core.y * ry, 0)) + off
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = quat
+    o.location = c
+    select_only(o)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    return lp_shade_flat(o)
+
+
+def lp_decal(name, surf, center, ex, ey, rx, ry, seg=14, lift=0.003, thick=0.004):
+    """Disque elliptique plaqué sur une surface courbe (pupille) : contour dans le plan (ex, ey)
+    autour de center, chaque point ramené sur la surface. Reste visible sur toute sa largeur."""
+    bm = bmesh.new()
+    c, n0 = surf.snap(center, lift)
+    vc = bm.verts.new(c)
+    ring = []
+    for k in range(seg):
+        a = 2 * math.pi * k / seg
+        p, _ = surf.snap(Vector(center) + Vector(ex) * rx * math.cos(a) + Vector(ey) * ry * math.sin(a), lift)
+        ring.append(bm.verts.new(p))
+    for k in range(seg):
+        f = bm.faces.new((vc, ring[k], ring[(k + 1) % seg]))
+        f.normal_update()
+        if f.normal.dot(n0) < 0:
+            f.normal_flip()
+    return lp_shade_flat(solid_mesh(name, bm, thick, offset=0.0))
