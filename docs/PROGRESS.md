@@ -29,7 +29,7 @@
   - Le Skydancer adulte est le plus large (environ 20 studs d'envergure, contre 14 à 16 pour les autres) : à surveiller dans les habitats.
   - Reste : une ligne à corriger dans `make_emberwing.py` et `make_aquafin.py` (`rotation_mode = "XYZ"` avant la pose des rendus : yeux décalés sur les images d'aperçu seulement).
 - **Les 7 hybrides ont leur modèle Blender** (2026-12-16) : Vaporis, Magmor, Cinderbloom, Mirescale, Lilyfin, Mossboulder et Prismora (ailes en vitrail de gemmes, sans `WingX_Skin`, articulation `TailTip` en plus). **Les 17 espèces du jeu sont modélisées.**
-  - Mis en place dans `DragonHavenAssets.Dragons` avec la même méthode ; aperçus aux niveaux 1 et 7 vérifiés (orientation, couleurs, croissance). Pas encore testés en Play : la sauvegarde de test n'a aucun hybride.
+  - Mis en place dans `DragonHavenAssets.Dragons` avec la même méthode ; aperçus aux niveaux 1 et 7 vérifiés (orientation, couleurs, croissance). Testé en Play (les 7 hybrides aux niveaux 1 et 7, posés à part sans toucher à la sauvegarde) : tête, pattes, ailes et queue animées chez tous, membres attachés, console sans erreur de script ✅.
   - La Prismora adulte est aussi large que le Skydancer (environ 20 studs d'envergure).
 - **À vérifier :** `Hub.Part` (4×1×2) flotte sous le premier pont, sans utilité apparente ; message console `rbxassetid://203785492` (asset de mauvais type), qui ne vient pas du code.
 
