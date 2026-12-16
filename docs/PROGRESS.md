@@ -1,5 +1,51 @@
 # Avancement
 
+## 2026-12-16 : couveuse à niveaux et vente d'œufs
+Demande de l'utilisateur :
+- pouvoir vendre un œuf quand il n'y a pas de place, contre 50 % de son prix d'achat de base ;
+- une couveuse à niveaux, de 1 à 5 nids, améliorée avec des gemmes ;
+- un nouveau modèle inspiré de ses images : tour de pierre et nids qui s'ajoutent. Ces images viennent d'un jeu existant : on garde l'idée, avec un design à nous.
+
+**Vente d'œufs**
+- Action `sellEgg` (DragonService).
+- `Config.EggSellValue` rapporte la moitié de `Config.EggBasePrice` : le prix en boutique, ou pour un hybride 2 × `sellBase` de sa rareté, soit autant que relâcher le dragon au niveau 1.
+- Dans le menu de la couveuse, le bouton « Sell » (double clic) apparaît sur un œuf quand aucun habitat compatible n'a de place.
+- Les messages « couveuse pleine » proposent de vendre un œuf ou d'ajouter un nid.
+
+**Niveaux de couveuse**
+- Niveau = 1 + `slots.eggs`, un nid par niveau, jusqu'à 5 (`Config.HatcheryMaxLevel`).
+- Prix des nids en 💎 : 15 / 40 / 100 / 250 (`Config.SlotUpgrades.eggs`).
+- Amélioration depuis le menu de la couveuse, ou depuis la boutique de gemmes.
+- Les nouveaux joueurs commencent avec 1 nid.
+
+**Migration v3 → v4**
+- `slots.eggs += 2` : les anciens joueurs gardent leurs 3 à 5 places.
+
+**Modèle de la couveuse** (`BuildingBuilder.BuildHatchery(level)`)
+- Cour pavée ronde avec muret ouvert devant et lanternes.
+- Tour en pierre claire à deux étages : porte en bois, fenêtres éclairées, escalier qui s'enroule, lierre, toit conique rouge et drapeau.
+- Nids :
+  - niveaux 1 et 2 : deux socles devant la tour ;
+  - niveau 3 : un balcon au premier étage ;
+  - niveaux 4 et 5 : deux balcons au second étage ;
+  - le niveau 5 ajoute une couronne dorée, des étincelles et un drapeau doré.
+- Le serveur (`PlotService`) retire l'ancien décor fixe, rend le socle invisible et construit la tour (niveau 1 sur les îles libres). Il la reconstruit quand le niveau change, et pose les œufs dans les nids.
+- L'étiquette affiche « Hatchery Lv N » au-dessus du toit.
+- Dans la place, l'ancien décor est remplacé par la tour de niveau 1 ; la copie est gardée dans `ServerStorage.DH_Backup.Hatchery_V1`.
+- Creator Store regardé pour les nids : les modèles gratuits trouvés étaient trop lourds (209 pièces) ou trop simples. Les nids sont donc faits en pièces.
+
+**Testé**
+- Aperçu des 5 niveaux en Edit.
+- En Play :
+  - migration (le joueur de test passe au niveau 5) ;
+  - tours de niveau 1 sur les îles libres ;
+  - œufs dans les nids ;
+  - vente d'un œuf Aquafin : +100 💰 ;
+  - amélioration au maximum refusée ;
+  - menu de la couveuse affiché, avec le niveau et les boutons « Sell » ;
+  - console propre (hors l'asset 203785492 connu).
+- Pas testé en réel : le passage d'un niveau au suivant (le joueur de test est déjà au maximum). La reconstruction utilise le même chemin que le premier rendu.
+
 ## 2026-12-16 : Emberwing V3
 Demande de l'utilisateur, en deux cahiers des charges :
 - 1re passe : plus proche de `idees/dragon_ember_model_colors.png`. Moins de violet, plaques volcaniques, magma plus visible, flamme de queue bien visible.

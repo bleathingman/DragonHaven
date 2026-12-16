@@ -17,8 +17,6 @@ PlotService.HiddenNicknames = setmetatable({}, { __mode = "k" })
 
 local plotsFolder = workspace:WaitForChild("DragonHaven"):WaitForChild("Plots")
 
-local NEST_SPOTS = { Vector3.new(-5, 2.85, 2), Vector3.new(5, 2.85, 2), Vector3.new(0, 2.85, -4), Vector3.new(-5.5, 2.85, -4.5), Vector3.new(5.5, 2.85, -4.5) }
-local BUILT_NESTS = 3 -- nids du modèle de la couveuse ; les suivants (places achetées en gemmes) sont ajoutés
 local SANCTUARY_SPOT = Vector3.new(0, 3.2, 0)
 local newPart = BuildingBuilder.NewPart
 
@@ -158,6 +156,41 @@ local function setSign(plot, text)
 	end
 end
 
+-- Tour de la couveuse (BuildingBuilder.BuildHatchery), reconstruite seulement quand le niveau change.
+-- Renvoie les emplacements des œufs (repère du socle).
+local towerSpots = {} -- plot -> { Vector3 }
+local function buildTower(plot, level)
+	local hatchery = plot.Hatchery
+	local old = hatchery:FindFirstChild("Tower")
+	if old and old:GetAttribute("Level") == level and towerSpots[plot] then
+		return towerSpots[plot]
+	end
+	if old then
+		old:Destroy()
+	end
+	local tower, spots = BuildingBuilder.BuildHatchery(level)
+	tower:SetAttribute("Level", level)
+	tower:PivotTo(hatchery.Base.CFrame)
+	tower.Parent = hatchery
+	towerSpots[plot] = spots
+	return spots
+end
+
+-- Au démarrage : l'ancien décor fixe de la couveuse (enregistré dans la place) est retiré, le socle
+-- devient invisible (il garde les invites et l'étiquette) et chaque île reçoit une tour de niveau 1.
+for _, plot in ipairs(plotsFolder:GetChildren()) do
+	local hatchery = plot:FindFirstChild("Hatchery")
+	if hatchery and hatchery:FindFirstChild("Base") then
+		for _, child in ipairs(hatchery:GetChildren()) do
+			if child.Name ~= "Base" then
+				child:Destroy()
+			end
+		end
+		hatchery.Base.Transparency = 1
+		buildTower(plot, 1)
+	end
+end
+
 function PlotService.Assign(player)
 	local plots = plotsFolder:GetChildren()
 	table.sort(plots, function(a, b)
@@ -179,7 +212,7 @@ function PlotService.Assign(player)
 			local refs = staticRefs[player]
 			local hBase = plot.Hatchery.Base
 			addPrompt(newAttachment(hBase, Vector3.new(0, 3, -9)), player, "hatchery", nil, "Open", "Hatchery")
-			refs.hatcheryLabel = makeLive(billboard(hBase, 8, 260, 110), "hatchery")
+			refs.hatcheryLabel = makeLive(billboard(hBase, 22, 260, 110), "hatchery") -- au-dessus du toit de la tour
 
 			local sBase = plot.Sanctuary.Base
 			addPrompt(newAttachment(sBase, Vector3.new(0, 3, -9)), player, "sanctuary", nil, "Open", "Breeding")
@@ -209,6 +242,7 @@ function PlotService.Release(player)
 		end
 	end
 	setSign(plot, "Free Island")
+	buildTower(plot, 1)
 	plot:SetAttribute("OwnerUserId", nil)
 	plotOwner[plot] = nil
 	playerPlot[player] = nil
@@ -376,20 +410,9 @@ function PlotService.RenderHatchery(player, data, now)
 	local folder = Instance.new("Folder")
 	folder.Name = "HatcheryEggs"
 	local base = plot.Hatchery.Base
-	-- nids des places achetées en gemmes : copies d'un nid du modèle, aux emplacements suivants
-	local template = plot.Hatchery:FindFirstChild("Nest", true)
-	if template then
-		local nestOffset = base.CFrame:ToObjectSpace(template.CFrame) - base.CFrame:PointToObjectSpace(template.Position)
-		local nestY = base.CFrame:PointToObjectSpace(template.Position).Y
-		for i = BUILT_NESTS + 1, math.min(Config.HatcheryCapacityFor(data), #NEST_SPOTS) do
-			local nest = template:Clone()
-			local spot = NEST_SPOTS[i]
-			nest.CFrame = base.CFrame * CFrame.new(spot.X, nestY, spot.Z) * nestOffset
-			nest.Parent = folder
-		end
-	end
+	local spots = buildTower(plot, Config.HatcheryLevelFor(data))
 	for i, egg in ipairs(data.eggs) do
-		local spot = NEST_SPOTS[i]
+		local spot = spots[i]
 		if spot then
 			local em = DragonBuilder.BuildEgg(egg.species)
 			em.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
@@ -477,7 +500,8 @@ function PlotService.UpdateStatic(player, data, now)
 	local hatch = refs.hatcheryLabel
 	setAttr(hatch, "Count", #data.eggs)
 	setAttr(hatch, "Capacity", Config.HatcheryCapacityFor(data))
-	for i = 1, #NEST_SPOTS do
+	setAttr(hatch, "Level", Config.HatcheryLevelFor(data))
+	for i = 1, Config.HatcheryMaxLevel do
 		local egg = data.eggs[i]
 		setAttr(hatch, "Egg" .. i .. "Name", egg and Config.Dragons[egg.species].name)
 		setAttr(hatch, "Egg" .. i .. "ReadyAt", egg and egg.readyAt)

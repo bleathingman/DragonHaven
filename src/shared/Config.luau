@@ -3,9 +3,9 @@
 -- ou un élément = ajouter une entrée, sans script dédié. Textes affichés au joueur : en anglais.
 local Config = {}
 
-Config.DataVersion = 3
+Config.DataVersion = 4
 Config.MaxLevel = 10
-Config.HatcheryCapacity = 3
+Config.HatcheryCapacity = 1 -- nids de la couveuse au départ (niveau 1) ; plus en gemmes, voir SlotUpgrades
 Config.BreedMinLevel = 3
 Config.BreedFoodCost = 50 -- 🍖 payés au lancement d'un croisement (sinon croiser rapporte plus que produire)
 Config.BreedHistoryMax = 10 -- croisements gardés dans l'historique du sanctuaire
@@ -344,6 +344,18 @@ function Config.SellValue(dragon)
 	return Config.Rarities[Config.Dragons[dragon.species].rarity].sellBase + 20 * (dragon.level - 1)
 end
 
+-- Œufs vendus depuis la couveuse (quand il n'y a plus de place pour le dragon) : la moitié du prix
+-- d'achat de base. Œuf sans prix en boutique (hybride) : prix de base = 2 × la vente d'un dragon
+-- de cette rareté au niveau 1, pour que vendre l'œuf rapporte autant que relâcher le dragon.
+Config.EggSellRefund = 0.5
+function Config.EggBasePrice(species)
+	local def = Config.Dragons[species]
+	return def.eggCost or 2 * Config.Rarities[def.rarity].sellBase
+end
+function Config.EggSellValue(species)
+	return math.floor(Config.EggBasePrice(species) * Config.EggSellRefund)
+end
+
 -- Statistiques de combat d'un dragon : base de l'espèce × rareté × stade × (+8 % par niveau)
 function Config.DragonStats(species, level)
 	local def = Config.Dragons[species]
@@ -658,14 +670,17 @@ function Config.SkipCost(seconds)
 	return math.max(1, math.ceil(seconds / Config.SkipSecondsPerGem))
 end
 
--- Places achetées en gemmes : couveuse 3 → 5 œufs, équipe de combat 3 → 4 dragons
+-- Améliorations en gemmes : niveau de la couveuse (1 nid par niveau, 1 → 5), équipe de combat 3 → 4 dragons.
+-- slots.eggs = niveaux de couveuse achetés (niveau = 1 + slots.eggs).
 Config.SlotUpgrades = {
-	eggs = { name = "Hatchery Slot", icon = "🥚", costs = { 100, 250 } },
+	eggs = { name = "Hatchery Nest", icon = "🥚", costs = { 15, 40, 100, 250 } },
 	team = { name = "Team Slot", icon = "⚔️", costs = { 300 } },
 }
-function Config.HatcheryCapacityFor(data)
+Config.HatcheryMaxLevel = Config.HatcheryCapacity + #Config.SlotUpgrades.eggs.costs
+function Config.HatcheryLevelFor(data)
 	return Config.HatcheryCapacity + (data.slots and data.slots.eggs or 0)
 end
+Config.HatcheryCapacityFor = Config.HatcheryLevelFor -- un nid par niveau
 function Config.TeamSizeFor(data)
 	return Config.TeamSize + (data.slots and data.slots.team or 0)
 end
@@ -864,7 +879,7 @@ function Config.NewData()
 		stats = {}, -- compteurs (Config.StatNames) : quêtes et succès
 		quests = { day = -1, list = {}, bonus = false }, -- quêtes du jour : { id, base, target, claimed }
 		achievements = {}, -- [id du succès] = nombre de paliers réclamés
-		slots = { eggs = 0, team = 0 }, -- places achetées en gemmes
+		slots = { eggs = 0, team = 0 }, -- améliorations achetées en gemmes (eggs = niveaux de couveuse en plus)
 	}
 end
 

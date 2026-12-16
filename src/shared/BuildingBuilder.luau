@@ -832,4 +832,163 @@ function BuildingBuilder.Build(kind, element, level)
 	return model, refs
 end
 
+----------------------------------------------------------------------
+-- Couveuse : tour de pierre à toit rouge, un nid par niveau (1 à 5)
+----------------------------------------------------------------------
+-- Repère : centre du socle de la couveuse (sa face du dessus à y = 0,5), l'entrée du côté -Z.
+-- Nids dans l'ordre où ils apparaissent : deux socles devant la tour, un balcon sur le premier
+-- étage, deux balcons sur le second. Le niveau 5 ajoute une couronne dorée et des étincelles.
+
+local HG = 0.5 -- dessus du socle
+local TOWER = Vector3.new(0, 0, 3) -- axe de la tour (reculée pour laisser une cour devant)
+local STONE, STONE_DARK = rgb(228, 208, 162), rgb(190, 166, 122)
+local TERRACOTTA, STRAW, STRAW_DARK = rgb(200, 86, 62), rgb(222, 182, 98), rgb(150, 108, 58)
+local WARM = rgb(255, 190, 90)
+
+-- Nid de paille : un fond et une couronne de brindilles ; top = dessus du support
+local function nest(model, top)
+	disc(model, "NestBed", CFrame.new(top + Vector3.new(0, 0.18, 0)), 0.36, 3.3, STRAW_DARK, M.Fabric)
+	for k = 0, 11 do
+		local a = k / 12 * math.pi * 2
+		local p = top + onCircle(a, 1.5, 0.5)
+		local tangent = Vector3.new(-math.sin(a), 0, math.cos(a))
+		block(model, "Twig", CFrame.lookAt(p, p + tangent) * CFrame.Angles(0, 0, k % 2 == 0 and 0.3 or -0.3),
+			Vector3.new(0.42, 0.42, 1.35), k % 3 == 0 and STRAW_DARK or STRAW, M.Fabric)
+	end
+	return top + Vector3.new(0, 1.75, 0) -- centre de l'œuf posé dans le nid
+end
+
+-- Balcon en bois accroché à la tour (angle a autour de l'axe, rayon r, hauteur y) : plancher et deux consoles
+local function balcony(model, a, r, y)
+	local centre = TOWER + onCircle(a, r, y)
+	disc(model, "Balcony", CFrame.new(centre), 0.4, 3.8, WOOD, M.WoodPlanks)
+	local inward = (Vector3.new(TOWER.X, y, TOWER.Z) - centre).Unit
+	local side = inward:Cross(Vector3.yAxis)
+	for _, s in ipairs({ -0.9, 0.9 }) do
+		local foot = centre + inward * 1.6 + side * s - Vector3.new(0, 1.6, 0)
+		local head = centre + side * s - Vector3.new(0, 0.2, 0)
+		block(model, "Bracket", CFrame.lookAt((foot + head) / 2, head), Vector3.new(0.3, 0.3, (head - foot).Magnitude), WOOD, M.Wood)
+	end
+	return centre + Vector3.new(0, 0.2, 0)
+end
+
+-- Fenêtre : encadrement sombre et lueur chaude, sur le mur d'un étage (rayon r, hauteur y)
+local function window(model, a, r, y)
+	local p = TOWER + onCircle(a, r, y)
+	local look = CFrame.lookAt(p, Vector3.new(TOWER.X, y, TOWER.Z))
+	block(model, "Window", look, Vector3.new(1, 1.7, 0.3), STONE_DARK, M.Sandstone)
+	block(model, "WindowGlow", look * CFrame.new(0, -0.05, 0.12), Vector3.new(0.6, 1.3, 0.12), WARM, M.Neon, { Transparency = 0.25 })
+end
+
+function BuildingBuilder.BuildHatchery(level)
+	level = math.clamp(level or 1, 1, 5)
+	local model = Instance.new("Model")
+	model.Name = "Tower"
+	local rng = Random.new(4242)
+
+	-- cour pavée et muret circulaire, ouvert devant
+	disc(model, "Floor", CFrame.new(0, HG + 0.2, 0), 0.4, 23, rgb(214, 204, 178), M.Cobblestone)
+	local gap = 0.42
+	for k = 0, 23 do
+		local a = k / 24 * math.pi * 2
+		local d = math.abs(math.atan2(math.sin(a + math.pi / 2), math.cos(a + math.pi / 2)))
+		if d > gap then
+			local p = onCircle(a, 11, HG + 0.4 + 0.75)
+			local look = CFrame.lookAt(p, Vector3.new(0, p.Y, 0))
+			block(model, "Wall", look, Vector3.new(3, 1.5, 1.1), STONE, M.Sandstone)
+			block(model, "WallCap", look * CFrame.new(0, 0.85, 0), Vector3.new(3.1, 0.25, 1.3), STONE_DARK, M.Sandstone)
+		end
+	end
+	-- piliers de l'entrée et lanternes
+	for _, s in ipairs({ -1, 1 }) do
+		local p = onCircle(-math.pi / 2 + s * (gap + 0.06), 11, HG + 1.9)
+		block(model, "GatePost", CFrame.new(p), Vector3.new(1.5, 3, 1.5), STONE_DARK, M.Sandstone)
+		block(model, "GateCap", CFrame.new(p + Vector3.new(0, 1.65, 0)), Vector3.new(1.8, 0.3, 1.8), STONE, M.Sandstone)
+		local lantern = ball(model, "Lantern", p + Vector3.new(0, 2.3, 0), 0.9, WARM, M.Neon)
+		glow(lantern, WARM, 12, 1)
+	end
+	-- pas japonais de l'entrée jusqu'à la porte
+	for k = 0, 4 do
+		local z = -9.6 + k * 1.75
+		block(model, "Path", CFrame.new(rng:NextNumber(-0.3, 0.3), HG + 0.45, z) * CFrame.Angles(0, rng:NextNumber(-0.4, 0.4), 0),
+			Vector3.new(1.6, 0.12, 1.2), rgb(165, 160, 150), M.Slate)
+	end
+
+	-- tour : deux étages ronds et un toit conique
+	local function at(y)
+		return CFrame.new(TOWER.X, y, TOWER.Z)
+	end
+	disc(model, "Plinth", at(HG + 0.9), 1, 9.6, STONE_DARK, M.Sandstone)
+	disc(model, "Tier1", at(HG + 0.4 + 3.9), 7.8, 8.6, STONE, M.Sandstone)
+	disc(model, "Ledge", at(HG + 8.5), 0.6, 9.8, STONE_DARK, M.Sandstone)
+	disc(model, "Tier2", at(HG + 11.3), 5, 6.6, STONE, M.Sandstone)
+	disc(model, "Ledge", at(HG + 13.95), 0.5, 7.6, STONE_DARK, M.Sandstone)
+	local y = HG + 14.2
+	for _, d in ipairs({ 7.4, 6.2, 5, 3.8, 2.6, 1.4 }) do
+		disc(model, "Roof", at(y + 0.4), 0.8, d, TERRACOTTA, M.SmoothPlastic)
+		y += 0.8
+	end
+	block(model, "FlagPole", at(y + 1.2), Vector3.new(0.2, 2.4, 0.2), WOOD, M.Wood)
+	block(model, "Flag", at(y + 1.9) * CFrame.new(0.75, 0, 0), Vector3.new(1.3, 0.8, 0.08),
+		level >= 5 and rgb(255, 205, 70) or rgb(255, 120, 170), M.Fabric)
+	-- porte d'entrée en arc
+	local door = TOWER + onCircle(-math.pi / 2, 4.3, HG + 2.2)
+	block(model, "DoorFrame", CFrame.new(door + Vector3.new(0, 0.2, 0.05)), Vector3.new(2.9, 4.1, 0.4), STONE_DARK, M.Sandstone)
+	block(model, "Door", CFrame.new(door - Vector3.new(0, 0.2, 0.1)), Vector3.new(2.1, 3.2, 0.3), WOOD, M.WoodPlanks)
+	disc(model, "DoorArch", CFrame.new(door + Vector3.new(0, 1.4, -0.1)) * CFrame.Angles(math.pi / 2, 0, 0), 0.3, 2.1, WOOD, M.WoodPlanks)
+	ball(model, "DoorKnob", door + Vector3.new(0.65, -0.3, -0.3), 0.3, GOLD, M.Metal)
+	-- fenêtres éclairées
+	for _, a in ipairs({ -math.pi / 2 - 1.1, -math.pi / 2 + 1.1, 0.4, math.pi - 0.4 }) do
+		window(model, a, 4.3, HG + 5.6)
+	end
+	for _, a in ipairs({ -math.pi / 2, -math.pi / 2 + 2.1, -math.pi / 2 - 2.1 }) do
+		window(model, a, 3.3, HG + 11.6)
+	end
+	-- escalier qui s'enroule par la gauche jusqu'au premier étage
+	for k = 0, 10 do
+		local a = -math.pi / 2 - 0.95 - k * 0.22
+		local h = (k + 1) * 0.72
+		local p = TOWER + onCircle(a, 5.4, HG + h / 2)
+		block(model, "Stair", CFrame.lookAt(p, Vector3.new(TOWER.X, p.Y, TOWER.Z)), Vector3.new(1.35, h, 2), STONE_DARK, M.Sandstone)
+	end
+	-- lierre sous la corniche et buissons dans la cour
+	for _, a in ipairs({ -0.4, 0.9, 2.3, -2.9 }) do
+		local p = TOWER + onCircle(a, 4.32, HG + 7)
+		block(model, "Ivy", CFrame.lookAt(p, Vector3.new(TOWER.X, p.Y, TOWER.Z)), Vector3.new(1.3, rng:NextNumber(2, 3.4), 0.2), rgb(96, 160, 76), M.Grass)
+	end
+	for _, p in ipairs({ { 8.4, -5.6 }, { -8.6, -4.8 }, { 8.6, 4.6 }, { -6.6, 7.4 }, { 5.8, 8.2 }, { -9.2, 1.6 } }) do
+		ball(model, "Bush", Vector3.new(p[1], HG + 0.9, p[2]), Vector3.new(2.4, 1.8, 2.2), rgb(102, 172, 80), M.Grass)
+	end
+
+	-- nids : un par niveau
+	local spots = {}
+	for _, x in ipairs({ 4.8, -4.8 }) do
+		if #spots < level then
+			disc(model, "NestStand", CFrame.new(x, HG + 0.7, -4.2), 1.4, 3.9, STONE_DARK, M.Sandstone)
+			table.insert(spots, nest(model, Vector3.new(x, HG + 1.4, -4.2)))
+		end
+	end
+	if level >= 3 then
+		table.insert(spots, nest(model, balcony(model, 0.15, 5.7, HG + 5.2)))
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		if #spots < level then
+			table.insert(spots, nest(model, balcony(model, -math.pi / 2 + s * 0.8, 4.7, HG + 10.1)))
+		end
+	end
+
+	-- niveau 5 : couronne dorée au sommet et étincelles
+	if level >= 5 then
+		for k = 0, 9 do
+			local a = k / 10 * math.pi * 2
+			block(model, "Crown", CFrame.new(TOWER + onCircle(a, 3.9, HG + 14.45)) * CFrame.Angles(0, -a, 0), Vector3.new(0.5, 0.9, 1.2), GOLD, M.Neon)
+		end
+		local area = emitterArea(model, CFrame.new(TOWER + Vector3.new(0, HG + 10, 0)), Vector3.new(9, 8, 9))
+		particles(area, { color = rgb(255, 225, 120), speed = 0.6, rate = 6, life = 2.5, size = 0.25, light = 1, spread = 180 })
+	end
+
+	model.WorldPivot = CFrame.identity
+	return model, spots
+end
+
 return BuildingBuilder

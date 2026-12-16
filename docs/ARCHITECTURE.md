@@ -34,7 +34,8 @@ ReplicatedStorage/DragonHaven/          (src/shared)
                    niveaux des bâtiments, zones d'extension, formules.
   Grid             Grille de construction : emprise, rotation, zones, vérification de placement.
                    Utilisé par le client (aperçu) ET le serveur (validation).
-  BuildingBuilder  Modèles des habitats (petite île ronde, décor propre à chaque élément) et des fermes,
+  BuildingBuilder  Modèles des habitats (petite île ronde, décor propre à chaque élément), des fermes
+                   et de la tour de la couveuse (BuildHatchery : un nid par niveau),
                    apparence selon le niveau.
   DragonBuilder    Modèles des dragons et des œufs.
   Battle           Moteur de combat (tour par tour, 3 contre 3) : coups, efficacité, dégâts, IA.
@@ -135,7 +136,7 @@ Enregistrement : `{ data = <données>, lock = { session, time } | nil }` (la v1 
 
 ```lua
 data = {
-  version = 3,
+  version = 4,
   gold, food, xp, nextId, nextBuildingId, nextEggId, maxBuildings,
   buildings = { ["<id>"] = { kind = "habitat", element, x, z, rot, level, stored, since }
                          | { kind = "farm", x, z, rot, level, crop?, readyAt? } },
@@ -153,7 +154,7 @@ data = {
   stats     = { ["<nom>"] = n },                  -- compteurs (Config.StatNames) : quêtes et succès
   quests    = { day, list = { { id, base, target, claimed } }, bonus },  -- day = Config.Today ; base = compteur au tirage
   achievements = { ["<id>"] = palier réclamé },
-  slots     = { eggs = 0..2, team = 0..1 },        -- places achetées en gemmes (Config.SlotUpgrades)
+  slots     = { eggs = 0..4, team = 0..1 },        -- améliorations en gemmes (Config.SlotUpgrades) ; couveuse niveau = 1 + eggs
 }
 ```
 

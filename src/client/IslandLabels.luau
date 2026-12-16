@@ -43,7 +43,7 @@ end
 
 local function hatcheryText(label: Instance, now: number): string
 	local count = attr(label, "Count") or 0
-	local lines = { string.format("🥚 Hatchery (%d/%d)", count, attr(label, "Capacity") or 0) }
+	local lines = { string.format("🥚 Hatchery Lv %d (%d/%d)", attr(label, "Level") or 1, count, attr(label, "Capacity") or 0) }
 	for i = 1, count do
 		local name, readyAt = attr(label, "Egg" .. i .. "Name"), attr(label, "Egg" .. i .. "ReadyAt")
 		if name and readyAt then

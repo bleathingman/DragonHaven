@@ -1004,7 +1004,7 @@ local function gemShopView()
 		end
 		addRow({
 			title = upgrade.name,
-			subtitle = (kind == "eggs" and "Eggs in your hatchery: " or "Dragons in your battle team: ") .. now_ .. " / " .. max_,
+			subtitle = (kind == "eggs" and "Nests in your hatchery: " or "Dragons in your battle team: ") .. now_ .. " / " .. max_,
 			color = kind == "eggs" and C.pink or C.red,
 			icon = upgrade.icon,
 			buttons = {
@@ -1745,38 +1745,89 @@ local function placeView(eggId)
 	end)
 end
 
+-- Un habitat compatible a-t-il encore une place pour ce dragon ?
+local function hasHabitatRoom(species)
+	for _, id in ipairs(Config.SortedBuildingIds(state, "habitat")) do
+		local b = state.buildings[id]
+		if Config.CanLiveIn(species, b.element) and #Config.HabitatDragons(state, id) < Config.HabitatStats(b).capacity then
+			return true
+		end
+	end
+	return false
+end
+
 hatcheryView = function()
+	-- niveau de la couveuse : un nid par niveau, nid suivant en gemmes
+	local level = Config.HatcheryLevelFor(state)
+	local owned = state.slots and state.slots.eggs or 0
+	local cost = Config.SlotUpgrades.eggs.costs[owned + 1]
+	local gems = state.gems or 0
+	addRow({
+		title = "Hatchery · Lv " .. level,
+		subtitle = cost and string.format("%d/%d nests · next level: +1 nest", level, Config.HatcheryMaxLevel)
+			or string.format("%d/%d nests · max level!", level, Config.HatcheryMaxLevel),
+		color = C.pink,
+		icon = "🏰",
+		buttons = {
+			{
+				text = cost and ("💎 " .. cost) or "MAX",
+				color = GEM_COLOR,
+				width = 100,
+				enabled = cost ~= nil and gems >= cost,
+				onClick = function()
+					act("buySlot", "eggs")
+				end,
+			},
+		},
+	})
+
 	sectionTitle(string.format("Eggs %d/%d", #state.eggs, Config.HatcheryCapacityFor(state)))
 	if #state.eggs == 0 then
 		addText("Your hatchery is empty. Buy an egg at the shop 🥚 or start a breeding 💞.")
 	end
+	local noRoom = false
 	for _, egg in ipairs(state.eggs) do
 		local def = Config.Dragons[egg.species]
 		local readyAt = egg.readyAt
+		local room = hasHabitatRoom(egg.species)
+		local buttons = {
+			{
+				text = "Place",
+				color = C.blue,
+				width = 90,
+				onClick = function()
+					if readyAt > now() then
+						showToast("This egg is not ready yet.", "err")
+						return
+					end
+					openView("Place " .. def.name, C.blue, function()
+						placeView(egg.id)
+					end)
+				end,
+			},
+		}
+		-- plus de place pour ce dragon : on peut revendre l'œuf (moitié du prix de base)
+		if not room then
+			noRoom = true
+			local value = Config.EggSellValue(egg.species)
+			table.insert(buttons, confirmButton({ text = "Sell", color = C.red, width = 90 }, "+" .. value .. " 💰?", function()
+				act("sellEgg", egg.id)
+			end))
+		end
 		addRow({
 			title = def.name .. " Egg",
 			subtitle = function()
 				local left = readyAt - now()
-				return left > 0 and ("Hatches in " .. Config.FormatTime(left)) or "Ready to hatch!"
+				local text = left > 0 and ("Hatches in " .. Config.FormatTime(left)) or "Ready to hatch!"
+				return room and text or (text .. " · no room for it")
 			end,
 			color = (Config.DragonColors(egg.species)),
 			model = eggModel(egg.species),
-			buttons = withSkip({
-				{
-					text = "Place",
-					color = C.blue,
-					onClick = function()
-						if readyAt > now() then
-							showToast("This egg is not ready yet.", "err")
-							return
-						end
-						openView("Place " .. def.name, C.blue, function()
-							placeView(egg.id)
-						end)
-					end,
-				},
-			}, readyAt, "skipEgg", egg.id),
+			buttons = withSkip(buttons, readyAt, "skipEgg", egg.id),
 		})
+	end
+	if noRoom then
+		hint("💡 No room for a dragon? Build or upgrade a habitat, or sell its egg for half its base price.")
 	end
 end
 

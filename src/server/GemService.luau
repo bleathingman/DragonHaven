@@ -92,7 +92,7 @@ function Actions.buyGemEgg(player, prof, t)
 	local data = prof.data
 	local egg = Config.GemEgg
 	if #data.eggs >= Config.HatcheryCapacityFor(data) then
-		return false, "Your hatchery is full."
+		return false, "Your hatchery is full: sell an egg or add a nest with 💎."
 	end
 	if not pay(data, egg.cost) then
 		return false, NOT_ENOUGH
@@ -149,7 +149,7 @@ function Actions.buySlot(player, prof, t, kind)
 	data.slots[kind] = owned + 1
 	if kind == "eggs" then
 		PlotService.RenderHatchery(player, data, t)
-		return true, "Your hatchery now holds " .. Config.HatcheryCapacityFor(data) .. " eggs! 🥚"
+		return true, "Hatchery level " .. Config.HatcheryLevelFor(data) .. ": " .. Config.HatcheryCapacityFor(data) .. " nests! 🥚"
 	end
 	return true, "Your battle team can now have " .. Config.TeamSizeFor(data) .. " dragons! ⚔️"
 end

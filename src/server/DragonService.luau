@@ -68,7 +68,7 @@ function Actions.buyEgg(player, prof, t, species)
 		return false, "Reach level " .. minLevel .. " to buy this egg."
 	end
 	if #data.eggs >= Config.HatcheryCapacityFor(data) then
-		return false, "Your hatchery is full."
+		return false, "Your hatchery is full: sell an egg or add a nest with 💎."
 	end
 	if data.gold < def.eggCost then
 		return false, "Not enough gold."
@@ -78,6 +78,25 @@ function Actions.buyEgg(player, prof, t, species)
 	QuestService.Track(player, data, "eggsBought")
 	PlotService.RenderHatchery(player, data, t)
 	return true, def.name .. " egg added to your hatchery!"
+end
+
+-- Vendre un œuf de la couveuse (pas de place pour le dragon, ou nid à libérer) : la moitié du prix
+-- d'achat de base (Config.EggSellValue), en or.
+function Actions.sellEgg(player, prof, t, eggId)
+	local data = prof.data
+	if type(eggId) ~= "number" then
+		return false
+	end
+	for i, egg in ipairs(data.eggs) do
+		if egg.id == eggId then
+			local value = Config.EggSellValue(egg.species)
+			table.remove(data.eggs, i)
+			data.gold += value
+			PlotService.RenderHatchery(player, data, t)
+			return true, Config.Dragons[egg.species].name .. " egg sold for " .. value .. " 💰"
+		end
+	end
+	return false
 end
 
 function Actions.placeEgg(player, prof, t, eggId, habitatId)
@@ -282,7 +301,7 @@ function Actions.collectBreed(player, prof, t)
 		return false, "The breeding isn't finished yet."
 	end
 	if #data.eggs >= Config.HatcheryCapacityFor(data) then
-		return false, "Your hatchery is full."
+		return false, "Your hatchery is full: sell an egg or add a nest with 💎."
 	end
 	local def = Config.Dragons[br.species]
 	addEgg(data, br.species, t + def.hatchTime, "breeding")

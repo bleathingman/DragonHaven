@@ -111,6 +111,15 @@ Migrations[2] = function(data)
 	data.version = 3
 end
 
+-- v3 → v4 : la couveuse a des niveaux (1 nid au niveau 1, au lieu de 3 nids d'office).
+-- Les anciens joueurs gardent leurs nids : 3 + places achetées, soit 2 niveaux de plus.
+Migrations[3] = function(data)
+	local slots = type(data.slots) == "table" and data.slots or {}
+	slots.eggs = (tonumber(slots.eggs) or 0) + 2
+	data.slots = slots
+	data.version = 4
+end
+
 local function migrate(data)
 	data.version = tonumber(data.version) or 1
 	while data.version < Config.DataVersion do
