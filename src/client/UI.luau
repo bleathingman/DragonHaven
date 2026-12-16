@@ -106,16 +106,33 @@ function UI.bounce(button)
 end
 
 -- spec : text, color, enabled, onClick(button, textLabel), width, height, size, textSize, order
+-- Style boutique : dégradé de la couleur (clair en haut), contour sombre, reflet en haut
 function UI.makeButton(parent, spec)
 	local enabled = spec.enabled ~= false
+	local color = enabled and (spec.color or C.green) or C.disabled
 	local button = new("TextButton", {
 		Size = spec.size or UDim2.fromOffset(spec.width or 100, spec.height or 44),
-		BackgroundColor3 = enabled and (spec.color or C.green) or C.disabled,
+		BackgroundColor3 = C.white,
 		AutoButtonColor = false,
 		Text = "",
 		LayoutOrder = spec.order or 0,
 		Parent = parent,
-	}, { UI.corner(12), UI.outline(3), UI.shade() })
+	}, {
+		UI.corner(12),
+		UI.outline(3, UI.D.edge),
+		new("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(color:Lerp(C.white, 0.22), color:Lerp(Color3.new(0, 0, 0), 0.12)),
+		}),
+	})
+	new("Frame", {
+		Position = UDim2.new(0, 5, 0, 3),
+		Size = UDim2.new(1, -10, 0.3, 0),
+		BackgroundColor3 = C.white,
+		BackgroundTransparency = enabled and 0.75 or 0.88,
+		BorderSizePixel = 0,
+		Parent = button,
+	}, { UI.corner(9) })
 	local text = label({
 		Size = UDim2.fromScale(1, 1),
 		Text = spec.text,

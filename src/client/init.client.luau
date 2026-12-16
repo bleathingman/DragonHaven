@@ -24,7 +24,9 @@ local StateRemote = Remotes:WaitForChild("State")
 local NotifyRemote = Remotes:WaitForChild("Notify")
 
 local C = UI.C
-local new, label, corner, outline, shade = UI.new, UI.label, UI.corner, UI.outline, UI.shade
+local D = UI.D -- palette « boutique » : fenêtres bleu nuit, tuiles, contours
+local TEXT, MUTED = C.white, Color3.fromRGB(190, 195, 225) -- texte sur fond sombre
+local new, label, corner, outline = UI.new, UI.label, UI.corner, UI.outline
 local makeButton, bounce, viewport = UI.makeButton, UI.bounce, UI.viewport
 local fmtNum, fmtBig, showToast = UI.fmtNum, UI.fmtBig, UI.showToast
 local gui = UI.gui
@@ -107,10 +109,10 @@ local function currency(order, emoji, color)
 	}, { corner(16), outline(3) })
 	local icon = new("Frame", {
 		Size = UDim2.fromOffset(46, 46),
-		BackgroundColor3 = color,
+		BackgroundColor3 = C.white,
 		ZIndex = 2,
 		Parent = holder,
-	}, { corner(23), outline(3), shade() })
+	}, { corner(23), outline(3, D.edge), UI.gradient(color:Lerp(C.white, 0.22), color:Lerp(Color3.new(0, 0, 0), 0.15)) })
 	label({ Size = UDim2.fromScale(1, 1), Text = emoji, TextSize = 26, ZIndex = 3, Parent = icon })
 	return label({
 		Position = UDim2.fromOffset(56, 7),
@@ -143,13 +145,19 @@ local menuGrid = new("Frame", {
 })
 
 local function menuButton(order, emoji, text, color)
+	-- bouton carré à rayures, dégradé de sa couleur (style boutique)
 	local button = new("TextButton", {
-		BackgroundColor3 = color,
+		BackgroundColor3 = C.white,
 		AutoButtonColor = false,
 		Text = "",
 		LayoutOrder = order,
 		Parent = menuGrid,
-	}, { corner(18), outline(3), shade() })
+	}, {
+		corner(18),
+		outline(4, D.edge),
+		UI.gradient(color:Lerp(C.white, 0.22), color:Lerp(Color3.new(0, 0, 0), 0.15)),
+	})
+	UI.stripes(button, 18)
 	label({ Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 44), Text = emoji, TextSize = 36, Parent = button })
 	label({ Position = UDim2.new(0, 0, 1, -28), Size = UDim2.new(1, 0, 0, 22), Text = text, TextSize = 16, Stroke = 2, Parent = button })
 	bounce(button)
@@ -163,7 +171,8 @@ local bookButton = menuButton(4, "📖", "Book", C.purple)
 local battleButton = menuButton(5, "⚔️", "Battle", C.red)
 
 ----------------------------------------------------------------------
--- Fenêtre principale (réutilisée par tous les menus)
+-- Fenêtre principale (réutilisée par tous les menus) : style « boutique », fenêtre bleu nuit,
+-- en-tête en dégradé de la couleur du menu, à rayures
 ----------------------------------------------------------------------
 
 local panelScale = new("UIScale", {})
@@ -171,37 +180,40 @@ local panel = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.55),
 	Size = UDim2.fromScale(0.9, 0.74),
-	BackgroundColor3 = C.body,
+	BackgroundColor3 = D.panel,
 	Visible = false,
 	ZIndex = 5,
 	Parent = gui,
 }, {
 	corner(20),
-	outline(4),
+	outline(4, D.edge),
 	new("UISizeConstraint", { MaxSize = Vector2.new(580, 600) }),
 	panelScale,
 })
+local headerGradient = UI.gradient(C.white, C.white)
 local header = new("Frame", {
 	Size = UDim2.new(1, 0, 0, 62),
-	BackgroundColor3 = C.blue,
+	BackgroundColor3 = C.white,
 	ZIndex = 5,
 	Parent = panel,
-}, { corner(20) })
+}, { corner(20), headerGradient })
 -- Bande qui masque les coins arrondis du bas de l'en-tête
+local headerFillGradient = UI.gradient(C.white, C.white)
 local headerFill = new("Frame", {
 	AnchorPoint = Vector2.new(0, 1),
 	Position = UDim2.fromScale(0, 1),
 	Size = UDim2.new(1, 0, 0, 20),
-	BackgroundColor3 = C.blue,
+	BackgroundColor3 = C.white,
 	BorderSizePixel = 0,
 	ZIndex = 5,
 	Parent = header,
-})
+}, { headerFillGradient })
+UI.stripes(header, 20).ZIndex = 5
 new("Frame", {
 	AnchorPoint = Vector2.new(0, 1),
 	Position = UDim2.fromScale(0, 1),
-	Size = UDim2.new(1, 0, 0, 3),
-	BackgroundColor3 = C.outline,
+	Size = UDim2.new(1, 0, 0, 4),
+	BackgroundColor3 = D.edge,
 	BorderSizePixel = 0,
 	ZIndex = 6,
 	Parent = header,
@@ -221,12 +233,12 @@ local closeButton = new("TextButton", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(1, -12, 0, 12),
 	Size = UDim2.fromOffset(50, 50),
-	BackgroundColor3 = C.red,
+	BackgroundColor3 = C.white,
 	AutoButtonColor = false,
 	Text = "",
 	ZIndex = 8,
 	Parent = panel,
-}, { corner(14), outline(3), shade() })
+}, { corner(14), outline(4, D.edge), UI.gradient(Color3.fromRGB(255, 115, 105), Color3.fromRGB(205, 40, 45)) })
 label({ Size = UDim2.fromScale(1, 1), Text = "X", Font = UI.TITLE_FONT, TextSize = 30, Stroke = 2, ZIndex = 9, Parent = closeButton })
 bounce(closeButton)
 
@@ -236,7 +248,7 @@ local content = new("ScrollingFrame", {
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 8,
-	ScrollBarImageColor3 = C.outline,
+	ScrollBarImageColor3 = Color3.fromRGB(120, 125, 170),
 	CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -280,17 +292,20 @@ local function clearContent()
 	dynamicTexts = {}
 end
 
+-- Texte sur fond sombre ; contour à partir de la taille 18 (titres)
 local function addText(text, color, size)
+	size = size or 17
 	return label({
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		TextSize = size or 17,
-		TextColor3 = color or C.muted,
+		TextSize = size,
+		TextColor3 = color or MUTED,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
 		LayoutOrder = nextOrder(),
 		ZIndex = 6,
+		Stroke = size >= 18 and 2 or nil,
 		Parent = content,
 	})
 end
@@ -323,6 +338,166 @@ local function addButtonRow(text, color, onClick)
 	return addButtons({ { text = text, color = color, onClick = onClick } })
 end
 
+-- Briques « boutique de simulateur » (idees/UI 2.png) : titres de section en pastille, tuiles sombres,
+-- cartes vedettes à rayons, cartes à rayures ; utilisées par tous les menus.
+
+local function lighter(c, k)
+	return c:Lerp(C.white, k)
+end
+local function darker(c, k)
+	return c:Lerp(Color3.new(0, 0, 0), k)
+end
+
+-- Rayons de la carte vedette (tournent tant qu'ils sont affichés)
+local spinners = {}
+RunService.Heartbeat:Connect(function(dt)
+	for i = #spinners, 1, -1 do
+		local f = spinners[i]
+		if f.Parent then
+			f.Rotation += dt * 14
+		else
+			table.remove(spinners, i)
+		end
+	end
+end)
+
+-- Titre de section : pastille sombre entre deux traits
+local function sectionTitle(text, width)
+	width = width or 190
+	local holder = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 34),
+		BackgroundTransparency = 1,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	})
+	for _, side in ipairs({ 0, 1 }) do
+		new("Frame", {
+			AnchorPoint = Vector2.new(side, 0.5),
+			Position = UDim2.fromScale(side, 0.5),
+			Size = UDim2.new(0.5, -(width / 2 + 9), 0, 3),
+			BackgroundColor3 = Color3.fromRGB(85, 90, 140),
+			BorderSizePixel = 0,
+			Parent = holder,
+		}, { corner(2) })
+	end
+	UI.pill({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(width, 32),
+		Text = text,
+		TextSize = 18,
+		Color = D.edge,
+		Transparency = 0.1,
+		Parent = holder,
+	})
+end
+
+local function hint(text, color)
+	return label({
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Text = text,
+		TextSize = 16,
+		TextColor3 = color or MUTED,
+		TextWrapped = true,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	})
+end
+
+-- Pastille ronde en dégradé de la couleur donnée, avec un modèle 3D (fonction) ou une icône (emoji)
+local function iconBadge(parent, tint, model, icon, size, position, anchor)
+	local circle = new("Frame", {
+		AnchorPoint = anchor or Vector2.zero,
+		Position = position,
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	}, { outline(3, D.edge), corner(size) })
+	-- le dégradé est sur un fond à part : posé sur le parent, il masque le ViewportFrame
+	new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = C.white,
+		Parent = circle,
+	}, { corner(size), UI.gradient(lighter(tint, 0.35), darker(tint, 0.15)) })
+	if model then
+		viewport(circle, model())
+	else
+		label({ Size = UDim2.fromScale(1, 1), Text = icon or "", TextSize = math.floor(size * 0.52), Parent = circle })
+	end
+	return circle
+end
+
+local function dragonBadge(parent, species, model, size, position, anchor)
+	return iconBadge(parent, (Config.DragonColors(species)), model, nil, size, position, anchor)
+end
+
+-- Tuile sombre : pastille, titre, sous-titre (texte ou fonction), boutons à droite (specs de UI.bigButton)
+local function darkRow(spec)
+	local buttons = spec.buttons or {}
+	local buttonsWidth = 0
+	for _, b in ipairs(buttons) do
+		buttonsWidth += b.size.X.Offset + 8
+	end
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 76),
+		BackgroundColor3 = D.tile,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	}, { corner(16), outline(3, D.edge) })
+	dragonBadge(row, spec.species, spec.model, 58, UDim2.new(0, 10, 0.5, 0), Vector2.new(0, 0.5))
+	label({
+		Position = UDim2.fromOffset(80, 12),
+		Size = UDim2.new(1, -(88 + buttonsWidth), 0, 26),
+		Text = spec.title,
+		TextSize = 20,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Stroke = 2,
+		Parent = row,
+	})
+	local subtitle = label({
+		Position = UDim2.fromOffset(80, 40),
+		Size = UDim2.new(1, -(88 + buttonsWidth), 0, 22),
+		Text = "",
+		TextSize = 15,
+		TextColor3 = MUTED,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = row,
+	})
+	if type(spec.subtitle) == "function" then
+		dynamicText(subtitle, spec.subtitle)
+	else
+		subtitle.Text = spec.subtitle or ""
+	end
+	local holder = new("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(buttonsWidth, 50),
+		BackgroundTransparency = 1,
+		Parent = row,
+	}, {
+		new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 8),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for i, b in ipairs(buttons) do
+		b.order = i
+		UI.bigButton(holder, b)
+	end
+	return row
+end
+
+local BLUE_TOP, BLUE_BOTTOM = Color3.fromRGB(110, 190, 255), Color3.fromRGB(40, 120, 230)
+local RED_TOP, RED_BOTTOM = Color3.fromRGB(255, 115, 105), Color3.fromRGB(205, 40, 45)
+local PURPLE_TOP, PURPLE_BOTTOM = D.headerTop, D.headerBottom
+
+
 -- spec : title, subtitle (texte ou fonction), color, icon (emoji) ou model (fonction), selected, buttons
 local function addRow(spec)
 	local buttons = spec.buttons or {}
@@ -330,36 +505,26 @@ local function addRow(spec)
 	for _, b in ipairs(buttons) do
 		buttonsWidth += (b.width or 100) + 8
 	end
+	-- tuile sombre ; sélectionnée : plus claire, cerclée d'or
 	local row = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 80),
-		BackgroundColor3 = spec.selected and C.cardSelected or C.card,
+		BackgroundColor3 = spec.selected and Color3.fromRGB(72, 74, 118) or D.tile,
 		LayoutOrder = nextOrder(),
 		Parent = content,
-	}, { corner(16), outline(2, spec.selected and C.purple or C.cardStroke) })
+	}, { corner(16), outline(spec.selected and 4 or 3, spec.selected and D.gold or D.edge) })
 
-	local tint = spec.color or C.blue
-	local iconBox = new("Frame", {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 10, 0.5, 0),
-		Size = UDim2.fromOffset(62, 62),
-		BackgroundColor3 = tint:Lerp(C.white, 0.55),
-		Parent = row,
-	}, { corner(14), outline(2, tint:Lerp(C.outline, 0.35)) })
-	if spec.model then
-		viewport(iconBox, spec.model())
-	else
-		label({ Size = UDim2.fromScale(1, 1), Text = spec.icon or "", TextSize = 32, Parent = iconBox })
-	end
+	iconBadge(row, spec.color or C.blue, spec.model, spec.icon, 62, UDim2.new(0, 10, 0.5, 0), Vector2.new(0, 0.5))
 
 	local textWidth = -(84 + buttonsWidth + 6)
 	label({
 		Position = UDim2.fromOffset(84, 13),
 		Size = UDim2.new(1, textWidth, 0, 26),
 		Text = spec.title,
-		TextSize = 21,
-		TextColor3 = C.text,
+		TextSize = 20,
+		TextColor3 = TEXT,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
+		Stroke = 2,
 		Parent = row,
 	})
 	local subtitle = label({
@@ -367,7 +532,7 @@ local function addRow(spec)
 		Size = UDim2.new(1, textWidth, 0, 22),
 		Text = "",
 		TextSize = 15,
-		TextColor3 = C.muted,
+		TextColor3 = MUTED,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = row,
@@ -476,28 +641,13 @@ local function rerenderKeepScroll()
 	content.CanvasPosition = pos
 end
 
--- Style « boutique » (fenêtre bleu nuit, en-tête en dégradé) pour les menus qui le demandent
-local panelStroke = panel:FindFirstChildOfClass("UIStroke")
-local headerGradient = UI.gradient(C.white, C.white)
-headerGradient.Enabled = false
-headerGradient.Parent = header
-local headerFillGradient = UI.gradient(C.white, C.white)
-headerFillGradient.Enabled = false
-headerFillGradient.Parent = headerFill
-
-local function openView(title, color, view, dark)
+-- En-tête en dégradé de la couleur du menu (la bande du bas en continue la fin)
+local function openView(title, color, view)
 	titleLabel.Text = title
 	local top = color:Lerp(C.white, 0.25)
 	local bottom = color:Lerp(Color3.new(0, 0, 0), 0.2)
-	header.BackgroundColor3 = dark and C.white or color
-	headerFill.BackgroundColor3 = dark and C.white or color
-	headerGradient.Enabled = dark == true
 	headerGradient.Color = ColorSequence.new(top, bottom)
-	headerFillGradient.Enabled = dark == true
-	headerFillGradient.Color = ColorSequence.new(top:Lerp(bottom, 42 / 62), bottom) -- suite du dégradé de l'en-tête
-	panel.BackgroundColor3 = dark and UI.D.panel or C.body
-	panelStroke.Color = dark and UI.D.edge or C.outline
-	content.ScrollBarImageColor3 = dark and Color3.fromRGB(120, 125, 170) or C.outline
+	headerFillGradient.Color = ColorSequence.new(top:Lerp(bottom, 42 / 62), bottom)
 	currentView = view
 	if not panel.Visible then
 		panel.Visible = true
@@ -692,15 +842,28 @@ end
 -- Fiche d'un dragon : stats, description, surnom, libération
 ----------------------------------------------------------------------
 
--- Grand aperçu 3D (carte de la hauteur donnée)
+-- Grand aperçu 3D : carte vedette en dégradé de la couleur donnée, rayons qui tournent derrière
 local function addPreview(height, model, tint)
-	local card = new("Frame", {
+	tint = tint or C.blue
+	local card = new("CanvasGroup", {
 		Size = UDim2.new(1, 0, 0, height),
-		BackgroundColor3 = (tint or C.blue):Lerp(C.white, 0.6),
+		BackgroundTransparency = 1,
 		LayoutOrder = nextOrder(),
 		Parent = content,
-	}, { corner(16), outline(2, C.cardStroke) })
-	viewport(card, model)
+	}, { corner(18) })
+	new("UIStroke", { Color = D.edge, Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+	-- dégradé sur un fond à part : sur le CanvasGroup, il teinterait aussi le dragon
+	new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = C.white,
+		BorderSizePixel = 0,
+		Parent = card,
+	}, { corner(18), UI.gradient(lighter(tint, 0.3), darker(tint, 0.3)) })
+	local rays = UI.rays(card, Color3.fromRGB(255, 250, 230), 10, 0.6)
+	rays.Size = UDim2.fromScale(1.1, 1.1)
+	table.insert(spinners, rays)
+	local holder = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = card })
+	viewport(holder, model)
 	return card
 end
 
@@ -716,7 +879,7 @@ local function addStats(stats)
 	for _, s in ipairs(STAT_LABELS) do
 		table.insert(lines, s[2] .. " " .. stats[s[1]])
 	end
-	addText(table.concat(lines, "   "), C.text, 18)
+	addText(table.concat(lines, "   "), TEXT, 18)
 end
 
 local SOURCE_TEXT = { starter = "starter dragon", shop = "egg shop", breeding = "breeding", legacy = "early days" }
@@ -736,18 +899,18 @@ dragonDetailsView = function(id)
 	if dragon.nickname then
 		title ..= "  (" .. def.name .. ")"
 	end
-	addText(title, C.text, 24)
-	local rarityLabel = addText(rarity.name .. " · " .. Config.ElementNames(dragon.species), rarity.color:Lerp(C.text, 0.55), 18)
+	addText(title, TEXT, 24)
+	local rarityLabel = addText(rarity.name .. " · " .. Config.ElementNames(dragon.species), rarity.color:Lerp(TEXT, 0.15), 18)
 	rarityLabel.Font = UI.TITLE_FONT
 	-- Stade : prochain palier
 	local nextStage = Config.Stages[Config.StageIndex(dragon.level) + 1]
 	addText(string.format("Level %d/%d · %s%s · %s 💰/min", dragon.level, Config.MaxLevel, stage.name,
 		nextStage and (" (" .. nextStage.name .. " at Lv " .. nextStage.minLevel .. ")") or "",
-		fmtNum(Config.GoldPerMinute(dragon.species, dragon.level))), C.text, 17)
+		fmtNum(Config.GoldPerMinute(dragon.species, dragon.level))), TEXT, 17)
 	addStats(Config.DragonStats(dragon.species, dragon.level))
-	addText(def.description, C.muted, 16)
+	addText(def.description, MUTED, 16)
 	if dragon.born and dragon.born > 0 then
-		addText("Hatched " .. os.date("%b %d, %Y", math.floor(dragon.born)) .. " · from " .. (SOURCE_TEXT[dragon.source] or dragon.source), C.muted, 15)
+		addText("Hatched " .. os.date("%b %d, %Y", math.floor(dragon.born)) .. " · from " .. (SOURCE_TEXT[dragon.source] or dragon.source), MUTED, 15)
 	end
 
 	local feedCost = Config.FeedCost[dragon.level]
@@ -777,17 +940,17 @@ dragonDetailsView = function(id)
 	local box = new("TextBox", {
 		Size = UDim2.new(1, -130, 1, -6),
 		Position = UDim2.fromOffset(0, 3),
-		BackgroundColor3 = C.card,
+		BackgroundColor3 = Color3.fromRGB(22, 24, 40),
 		Text = dragon.nickname or "",
 		PlaceholderText = "Give it a name…",
 		ClearTextOnFocus = false,
 		Font = UI.FONT,
 		TextSize = 20,
-		TextColor3 = C.text,
-		PlaceholderColor3 = C.muted,
+		TextColor3 = TEXT,
+		PlaceholderColor3 = MUTED,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = nameRow,
-	}, { corner(12), outline(2, C.cardStroke), new("UIPadding", { PaddingLeft = UDim.new(0, 12) }) })
+	}, { corner(12), outline(3, D.edge), new("UIPadding", { PaddingLeft = UDim.new(0, 12) }) })
 	box:GetPropertyChangedSignal("Text"):Connect(function()
 		if utf8.len(box.Text) and utf8.len(box.Text) > Config.NicknameMaxLength then
 			box.Text = box.Text:sub(1, utf8.offset(box.Text, Config.NicknameMaxLength + 1) - 1)
@@ -835,18 +998,19 @@ end
 
 local function bookView()
 	local found, total = Config.BookProgress(state)
-	addText(string.format("Discovered %d / %d species", found, total), C.text, 22)
+	addText(string.format("Discovered %d / %d species", found, total), TEXT, 22)
 	local bar = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 22),
-		BackgroundColor3 = Color3.fromRGB(45, 40, 72),
+		Size = UDim2.new(1, 0, 0, 24),
+		BackgroundColor3 = Color3.fromRGB(22, 22, 36),
 		LayoutOrder = nextOrder(),
 		Parent = content,
-	}, { corner(11), outline(2) })
+	}, { corner(12), outline(3, D.edge) })
 	new("Frame", {
 		Size = UDim2.fromScale(total > 0 and found / total or 0, 1),
-		BackgroundColor3 = C.purple,
+		BackgroundColor3 = C.white,
 		Parent = bar,
-	}, { corner(11) })
+	}, { corner(12), UI.gradient(Color3.fromRGB(220, 165, 255), Color3.fromRGB(135, 65, 220)) })
+	label({ Size = UDim2.fromScale(1, 1), Text = math.floor(total > 0 and found / total * 100 or 0) .. "%", TextSize = 15, Stroke = 2, ZIndex = 2, Parent = bar })
 
 	local grid = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 0),
@@ -865,13 +1029,24 @@ local function bookView()
 		local def = Config.Dragons[species]
 		local entry = state.book and state.book[species]
 		local rarity = Config.Rarities[def.rarity]
+		-- découverte : carte à rayures dans la couleur de l'espèce ; sinon tuile sombre
 		local card = new("TextButton", {
-			BackgroundColor3 = entry and C.card or Color3.fromRGB(205, 210, 228),
+			BackgroundColor3 = entry and C.white or Color3.fromRGB(26, 28, 46),
+			BackgroundTransparency = entry and 1 or 0,
 			AutoButtonColor = false,
 			Text = "",
 			LayoutOrder = i,
 			Parent = grid,
-		}, { corner(14), outline(3, entry and rarity.color:Lerp(C.outline, 0.25) or C.cardStroke) })
+		}, { corner(14), outline(3, entry and D.edge or Color3.fromRGB(70, 74, 110)) })
+		if entry then
+			local tint = (Config.DragonColors(species))
+			new("Frame", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = C.white,
+				Parent = card,
+			}, { corner(14), UI.gradient(lighter(tint, 0.25), darker(tint, 0.35)) })
+			UI.stripes(card, 14)
+		end
 		local holder = new("Frame", {
 			Position = UDim2.fromOffset(6, 6),
 			Size = UDim2.new(1, -12, 0, 96),
@@ -888,17 +1063,21 @@ local function bookView()
 			Size = UDim2.new(1, -8, 0, 24),
 			Text = entry and def.name or "???",
 			TextSize = 18,
-			TextColor3 = C.text,
+			TextColor3 = TEXT,
 			TextTruncate = Enum.TextTruncate.AtEnd,
+			Stroke = 2,
 			Parent = card,
 		})
-		label({
-			Position = UDim2.fromOffset(4, 128),
-			Size = UDim2.new(1, -8, 0, 22),
+		UI.pill({
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 129),
+			Size = UDim2.new(1, -14, 0, 22),
 			Text = entry and (Config.ElementEmojis(species) .. " " .. rarity.name) or speciesHint(species),
-			TextSize = 14,
-			TextColor3 = entry and rarity.color:Lerp(C.text, 0.4) or C.muted,
-			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextSize = 13,
+			TextColor3 = entry and rarity.color:Lerp(TEXT, 0.15) or MUTED,
+			Color = D.edge,
+			Transparency = 0.35,
+			StrokeThickness = 2,
 			Parent = card,
 		})
 		bounce(card)
@@ -938,30 +1117,41 @@ bookSpeciesView = function(species)
 	})
 	local n = #Config.Stages
 	for i, stage in ipairs(Config.Stages) do
+		local tint = (Config.DragonColors(species))
 		local card = new("Frame", {
 			Size = UDim2.new(1 / n, -8 * (n - 1) / n, 1, 0),
-			BackgroundColor3 = (Config.DragonColors(species)):Lerp(C.white, 0.6),
+			BackgroundTransparency = 1,
 			LayoutOrder = i,
 			Parent = row,
-		}, { corner(14), outline(2, C.cardStroke) })
-		local holder = new("Frame", { Size = UDim2.new(1, 0, 1, -26), BackgroundTransparency = 1, Parent = card })
+		}, { corner(14), outline(3, D.edge) })
+		-- dégradé sur un fond à part (posé sur le parent, il masquerait le ViewportFrame)
+		new("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = C.white,
+			Parent = card,
+		}, { corner(14), UI.gradient(lighter(tint, 0.25), darker(tint, 0.35)) })
+		UI.stripes(card, 14)
+		local holder = new("Frame", { Size = UDim2.new(1, 0, 1, -30), BackgroundTransparency = 1, Parent = card })
 		viewport(holder, dragonModel(species, stage.minLevel)())
-		label({
-			Position = UDim2.new(0, 0, 1, -28),
-			Size = UDim2.new(1, 0, 0, 24),
+		UI.pill({
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -6),
+			Size = UDim2.new(1, -12, 0, 24),
 			Text = stage.name .. " · Lv " .. stage.minLevel .. "+",
-			TextSize = 15,
-			TextColor3 = C.text,
+			TextSize = 14,
+			Color = D.edge,
+			Transparency = 0.35,
+			StrokeThickness = 2,
 			Parent = card,
 		})
 	end
-	addText(def.name, C.text, 26).Font = UI.TITLE_FONT
-	addText(rarity.name .. " · " .. Config.ElementNames(species), rarity.color:Lerp(C.text, 0.55), 18)
-	addText(def.description, C.muted, 17)
-	addText("Base stats (Lv 1):", C.text, 17)
+	addText(def.name, TEXT, 26).Font = UI.TITLE_FONT
+	addText(rarity.name .. " · " .. Config.ElementNames(species), rarity.color:Lerp(TEXT, 0.15), 18)
+	addText(def.description, MUTED, 17)
+	addText("Base stats (Lv 1):", TEXT, 17)
 	addStats(Config.DragonStats(species, 1))
 	local when = entry.at and entry.at > 0 and os.date("%b %d, %Y", math.floor(entry.at)) or "before the Dragon Book"
-	addText(string.format("First discovered %s · from %s · hatched ×%d", when, SOURCE_TEXT[entry.via] or tostring(entry.via), entry.count or 1), C.muted, 15)
+	addText(string.format("First discovered %s · from %s · hatched ×%d", when, SOURCE_TEXT[entry.via] or tostring(entry.via), entry.count or 1), MUTED, 15)
 	addButtonRow("← Dragon Book", C.purple, openBook)
 end
 
@@ -1060,7 +1250,7 @@ end
 
 -- Amélioration, déplacement et vente d'un bâtiment (commun aux habitats et aux fermes)
 local function manageSection(id, b)
-	addText("Building · level " .. b.level .. "/" .. Config.MaxBuildingLevel(b.kind), C.text, 20)
+	sectionTitle("Building · Lv " .. b.level .. "/" .. Config.MaxBuildingLevel(b.kind), 220)
 	local cost, minLevel = Config.UpgradeInfo(b)
 	if cost then
 		local nextLevel = b.level + 1
@@ -1135,7 +1325,7 @@ local function habitatView(id)
 		},
 	})
 	local ids = Config.HabitatDragons(state, id)
-	addText(string.format("Dragons (%d/%d)", #ids, stats.capacity), C.text, 20)
+	sectionTitle(string.format("Dragons %d/%d", #ids, stats.capacity))
 	if #ids == 0 then
 		addText("No dragons here yet. Buy an egg 🥚, then place it from your hatchery!")
 	end
@@ -1263,7 +1453,7 @@ local function placeView(eggId)
 		return
 	end
 	local def = Config.Dragons[egg.species]
-	addText("Choose a habitat for " .. def.name .. " " .. Config.ElementEmojis(egg.species) .. ":", C.text)
+	addText("Choose a habitat for " .. def.name .. " " .. Config.ElementEmojis(egg.species) .. ":", TEXT)
 	local found = false
 	for _, id in ipairs(Config.SortedBuildingIds(state, "habitat")) do
 		local b = state.buildings[id]
@@ -1313,7 +1503,7 @@ local function placeView(eggId)
 end
 
 hatcheryView = function()
-	addText(string.format("Eggs: %d/%d", #state.eggs, Config.HatcheryCapacity), C.text, 20)
+	sectionTitle(string.format("Eggs %d/%d", #state.eggs, Config.HatcheryCapacity))
 	if #state.eggs == 0 then
 		addText("Your hatchery is empty. Buy an egg at the shop 🥚 or start a breeding 💞.")
 	end
@@ -1355,7 +1545,7 @@ local function breedHistorySection()
 	if type(history) ~= "table" or #history == 0 then
 		return
 	end
-	addText("📜 Recent breedings", C.text, 20)
+	sectionTitle("📜 Recent Breedings", 220)
 	for i = #history, 1, -1 do
 		local h = history[i]
 		local def = Config.Dragons[h.result]
@@ -1415,9 +1605,9 @@ local function breedView()
 		return Config.DragonDisplayName(dragon) .. " (Lv " .. dragon.level .. ")"
 	end
 	if a then
-		addText(nameOf(a) .. "  +  " .. (b and nameOf(b) or "?"), C.text, 20)
+		addText(nameOf(a) .. "  +  " .. (b and nameOf(b) or "?"), TEXT, 20)
 	else
-		addText("Pick 2 dragons of level " .. minLevel .. " or higher.", C.text, 20)
+		addText("Pick 2 dragons of level " .. minLevel .. " or higher.", TEXT, 20)
 	end
 	if a and b then
 		local parts = {}
@@ -1502,159 +1692,6 @@ local function startBattle(stageId)
 		end,
 	})
 end
-
--- Menu Battle, style « boutique de simulateur » (idees/UI 2.png) : titres de section en pastille,
--- prochain combat en carte vedette à rayons, équipe en cartes à rayures, combats gagnés en tuiles.
-local D = UI.D
-local SOFT_TEXT = Color3.fromRGB(190, 195, 225)
-
-local function lighter(c, k)
-	return c:Lerp(C.white, k)
-end
-local function darker(c, k)
-	return c:Lerp(Color3.new(0, 0, 0), k)
-end
-
--- Rayons de la carte vedette (tournent tant qu'ils sont affichés)
-local spinners = {}
-RunService.Heartbeat:Connect(function(dt)
-	for i = #spinners, 1, -1 do
-		local f = spinners[i]
-		if f.Parent then
-			f.Rotation += dt * 14
-		else
-			table.remove(spinners, i)
-		end
-	end
-end)
-
--- Titre de section : pastille sombre entre deux traits
-local function sectionTitle(text)
-	local holder = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 34),
-		BackgroundTransparency = 1,
-		LayoutOrder = nextOrder(),
-		Parent = content,
-	})
-	for _, side in ipairs({ 0, 1 }) do
-		new("Frame", {
-			AnchorPoint = Vector2.new(side, 0.5),
-			Position = UDim2.fromScale(side, 0.5),
-			Size = UDim2.new(0.5, -104, 0, 3),
-			BackgroundColor3 = Color3.fromRGB(85, 90, 140),
-			BorderSizePixel = 0,
-			Parent = holder,
-		}, { corner(2) })
-	end
-	UI.pill({
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(190, 32),
-		Text = text,
-		TextSize = 18,
-		Color = D.edge,
-		Transparency = 0.1,
-		Parent = holder,
-	})
-end
-
-local function hint(text, color)
-	return label({
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Text = text,
-		TextSize = 16,
-		TextColor3 = color or SOFT_TEXT,
-		TextWrapped = true,
-		LayoutOrder = nextOrder(),
-		Parent = content,
-	})
-end
-
--- Pastille ronde en dégradé de l'élément, avec le modèle du dragon (ou une icône)
-local function dragonBadge(parent, species, model, size, position, anchor)
-	local tint = (Config.DragonColors(species))
-	local circle = new("Frame", {
-		AnchorPoint = anchor or Vector2.zero,
-		Position = position,
-		Size = UDim2.fromOffset(size, size),
-		BackgroundTransparency = 1,
-		Parent = parent,
-	}, { outline(3, D.edge), corner(size) })
-	-- le dégradé est sur un fond à part : posé sur le parent, il masque le ViewportFrame
-	new("Frame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = C.white,
-		Parent = circle,
-	}, { corner(size), UI.gradient(lighter(tint, 0.35), darker(tint, 0.15)) })
-	viewport(circle, model())
-	return circle
-end
-
--- Tuile sombre : pastille, titre, sous-titre (texte ou fonction), boutons à droite (specs de UI.bigButton)
-local function darkRow(spec)
-	local buttons = spec.buttons or {}
-	local buttonsWidth = 0
-	for _, b in ipairs(buttons) do
-		buttonsWidth += b.size.X.Offset + 8
-	end
-	local row = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 76),
-		BackgroundColor3 = D.tile,
-		LayoutOrder = nextOrder(),
-		Parent = content,
-	}, { corner(16), outline(3, D.edge) })
-	dragonBadge(row, spec.species, spec.model, 58, UDim2.new(0, 10, 0.5, 0), Vector2.new(0, 0.5))
-	label({
-		Position = UDim2.fromOffset(80, 12),
-		Size = UDim2.new(1, -(88 + buttonsWidth), 0, 26),
-		Text = spec.title,
-		TextSize = 20,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Stroke = 2,
-		Parent = row,
-	})
-	local subtitle = label({
-		Position = UDim2.fromOffset(80, 40),
-		Size = UDim2.new(1, -(88 + buttonsWidth), 0, 22),
-		Text = "",
-		TextSize = 15,
-		TextColor3 = SOFT_TEXT,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = row,
-	})
-	if type(spec.subtitle) == "function" then
-		dynamicText(subtitle, spec.subtitle)
-	else
-		subtitle.Text = spec.subtitle or ""
-	end
-	local holder = new("Frame", {
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
-		Size = UDim2.fromOffset(buttonsWidth, 50),
-		BackgroundTransparency = 1,
-		Parent = row,
-	}, {
-		new("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Right,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 8),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	for i, b in ipairs(buttons) do
-		b.order = i
-		UI.bigButton(holder, b)
-	end
-	return row
-end
-
-local BLUE_TOP, BLUE_BOTTOM = Color3.fromRGB(110, 190, 255), Color3.fromRGB(40, 120, 230)
-local RED_TOP, RED_BOTTOM = Color3.fromRGB(255, 115, 105), Color3.fromRGB(205, 40, 45)
-local PURPLE_TOP, PURPLE_BOTTOM = D.headerTop, D.headerBottom
 
 local function battleView()
 	local team, isAuto = Config.BattleTeam(state)
@@ -1940,7 +1977,7 @@ local function battleView()
 					Parent = cards,
 				}, { corner(16), outline(3, Color3.fromRGB(85, 90, 140)) })
 				label({ Position = UDim2.fromOffset(0, 54), Size = UDim2.new(1, 0, 0, 60), Text = "+", Font = UI.TITLE_FONT, TextSize = 60, TextColor3 = Color3.fromRGB(120, 125, 175), Parent = empty })
-				label({ Position = UDim2.fromOffset(0, 120), Size = UDim2.new(1, 0, 0, 24), Text = "Empty slot", TextSize = 17, TextColor3 = SOFT_TEXT, Parent = empty })
+				label({ Position = UDim2.fromOffset(0, 120), Size = UDim2.new(1, 0, 0, 24), Text = "Empty slot", TextSize = 17, TextColor3 = MUTED, Parent = empty })
 				bounce(empty)
 				empty.Activated:Connect(function()
 					teamEditing = true
@@ -2066,7 +2103,7 @@ local function battleView()
 end
 
 openBattle = function()
-	openView("⚔️ Battle", C.red, battleView, true)
+	openView("⚔️ Battle", C.red, battleView)
 end
 
 local function openShop()

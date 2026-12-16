@@ -55,17 +55,18 @@ local bar = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -18),
 	Size = UDim2.fromOffset(420, 118),
-	BackgroundColor3 = C.body,
+	BackgroundColor3 = UI.D.panel,
 	Visible = false,
 	ZIndex = 10,
 	Parent = UI.gui,
-}, { UI.corner(18), UI.outline(4) })
+}, { UI.corner(18), UI.outline(4, UI.D.edge) })
 local barTitle = label({
 	Position = UDim2.fromOffset(14, 6),
 	Size = UDim2.new(1, -28, 0, 26),
 	Text = "",
 	TextSize = 20,
-	TextColor3 = C.text,
+	TextColor3 = C.white,
+	Stroke = 2,
 	ZIndex = 11,
 	Parent = bar,
 })
@@ -74,7 +75,7 @@ local barHint = label({
 	Size = UDim2.new(1, -28, 0, 20),
 	Text = "",
 	TextSize = 15,
-	TextColor3 = C.muted,
+	TextColor3 = Color3.fromRGB(190, 195, 225),
 	ZIndex = 11,
 	Parent = bar,
 })

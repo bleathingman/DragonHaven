@@ -32,6 +32,15 @@ Choix de l'utilisateur : PvE d'abord ; le joueur choisit ses coups (avec un bout
   - **Your Team** : 3 cartes à rayures dans la couleur de l'élément (numéro d'entrée, dragon sur cercle clair, nom, « Lv N », stats, boutons ◀ et ✖), places libres cliquables (« + Empty slot » ouvre l'ajout), gros boutons « ✏️ Change Team » / « ✅ Done » et « ⭐ Strongest ».
   - **Add a Dragon** et **Completed** (du plus récent au plus ancien) : tuiles sombres avec pastille d'élément, récompense prête ou délai, boutons ADD / REPLAY.
   - Testé en Play : affichage, mode édition, retrait d'un dragon (place libre + « Strongest »), retour à l'équipe automatique, FIGHT! depuis la carte vedette puis abandon et retour au menu, boutique toujours en style clair ✅ ; console propre. Corrigé pendant le test : un `UIGradient` posé sur le parent d'un `ViewportFrame` masque le dragon ; le dégradé est passé sur un fond à part.
+- **Tous les menus dans le même style** (polish) :
+  - la fenêtre commune est toujours bleu nuit, avec un en-tête à rayures en dégradé de la couleur du menu et un X rouge en dégradé ; `openView` n'a plus d'option `dark` ;
+  - `UI.makeButton` : dégradé de la couleur, contour sombre, reflet en haut (donc tous les boutons du jeu, y compris « Awesome! » de l'éclosion et la barre de placement) ;
+  - `addRow` : tuile sombre, pastille ronde en dégradé avec le modèle ou l'icône (`iconBadge`), titre contouré ; sélection = tuile plus claire cerclée d'or ;
+  - textes clairs (`TEXT`, `MUTED`) ; titres de section en pastille (`sectionTitle`) : « Dragons 4/5 », « Eggs 2/3 », « Building · Lv x/y », « 📜 Recent Breedings » ;
+  - fiche d'un dragon : grand aperçu en carte vedette à rayons tournants ; champ du surnom sombre ;
+  - Livre : barre de progression violette avec pourcentage, cartes à rayures dans la couleur de l'espèce (rareté en pastille), espèces inconnues en tuile sombre ; page d'une espèce : 3 cartes à rayures avec le stade en pastille ;
+  - HUD : boutons de menu à rayures en dégradé, icônes de monnaie en dégradé ; barre de placement bleu nuit.
+  - Testé en Play : Shop, My Dragons, fiche d'un dragon, Dragon Book et page d'une espèce, Build, habitat (touche F), Breeding (touche E, sélection cerclée d'or puis retirée), barre de placement ouverte puis annulée (Q) ✅ ; console propre.
 
 ## 2026-12-16 : phases 3 et 4 terminées
 - **Phase 3 close :** les 17 espèces ont leur modèle Blender animé (ailes, tête, pattes, queue, orbite d'Arcanis). Marche et attaque viendront avec le combat.
