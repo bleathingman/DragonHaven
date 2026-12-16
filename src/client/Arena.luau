@@ -6,6 +6,8 @@
 --   opts.forfeit()    : abandon ("forfeitBattle")
 --   opts.onDone(result) : à la fermeture ; result = { winner, reward } ou { forfeit = true }
 -- Le serveur décide de tout (dégâts, coups ennemis, fin) ; ici on ne fait qu'animer ses événements.
+-- Style : « boutique de simulateur » (idees/UI 2.png) : fenêtres bleu nuit, en-tête violet, cartes
+-- en dégradé à rayures, pastilles, badges, gros bouton vert ; île flottante et socles lumineux.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -19,7 +21,7 @@ local DragonRig = require(Shared:WaitForChild("DragonRig"))
 local UI = require(script.Parent:WaitForChild("UI"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
-local new, label, corner, outline, shade, C = UI.new, UI.label, UI.corner, UI.outline, UI.shade, UI.C
+local new, label, corner, outline, C, D = UI.new, UI.label, UI.corner, UI.outline, UI.C, UI.D
 
 local Arena = {}
 
@@ -28,11 +30,14 @@ local current -- fermeture de l'arène ouverte (une seule à la fois)
 local VIEW_ASPECT = 2 -- largeur / hauteur de la scène 3D
 local DRAGON_SIZE = { 5.5, 6.5, 7.5 } -- plus grande dimension d'un dragon, par stade (bébé, jeune, adulte)
 local SLOT_X = 7 -- écart au centre de chaque dragon (studs)
-local HOVER = 1.2 -- hauteur de vol au-dessus de l'arène
+local HOVER = 1.6 -- hauteur de vol au-dessus des socles
 local CAM_POS = Vector3.new(0, 7.5, -27)
 local CAM_TARGET = Vector3.new(0, 3.4, 0)
+local DESIGN_HEIGHT = 820 -- hauteur d'écran de référence de la mise en page (mise à l'échelle au-delà)
 -- position à l'écran (fraction de la scène) des dégâts affichés au-dessus de chaque camp
 local POP_X = { player = 0.3, enemy = 0.7 }
+
+local STRIKE_TOP, STRIKE_BOTTOM = Color3.fromRGB(150, 165, 200), Color3.fromRGB(85, 95, 135)
 
 local function tween(obj, time, props, style, dir)
 	local tw = TweenService:Create(obj, TweenInfo.new(time, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
@@ -44,17 +49,28 @@ local function other(side)
 	return side == "player" and "enemy" or "player"
 end
 
-local function hexColor(c)
-	return string.format("#%02X%02X%02X", math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255))
+local function darker(c, k)
+	return c:Lerp(Color3.new(0, 0, 0), k)
 end
 
-local function hpColor(ratio)
+local function lighter(c, k)
+	return c:Lerp(Color3.new(1, 1, 1), k)
+end
+
+-- Barre de PV : vert pomme, puis jaune, puis rouge
+local function hpGradient(ratio)
 	if ratio > 0.5 then
-		return C.green
+		return D.limeTop, D.limeBottom
 	elseif ratio > 0.2 then
-		return C.gold
+		return Color3.fromRGB(255, 225, 80), Color3.fromRGB(240, 160, 30)
 	end
-	return C.red
+	return Color3.fromRGB(255, 120, 110), Color3.fromRGB(215, 50, 50)
+end
+
+local function elementColor(species)
+	local def = Config.Dragons[species]
+	local info = def and Config.Elements[def.elements[1]]
+	return info and info.color or C.purple
 end
 
 function Arena.IsOpen()
@@ -67,9 +83,11 @@ function Arena.Start(opts)
 	end
 	local stage = opts.stage
 	local snap = opts.battle
+	local bossSpecies = stage.enemies[#stage.enemies][1]
+	local theme = elementColor(bossSpecies) -- couleur des cristaux de l'arène
 
 	------------------------------------------------------------------
-	-- Interface
+	-- Fond : ciel, rayons, nuages
 	------------------------------------------------------------------
 	local gui = new("ScreenGui", {
 		Name = "DH_Arena",
@@ -84,49 +102,105 @@ function Arena.Start(opts)
 		BackgroundColor3 = C.white,
 		BackgroundTransparency = 1,
 		Active = true, -- bloque les clics vers le monde
+		ClipsDescendants = true,
 		Parent = gui,
 	}, {
 		new("UIGradient", {
 			Rotation = 90,
 			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(95, 165, 245)),
-				ColorSequenceKeypoint.new(0.6, Color3.fromRGB(150, 120, 230)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(45, 30, 85)),
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(110, 190, 255)),
+				ColorSequenceKeypoint.new(0.55, Color3.fromRGB(165, 175, 250)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 90, 200)),
 			}),
 		}),
 	})
 	tween(bg, 0.3, { BackgroundTransparency = 0 })
-	local root = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = gui })
-	local rootScale = new("UIScale", { Scale = 0.85, Parent = root })
-	tween(rootScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+	local skyRays = UI.rays(bg, Color3.new(1, 1, 1), 12, 0.82)
+	skyRays.Position = UDim2.fromScale(0.5, 0.47)
+	local clouds = {}
+	for i = 1, 6 do
+		local cloud = new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(math.random(), 0.08 + math.random() * 0.75),
+			Size = UDim2.fromOffset(math.random(140, 260), math.random(40, 60)),
+			BackgroundColor3 = C.white,
+			BackgroundTransparency = 0.45,
+			Parent = bg,
+		}, { corner(100) })
+		new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.4, 0.5),
+			Size = UDim2.fromScale(0.45, 0.45),
+			SizeConstraint = Enum.SizeConstraint.RelativeXX,
+			BackgroundColor3 = C.white,
+			BackgroundTransparency = 0.45,
+			Parent = cloud,
+		}, { corner(100) })
+		table.insert(clouds, { frame = cloud, speed = 0.004 + math.random() * 0.008, y = cloud.Position.Y.Scale, x = cloud.Position.X.Scale })
+	end
 
-	label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 14),
-		Size = UDim2.new(0.5, 0, 0, 44),
-		Text = (stage.boss and "👑 " or "⚔️ ") .. "Battle " .. stage.index .. " · " .. stage.name,
-		Font = UI.TITLE_FONT,
-		TextScaled = true,
-		Stroke = 3,
-		Parent = root,
-	})
-	local turnLabel = label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 60),
-		Size = UDim2.fromOffset(240, 26),
-		Text = "",
-		TextSize = 20,
-		Stroke = 2,
-		Parent = root,
-	})
-
-	-- Scène 3D (rapport largeur/hauteur fixe : chaque camp reste au même endroit de l'écran)
-	local stageView = new("ViewportFrame", {
+	-- Mise en page dans un cadre à l'échelle de l'écran (taille de référence DESIGN_HEIGHT)
+	local viewportHeight = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or DESIGN_HEIGHT
+	local fit = math.clamp(viewportHeight / DESIGN_HEIGHT, 0.55, 1.25)
+	local root = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 0.6),
+		Size = UDim2.fromScale(1 / fit, 1 / fit),
 		BackgroundTransparency = 1,
-		Ambient = Color3.fromRGB(175, 175, 175),
+		Parent = gui,
+	})
+	local rootScale = new("UIScale", { Scale = fit * 0.85, Parent = root })
+	tween(rootScale, 0.35, { Scale = fit }, Enum.EasingStyle.Back)
+
+	------------------------------------------------------------------
+	-- En-tête : titre du combat, badge, tours ; bouton de fuite
+	------------------------------------------------------------------
+	local header = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 22),
+		Size = UDim2.fromOffset(520, 66),
+		BackgroundColor3 = C.white,
+		Parent = root,
+	}, { corner(18), outline(4, D.edge), UI.gradient(D.headerTop, D.headerBottom) })
+	UI.stripes(header, 18)
+	label({
+		Position = UDim2.fromOffset(16, 8),
+		Size = UDim2.new(1, -32, 1, -10),
+		Text = stage.name,
+		Font = UI.TITLE_FONT,
+		TextScaled = true,
+		TextColor3 = stage.boss and D.gold or C.white,
+		Stroke = 3,
+		ZIndex = 2,
+		Parent = header,
+	})
+	local tag = UI.badge(header, stage.boss and "👑 BOSS BATTLE " .. stage.index or "BATTLE " .. stage.index,
+		stage.boss and UI.RAINBOW or { Color3.fromRGB(90, 185, 255), Color3.fromRGB(40, 120, 235) }, UDim2.fromOffset(stage.boss and 190 or 130, 28))
+	tag.Position = UDim2.new(0.5, 0, 0, -2)
+	tag.ZIndex = 3
+	for _, d in tag:GetDescendants() do
+		if d:IsA("GuiObject") then
+			d.ZIndex = 4
+		end
+	end
+	local _, turnText = UI.pill({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 96),
+		Size = UDim2.fromOffset(150, 30),
+		Text = "",
+		TextSize = 17,
+		Parent = root,
+	})
+
+	------------------------------------------------------------------
+	-- Scène 3D : île flottante, socles lumineux, cristaux
+	------------------------------------------------------------------
+	local stageView = new("ViewportFrame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.48),
+		Size = UDim2.fromScale(1, 0.58),
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(170, 170, 185),
 		LightColor = Color3.new(1, 1, 1),
 		LightDirection = Vector3.new(-0.4, -1, 0.7),
 		Parent = root,
@@ -137,96 +211,179 @@ function Arena.Start(opts)
 	local right = camera.CFrame.RightVector
 	right = Vector3.new(right.X, 0, right.Z).Unit
 
-	-- Plateforme de l'arène et ombres sous chaque emplacement
-	new("Part", {
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(1.2, 30, 30),
-		CFrame = CFrame.new(0, -0.6, 3) * CFrame.Angles(0, 0, math.pi / 2),
-		Color = Color3.fromRGB(110, 190, 95),
-		Material = Enum.Material.SmoothPlastic,
-		Anchored = true,
-		Parent = world,
-	})
-	new("Part", {
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(1, 32, 32),
-		CFrame = CFrame.new(0, -0.75, 3) * CFrame.Angles(0, 0, math.pi / 2),
-		Color = Color3.fromRGB(150, 120, 90),
-		Material = Enum.Material.SmoothPlastic,
-		Anchored = true,
-		Parent = world,
-	})
-	local slots = { player = -right * SLOT_X, enemy = right * SLOT_X }
-	for _, slot in pairs(slots) do
-		new("Part", {
+	local function part(props)
+		props.Anchored = true
+		props.CanCollide = false
+		props.Material = props.Material or Enum.Material.SmoothPlastic
+		props.Parent = world
+		return new("Part", props)
+	end
+	local function disc(radius, height, y, color, z)
+		return part({
 			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.05, 5, 5),
-			CFrame = CFrame.new(slot + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.pi / 2),
-			Color = Color3.fromRGB(30, 50, 30),
-			Transparency = 0.55,
-			Anchored = true,
-			Parent = world,
+			Size = Vector3.new(height, radius * 2, radius * 2),
+			CFrame = CFrame.new(0, y, z or 3) * CFrame.Angles(0, 0, math.pi / 2),
+			Color = color,
 		})
 	end
+	-- île : herbe, bord de terre, dessous rocheux en cône
+	disc(15, 1, -0.5, Color3.fromRGB(120, 205, 95))
+	disc(15.4, 1.4, -1.2, Color3.fromRGB(150, 110, 75))
+	disc(13.5, 2, -2.8, Color3.fromRGB(125, 95, 70))
+	disc(10.5, 2.2, -4.8, Color3.fromRGB(110, 100, 95))
+	disc(7, 2.4, -6.9, Color3.fromRGB(95, 88, 90))
+	disc(3.5, 2.4, -9, Color3.fromRGB(85, 80, 85))
+	-- rochers et cristaux sur l'arrière de l'île (couleur de l'élément du boss)
+	local rng = Random.new(stage.index * 7919)
+	for i = 0, 8 do
+		local a = math.rad(200 + i * 17.5 + rng:NextNumber(-4, 4))
+		local pos = Vector3.new(math.cos(a) * 13.6, 0, 3 + math.sin(a) * -13.6)
+		if pos.Z > 4 then
+			local s = rng:NextNumber(1.4, 2.6)
+			part({
+				Size = Vector3.new(s * 1.3, s, s * 1.1),
+				CFrame = CFrame.new(pos + Vector3.new(0, s * 0.35, 0)) * CFrame.Angles(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0, 6), rng:NextNumber(-0.4, 0.4)),
+				Color = Color3.fromRGB(150, 150, 160):Lerp(Color3.fromRGB(120, 115, 125), rng:NextNumber()),
+			})
+		end
+	end
+	for _, spot in ipairs({ { -9, 12, 3.2 }, { -5.5, 14.5, 2.4 }, { 5, 14.8, 2.8 }, { 9.5, 11.5, 3.6 }, { 0.5, 15.2, 1.9 } }) do
+		local h = spot[3]
+		local base = CFrame.new(spot[1], h / 2 - 0.2, spot[2])
+		for k = 0, 2 do
+			local tilt = CFrame.Angles(math.rad((k - 1) * 22), 0, math.rad((k - 1) * -18))
+			local size = k == 1 and h or h * 0.6
+			part({
+				Size = Vector3.new(size * 0.32, size, size * 0.32),
+				CFrame = base * tilt * CFrame.new(0, (size - h) / 2, 0) * CFrame.Angles(0, math.rad(45), 0),
+				Color = lighter(theme, 0.15),
+				Material = Enum.Material.Neon,
+				Transparency = 0.15,
+			})
+		end
+	end
+	-- socles : pierre à deux étages, avec entre les deux un anneau lumineux de la couleur du
+	-- dragon posé dessus (seul son bord dépasse)
+	local slots = { player = -right * SLOT_X, enemy = right * SLOT_X }
+	local rings = {}
+	local function slab(slot, radius, height, top, color, material)
+		return part({
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(height, radius * 2, radius * 2),
+			CFrame = CFrame.new(slot + Vector3.new(0, top - height / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+			Color = color,
+			Material = material,
+		})
+	end
+	for side, slot in pairs(slots) do
+		slab(slot, 3.5, 0.5, 0.35, Color3.fromRGB(110, 110, 125))
+		rings[side] = slab(slot, 3.25, 0.35, 0.68, C.white, Enum.Material.Neon)
+		slab(slot, 2.95, 0.45, 0.8, Color3.fromRGB(170, 170, 184))
+	end
 
-	-- Équipes : une carte par dragon (nom, niveau, PV)
+	------------------------------------------------------------------
+	-- Équipes : fenêtres bleu nuit, une tuile par dragon
+	------------------------------------------------------------------
 	local cards = { player = {}, enemy = {} }
 	local function teamPanel(side)
 		local isPlayer = side == "player"
 		local panel = new("Frame", {
 			AnchorPoint = Vector2.new(isPlayer and 0 or 1, 0),
-			Position = isPlayer and UDim2.fromOffset(16, 96) or UDim2.new(1, -16, 0, 96),
-			Size = UDim2.fromOffset(250, 0),
+			Position = isPlayer and UDim2.fromOffset(18, 22) or UDim2.new(1, -18, 0, 22),
+			Size = UDim2.fromOffset(270, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundTransparency = 1,
+			BackgroundColor3 = D.panel,
+			BackgroundTransparency = 0.08,
 			Parent = root,
-		}, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
-		label({
-			Size = UDim2.new(1, 0, 0, 28),
-			Text = isPlayer and "Your team" or (stage.boss and "👑 Boss" or "Enemies"),
-			TextSize = 24,
-			TextXAlignment = isPlayer and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right,
-			Stroke = 2,
+		}, {
+			corner(18),
+			outline(4, D.edge),
+			new("UIPadding", {
+				PaddingTop = UDim.new(0, 10),
+				PaddingBottom = UDim.new(0, 10),
+				PaddingLeft = UDim.new(0, 10),
+				PaddingRight = UDim.new(0, 10),
+			}),
+			new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+		})
+		UI.pill({
+			Size = UDim2.fromOffset(170, 30),
+			Text = isPlayer and "Your Team" or (stage.boss and "👑 Boss Team" or "Enemies"),
+			TextSize = 18,
+			Color = isPlayer and Color3.fromRGB(45, 95, 190) or Color3.fromRGB(170, 50, 60),
+			Transparency = 0,
 			LayoutOrder = 0,
 			Parent = panel,
 		})
 		for i, f in ipairs(snap[side].fighters) do
+			local tint = elementColor(f.species)
 			local card = new("Frame", {
-				Size = UDim2.fromOffset(250, 58),
-				BackgroundColor3 = C.card,
+				Size = UDim2.fromOffset(250, 64),
+				BackgroundColor3 = D.tile,
 				LayoutOrder = i,
 				Parent = panel,
-			}, { corner(12) })
-			local stroke = outline(3)
+			}, { corner(14) })
+			local stroke = outline(3, D.edge)
 			stroke.Parent = card
-			local tint = (Config.DragonColors(f.species))
 			local badge = new("Frame", {
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, 6, 0.5, 0),
-				Size = UDim2.fromOffset(44, 44),
-				BackgroundColor3 = tint,
+				Position = UDim2.new(0, 7, 0.5, 0),
+				Size = UDim2.fromOffset(48, 48),
+				BackgroundColor3 = C.white,
 				Parent = card,
-			}, { corner(22), outline(2) })
+			}, { corner(24), outline(3, D.edge), UI.gradient(lighter(tint, 0.3), darker(tint, 0.25)) })
 			local badgeText = label({ Size = UDim2.fromScale(1, 1), Text = Config.ElementEmojis(f.species), TextScaled = true, Parent = badge })
+			new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = badge })
 			label({
-				Position = UDim2.fromOffset(58, 4),
-				Size = UDim2.new(1, -64, 0, 22),
-				Text = f.name .. "  ·  Lv " .. f.level,
-				TextSize = 17,
-				TextColor3 = C.text,
+				Position = UDim2.fromOffset(64, 6),
+				Size = UDim2.new(1, -126, 0, 22),
+				Text = f.name,
+				TextSize = 18,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextTruncate = Enum.TextTruncate.AtEnd,
+				Stroke = 2,
+				Parent = card,
+			})
+			UI.pill({
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -7, 0, 6),
+				Size = UDim2.fromOffset(56, 22),
+				Text = "Lv " .. f.level,
+				TextSize = 14,
+				Color = D.panel,
+				StrokeThickness = 2,
 				Parent = card,
 			})
 			local bar = new("Frame", {
-				Position = UDim2.fromOffset(58, 30),
-				Size = UDim2.new(1, -66, 0, 20),
-				BackgroundColor3 = Color3.fromRGB(60, 55, 85),
+				Position = UDim2.fromOffset(64, 34),
+				Size = UDim2.new(1, -72, 0, 22),
+				BackgroundColor3 = Color3.fromRGB(22, 22, 36),
 				Parent = card,
-			}, { corner(10), outline(2) })
-			local fill = new("Frame", { Size = UDim2.fromScale(f.hp / f.maxHp, 1), BackgroundColor3 = hpColor(f.hp / f.maxHp), Parent = bar }, { corner(10) })
+			}, { corner(11), outline(2, D.edge) })
+			local ratio = f.hp / f.maxHp
+			local top, bottom = hpGradient(ratio)
+			local fillGradient = UI.gradient(top, bottom)
+			local fill = new("Frame", { Size = UDim2.fromScale(ratio, 1), BackgroundColor3 = C.white, Parent = bar }, { corner(11), fillGradient })
 			local hpText = label({ Size = UDim2.fromScale(1, 1), Text = f.hp .. " / " .. f.maxHp, TextSize = 14, Stroke = 2, ZIndex = 2, Parent = bar })
-			cards[side][i] = { frame = card, stroke = stroke, fill = fill, hpText = hpText, badge = badgeText, maxHp = f.maxHp }
+			-- voile gris quand le dragon est K.O.
+			local veil = new("Frame", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Color3.fromRGB(10, 10, 18),
+				BackgroundTransparency = 0.45,
+				Visible = false,
+				ZIndex = 5,
+				Parent = card,
+			}, { corner(14) })
+			cards[side][i] = {
+				frame = card,
+				stroke = stroke,
+				fill = fill,
+				fillGradient = fillGradient,
+				hpText = hpText,
+				badge = badgeText,
+				veil = veil,
+				maxHp = f.maxHp,
+			}
 		end
 	end
 	teamPanel("player")
@@ -244,64 +401,80 @@ function Arena.Start(opts)
 		else
 			tween(card.fill, 0.35, { Size = UDim2.fromScale(ratio, 1) })
 		end
-		card.fill.BackgroundColor3 = hpColor(ratio)
+		card.fill.Visible = ratio > 0
+		local top, bottom = hpGradient(ratio)
+		card.fillGradient.Color = ColorSequence.new(top, bottom)
 		if hp <= 0 then
-			card.frame.BackgroundColor3 = Color3.fromRGB(200, 200, 210)
+			card.veil.Visible = true
 			card.badge.Text = "💀"
 		end
 	end
 
 	local function setActiveCard(side, index)
 		for i, card in ipairs(cards[side]) do
-			local active = i == index
-			card.stroke.Color = active and C.gold or C.outline
-			card.stroke.Thickness = active and 4 or 3
+			local isActive = i == index
+			card.stroke.Color = isActive and D.gold or D.edge
+			card.stroke.Thickness = isActive and 4 or 3
+			card.frame.BackgroundColor3 = isActive and Color3.fromRGB(70, 72, 115) or D.tile
 		end
 	end
 
-	-- Texte du déroulement (« Emberwing used Flame Burst! »)
-	local logLabel = label({
+	------------------------------------------------------------------
+	-- Texte du déroulement, barre des coups, écran de fin
+	------------------------------------------------------------------
+	local logPill = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -104),
-		Size = UDim2.new(0.8, 0, 0, 34),
-		Text = "",
-		TextScaled = true,
-		Stroke = 3,
+		Position = UDim2.new(0.5, 0, 1, -170),
+		Size = UDim2.fromOffset(0, 40),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = D.panel,
+		BackgroundTransparency = 0.15,
 		Parent = root,
+	}, {
+		corner(100),
+		outline(3, D.edge),
+		new("UIPadding", { PaddingLeft = UDim.new(0, 22), PaddingRight = UDim.new(0, 22) }),
+	})
+	local logLabel = label({
+		Size = UDim2.fromOffset(0, 40),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Text = "",
+		TextSize = 22,
+		Stroke = 2,
+		Parent = logPill,
 	})
 	local function log(text, color)
 		logLabel.Text = text
 		logLabel.TextColor3 = color or C.white
 	end
 
-	-- Barre des coups (en bas)
-	local moveBar = new("Frame", {
+	local movePanel = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -20),
-		Size = UDim2.fromOffset(0, 68),
+		Position = UDim2.new(0.5, 0, 1, -16),
+		Size = UDim2.fromOffset(0, 136),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 1,
+		BackgroundColor3 = D.panel,
+		BackgroundTransparency = 0.08,
 		Parent = root,
 	}, {
+		corner(20),
+		outline(4, D.edge),
+		new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 22) }),
 		new("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
-			Padding = UDim.new(0, 10),
-			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 12),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
 
-	-- Écran de fin
-	local resultFrame = new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(440, 270),
-		BackgroundColor3 = C.body,
+	local resultLayer = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(10, 10, 20),
+		BackgroundTransparency = 1,
 		Visible = false,
-		ZIndex = 10,
+		ZIndex = 20,
 		Parent = gui,
-	}, { corner(20), outline(4) })
-	local resultScale = new("UIScale", { Parent = resultFrame })
+	})
 
 	------------------------------------------------------------------
 	-- Dragons dans la scène
@@ -333,6 +506,7 @@ function Arena.Start(opts)
 				transparency[p] = p.Transparency
 			end
 		end
+		rings[side].Color = elementColor(fighter.species)
 		local view = {
 			model = model,
 			rig = DragonRig.Prepare(model),
@@ -416,18 +590,15 @@ function Arena.Start(opts)
 	local projectiles = {}
 	local function shoot(fromSide, element, duration)
 		local info = Config.Elements[element]
-		local part = new("Part", {
+		local ball = part({
 			Shape = Enum.PartType.Ball,
 			Size = Vector3.new(1.4, 1.4, 1.4),
 			Color = info and info.color or C.white,
 			Material = Enum.Material.Neon,
-			Anchored = true,
-			CanCollide = false,
-			Parent = world,
 		})
 		local height = Vector3.new(0, HOVER + 3, 0)
 		table.insert(projectiles, {
-			part = part,
+			part = ball,
 			from = slots[fromSide] + height,
 			to = slots[other(fromSide)] + height,
 			t0 = os.clock(),
@@ -435,41 +606,76 @@ function Arena.Start(opts)
 		})
 	end
 
-	-- Chiffre de dégâts qui monte au-dessus de la cible
+	-- Chiffre de dégâts qui monte au-dessus de la cible, avec un badge d'efficacité
 	local function popDamage(side, damage, effectiveness)
-		local text = "-" .. damage
-		local color = C.white
-		if effectiveness > 1.01 then
-			text ..= "\nSuper effective!"
-			color = Color3.fromRGB(255, 200, 60)
-		elseif effectiveness < 0.99 then
-			text ..= "\nNot very effective…"
-			color = Color3.fromRGB(200, 205, 225)
-		end
-		local pop = label({
+		local holder = new("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(POP_X[side], 0.3),
-			Size = UDim2.fromScale(0.3, 0.22),
-			Text = text,
-			TextColor3 = color,
-			Font = UI.TITLE_FONT,
-			TextScaled = true,
-			Stroke = 3,
+			Position = UDim2.fromScale(POP_X[side], 0.32),
+			Size = UDim2.fromScale(0.3, 0.3),
+			BackgroundTransparency = 1,
 			ZIndex = 5,
 			Parent = stageView,
 		})
-		local scale = new("UIScale", { Scale = 0.4, Parent = pop })
-		tween(scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
-		tween(pop, 0.9, { Position = UDim2.fromScale(POP_X[side], 0.15) })
-		task.delay(0.6, function()
-			tween(pop, 0.3, { TextTransparency = 1 })
-			local stroke = pop:FindFirstChildOfClass("UIStroke")
-			if stroke then
-				tween(stroke, 0.3, { Transparency = 1 })
+		local number = label({
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0),
+			Size = UDim2.fromScale(1, 0.62),
+			Text = "-" .. damage,
+			TextColor3 = effectiveness > 1.01 and D.gold or C.white,
+			Font = UI.TITLE_FONT,
+			TextScaled = true,
+			Stroke = 4,
+			ZIndex = 6,
+			Parent = holder,
+		})
+		local badge
+		if effectiveness > 1.01 then
+			badge = UI.badge(holder, "SUPER EFFECTIVE!", { Color3.fromRGB(255, 200, 50), Color3.fromRGB(255, 110, 40) }, UDim2.fromOffset(190, 30))
+		elseif effectiveness < 0.99 then
+			badge = UI.badge(holder, "Not very effective…", { Color3.fromRGB(150, 155, 175), Color3.fromRGB(95, 100, 125) }, UDim2.fromOffset(190, 30))
+		end
+		if badge then
+			badge.Position = UDim2.fromScale(0.5, 0.78)
+			for _, d in badge:GetDescendants() do
+				if d:IsA("GuiObject") then
+					d.ZIndex = 7
+				end
 			end
+			badge.ZIndex = 6
+		end
+		local scale = new("UIScale", { Scale = 0.4, Parent = holder })
+		tween(scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+		tween(holder, 0.9, { Position = UDim2.fromScale(POP_X[side], 0.17) })
+		task.delay(0.65, function()
+			tween(scale, 0.25, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 		end)
 		task.delay(1, function()
-			pop:Destroy()
+			holder:Destroy()
+		end)
+		return number
+	end
+
+	-- Gros « VS » au début du combat
+	local function versus()
+		local vs = label({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.42),
+			Size = UDim2.fromScale(0.22, 0.3),
+			Text = "VS",
+			TextColor3 = D.gold,
+			Font = UI.TITLE_FONT,
+			TextScaled = true,
+			Stroke = 5,
+			ZIndex = 8,
+			Parent = stageView,
+		})
+		local scale = new("UIScale", { Scale = 2.4, Parent = vs })
+		tween(scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+		task.delay(1.1, function()
+			tween(scale, 0.25, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+			task.delay(0.3, function()
+				vs:Destroy()
+			end)
 		end)
 	end
 
@@ -479,6 +685,7 @@ function Arena.Start(opts)
 	local busy, closing, auto = false, false, false
 	local conn
 	local refreshMoves -- défini plus bas
+	local resultRays -- rayons de l'écran de fin (tournent dans la boucle)
 
 	local function active(side)
 		local s = snap[side]
@@ -494,8 +701,8 @@ function Arena.Start(opts)
 			current = nil
 		end
 		tween(bg, 0.3, { BackgroundTransparency = 1 })
-		tween(rootScale, 0.3, { Scale = 0.8 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-		resultFrame.Visible = false
+		tween(rootScale, 0.3, { Scale = fit * 0.8 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+		resultLayer.Visible = false
 		root.Visible = false
 		task.delay(0.32, function()
 			if conn then
@@ -509,74 +716,206 @@ function Arena.Start(opts)
 	end
 	current = close
 
+	-- Tuile de récompense (icône, valeur, légende), comme les tuiles de la boutique
+	local function rewardTile(parent, order, icon, value, caption)
+		local tile = new("Frame", {
+			Size = UDim2.fromOffset(150, 96),
+			BackgroundColor3 = D.tile,
+			BackgroundTransparency = 0.1,
+			LayoutOrder = order,
+			Parent = parent,
+		}, { corner(14), outline(3, D.edge) })
+		label({ Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 38), Text = icon, TextScaled = true, Parent = tile })
+		label({ Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 28), Text = value, Font = UI.TITLE_FONT, TextSize = 26, TextColor3 = D.gold, Stroke = 3, Parent = tile })
+		label({ Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 20), Text = caption, TextSize = 15, Stroke = 2, Parent = tile })
+		return tile
+	end
+
 	local function showResult(winner, reward, turns)
 		local won = winner == "player"
 		auto = false
-		moveBar.Visible = false
-		resultFrame.Visible = true
-		resultScale.Scale = 0.4
-		tween(resultScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
-		label({
-			Position = UDim2.fromOffset(0, 18),
-			Size = UDim2.new(1, 0, 0, 58),
-			Text = won and "VICTORY!" or "DEFEAT",
-			TextColor3 = won and C.gold or C.red,
-			Font = UI.TITLE_FONT,
-			TextSize = 52,
-			Stroke = 4,
-			ZIndex = 11,
-			Parent = resultFrame,
+		movePanel.Visible = false
+		logPill.Visible = false
+		resultLayer.Visible = true
+		tween(resultLayer, 0.3, { BackgroundTransparency = 0.45 })
+
+		local panel = new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(560, 490),
+			BackgroundColor3 = D.panel,
+			ZIndex = 21,
+			Parent = resultLayer,
+		}, { corner(22), outline(5, D.edge) })
+		local panelScale = new("UIScale", { Scale = fit * 0.4, Parent = panel })
+		tween(panelScale, 0.35, { Scale = fit }, Enum.EasingStyle.Back)
+
+		-- en-tête coloré (violet : victoire ; rouge sombre : défaite)
+		local headTop = won and D.headerTop or Color3.fromRGB(215, 75, 85)
+		local headBottom = won and D.headerBottom or Color3.fromRGB(150, 35, 50)
+		local head = new("Frame", {
+			Size = UDim2.new(1, 0, 0, 64),
+			BackgroundColor3 = C.white,
+			ZIndex = 22,
+			Parent = panel,
+		}, { corner(22), UI.gradient(headTop, headBottom) })
+		new("Frame", { -- coins du bas de l'en-tête bien carrés
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, 0, 0, 22),
+			BackgroundColor3 = C.white,
+			BorderSizePixel = 0,
+			ZIndex = 22,
+			Parent = head,
+		}, { UI.gradient(headTop:Lerp(headBottom, 0.66), headBottom) })
+		new("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, 0, 0, 4),
+			BackgroundColor3 = D.edge,
+			BorderSizePixel = 0,
+			ZIndex = 23,
+			Parent = head,
 		})
-		local lines
+		label({
+			Position = UDim2.fromOffset(22, 0),
+			Size = UDim2.new(1, -44, 1, -4),
+			Text = (stage.boss and "👑 " or "") .. stage.name,
+			TextSize = 30,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Stroke = 3,
+			ZIndex = 24,
+			Parent = head,
+		})
+
+		-- carte vedette : rayons tournants, titre doré, dragon de tête
+		-- (le dégradé est sur un fond à part : sur le CanvasGroup, il teinterait tout son contenu)
+		local feature = new("CanvasGroup", {
+			Position = UDim2.fromOffset(18, 80),
+			Size = UDim2.new(1, -36, 0, 190),
+			BackgroundTransparency = 1,
+			ZIndex = 22,
+			Parent = panel,
+		}, { corner(18) })
+		new("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = C.white,
+			BorderSizePixel = 0,
+			Parent = feature,
+		}, {
+			corner(18),
+			UI.gradient(won and Color3.fromRGB(175, 95, 250) or Color3.fromRGB(110, 100, 135), won and Color3.fromRGB(105, 45, 205) or Color3.fromRGB(60, 55, 80)),
+		})
+		new("UIStroke", { Color = won and D.gold or D.edge, Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = feature })
+		resultRays = UI.rays(feature, won and Color3.fromRGB(255, 240, 200) or Color3.fromRGB(200, 200, 220), 10, won and 0.55 or 0.8)
+		resultRays.Position = UDim2.fromScale(0.25, 0.5)
+		resultRays.Size = UDim2.fromScale(1.1, 1.1)
+		-- le dragon qui a fini le combat (ou le premier de l'équipe)
+		local lead = active("player")
+		local preview = new("Frame", {
+			Position = UDim2.fromOffset(6, 6),
+			Size = UDim2.fromOffset(190, 178),
+			BackgroundTransparency = 1,
+			Parent = feature,
+		})
+		local leadModel = DragonBuilder.Build(lead.species, lead.level)
+		UI.viewport(preview, leadModel)
+		label({
+			Position = UDim2.fromOffset(200, 22),
+			Size = UDim2.new(1, -214, 0, 70),
+			Text = won and "VICTORY!" or "DEFEAT",
+			TextColor3 = won and D.gold or Color3.fromRGB(255, 120, 130),
+			Font = UI.TITLE_FONT,
+			TextScaled = true,
+			Stroke = 4,
+			Parent = feature,
+		})
+		local subtitle
 		if won then
-			Sfx.Play("fanfare")
-			if reward and (reward.gold or 0) > 0 then
-				lines = (reward.first and "First victory!\n" or "Rematch reward\n") .. "+" .. reward.gold .. " 💰   +" .. reward.xp .. " XP"
+			if reward and reward.first then
+				subtitle = "First victory! Next battle unlocked!"
+			elseif reward and (reward.gold or 0) > 0 then
+				subtitle = "Rematch reward collected."
 			elseif reward and reward.wait then
-				lines = "Already won!\nNext reward in " .. Config.FormatTime(reward.wait) .. "."
+				subtitle = "Already won! Next reward in " .. Config.FormatTime(reward.wait) .. "."
 			else
-				lines = "Well fought!"
+				subtitle = "Well fought!"
 			end
+		elseif turns >= Config.BattleMaxTurns then
+			subtitle = "Out of time! (" .. Config.BattleMaxTurns .. " turns)"
 		else
-			Sfx.Play("defeat")
-			if turns >= Config.BattleMaxTurns then
-				lines = "Out of time! (" .. Config.BattleMaxTurns .. " turns)\nFeed your dragons 🍖 and try again!"
-			else
-				lines = "Your team was defeated.\nFeed your dragons 🍖 and try again!"
-			end
+			subtitle = "Your team was defeated."
 		end
 		label({
-			Position = UDim2.fromOffset(20, 84),
-			Size = UDim2.new(1, -40, 0, 90),
-			Text = lines,
-			TextColor3 = C.text,
-			TextSize = 24,
+			Position = UDim2.fromOffset(200, 96),
+			Size = UDim2.new(1, -214, 0, 60),
+			Text = subtitle,
+			TextSize = 21,
 			TextWrapped = true,
-			ZIndex = 11,
-			Parent = resultFrame,
+			Stroke = 2,
+			Parent = feature,
 		})
-		local holder = new("Frame", {
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -18),
-			Size = UDim2.fromOffset(200, 54),
+
+		-- tuiles de récompense, ou conseil en cas de défaite
+		local tiles = new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 282),
+			Size = UDim2.new(1, -36, 0, 96),
 			BackgroundTransparency = 1,
-			ZIndex = 11,
-			Parent = resultFrame,
+			ZIndex = 22,
+			Parent = panel,
+		}, {
+			new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				Padding = UDim.new(0, 14),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
 		})
-		local button = UI.makeButton(holder, {
-			text = "Continue",
-			color = won and C.green or C.blue,
-			size = UDim2.fromScale(1, 1),
-			textSize = 24,
+		if won and reward and (reward.gold or 0) > 0 then
+			rewardTile(tiles, 1, "💰", "+" .. reward.gold, "Gold")
+			rewardTile(tiles, 2, "⭐", "+" .. reward.xp, "XP")
+		elseif won then
+			rewardTile(tiles, 1, "⏳", reward and reward.wait and Config.FormatTime(reward.wait) or "-", "Next reward")
+		else
+			local tip = new("Frame", {
+				Size = UDim2.new(1, 0, 1, 0),
+				BackgroundColor3 = D.tile,
+				BackgroundTransparency = 0.1,
+				Parent = tiles,
+			}, { corner(14), outline(3, D.edge) })
+			label({
+				Position = UDim2.fromOffset(16, 0),
+				Size = UDim2.new(1, -32, 1, 0),
+				Text = "💡 Feed your dragons 🍖 to make them stronger, and use skills that are super effective!",
+				TextSize = 19,
+				TextWrapped = true,
+				Stroke = 2,
+				Parent = tip,
+			})
+		end
+
+		UI.bigButton(panel, {
+			text = "CONTINUE",
+			anchor = Vector2.new(0.5, 1),
+			position = UDim2.new(0.5, 0, 1, -18),
+			size = UDim2.fromOffset(260, 62),
+			top = not won and Color3.fromRGB(110, 190, 255) or nil,
+			bottom = not won and Color3.fromRGB(40, 120, 230) or nil,
+			font = UI.TITLE_FONT,
+			textSize = 30,
 			onClick = function()
 				close(false, { winner = winner, reward = reward })
 			end,
 		})
-		button.ZIndex = 11
-		for _, d in button:GetDescendants() do
-			if d:IsA("GuiObject") then
-				d.ZIndex = 12
-			end
+		if won and reward and reward.first then
+			local first = UI.badge(panel, "FIRST WIN!", UI.RAINBOW, UDim2.fromOffset(150, 30))
+			first.Position = UDim2.new(0.5, 0, 1, -82)
+		end
+		if won then
+			Sfx.Play("fanfare")
+		else
+			Sfx.Play("defeat")
 		end
 	end
 
@@ -589,7 +928,8 @@ function Arena.Start(opts)
 			if ev.type == "attack" then
 				local actor = snap[ev.side].fighters[ev.index]
 				local targetSide = other(ev.side)
-				log((ev.side == "enemy" and "Enemy " or "") .. actor.name .. " used " .. ev.moveName .. "!")
+				log((ev.side == "enemy" and "Enemy " or "") .. actor.name .. " used " .. ev.moveName .. "!",
+					ev.side == "enemy" and Color3.fromRGB(255, 185, 185) or C.white)
 				local view = views[ev.side]
 				if view then
 					view.lungeAt = os.clock()
@@ -620,7 +960,7 @@ function Arena.Start(opts)
 				task.wait(0.6)
 			elseif ev.type == "faint" then
 				local f = snap[ev.side].fighters[ev.index]
-				log((ev.side == "enemy" and "Enemy " or "") .. f.name .. " fainted!", Color3.fromRGB(255, 160, 160))
+				log((ev.side == "enemy" and "Enemy " or "") .. f.name .. " fainted!", Color3.fromRGB(255, 150, 150))
 				local view = views[ev.side]
 				if view then
 					view.faintAt = os.clock()
@@ -645,7 +985,7 @@ function Arena.Start(opts)
 
 	local function applySnapshot(newSnap)
 		snap = newSnap
-		turnLabel.Text = "Turn " .. snap.turn .. " / " .. Config.BattleMaxTurns
+		turnText.Text = "Turn " .. snap.turn .. " / " .. Config.BattleMaxTurns
 		for _, side in ipairs({ "player", "enemy" }) do
 			for i, f in ipairs(snap[side].fighters) do
 				setCardHp(side, i, f.hp, true)
@@ -691,9 +1031,99 @@ function Arena.Start(opts)
 		end
 	end
 
+	-- Carte d'un coup (style cartes de boutique) : dégradé, rayures, icône dans un cercle,
+	-- badge d'efficacité, dégâts estimés, voile de recharge
+	local function moveCard(order, move, me, foe, canAct)
+		local info = move.element and Config.Elements[move.element]
+		local top = info and lighter(info.color, 0.2) or STRIKE_TOP
+		local bottom = info and darker(info.color, 0.3) or STRIKE_BOTTOM
+		local cd = me.cooldowns[move.id] or 0
+		local usable = canAct and cd <= 0
+		local button = new("TextButton", {
+			Size = UDim2.fromOffset(196, 96),
+			BackgroundColor3 = C.white,
+			AutoButtonColor = false,
+			Text = "",
+			LayoutOrder = order,
+			Parent = movePanel,
+		}, { corner(16), outline(4, D.edge), UI.gradient(top, bottom) })
+		UI.stripes(button, 16)
+		local circle = new("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 10, 0.5, 4),
+			Size = UDim2.fromOffset(56, 56),
+			BackgroundColor3 = C.white,
+			BackgroundTransparency = 0.55,
+			Parent = button,
+		}, { corner(28) })
+		label({
+			Size = UDim2.fromScale(1, 1),
+			Text = info and info.emoji or "⚔️",
+			TextScaled = true,
+			Parent = circle,
+		})
+		new("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9), PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9), Parent = circle })
+		label({
+			Position = UDim2.fromOffset(72, 14),
+			Size = UDim2.new(1, -80, 0, 40),
+			Text = move.name,
+			TextSize = 19,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Stroke = 2,
+			Parent = button,
+		})
+		local eff = Battle.Effectiveness(move, foe)
+		local dmg = math.floor(Battle.BaseDamage(me, move, foe) + 0.5)
+		UI.pill({
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -8, 1, -8),
+			Size = UDim2.fromOffset(100, 26),
+			Text = "≈" .. dmg .. " dmg",
+			TextSize = 15,
+			Color = D.edge,
+			Transparency = 0.35,
+			StrokeThickness = 2,
+			Parent = button,
+		})
+		if eff > 1.01 then
+			local b = UI.badge(button, "SUPER EFFECTIVE", { Color3.fromRGB(255, 205, 60), Color3.fromRGB(255, 115, 40) }, UDim2.fromOffset(150, 24))
+			b.Position = UDim2.new(0.5, 0, 0, 0)
+		elseif eff < 0.99 then
+			local b = UI.badge(button, "WEAK", { Color3.fromRGB(160, 165, 185), Color3.fromRGB(100, 105, 130) }, UDim2.fromOffset(80, 24))
+			b.Position = UDim2.new(0.5, 0, 0, 0)
+		end
+		if not usable then
+			local veil = new("Frame", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Color3.fromRGB(10, 10, 20),
+				BackgroundTransparency = cd > 0 and 0.3 or 0.55,
+				ZIndex = 8,
+				Parent = button,
+			}, { corner(16) })
+			if cd > 0 then
+				label({
+					Size = UDim2.fromScale(1, 1),
+					Text = "⏳ " .. cd,
+					Font = UI.TITLE_FONT,
+					TextSize = 34,
+					Stroke = 3,
+					ZIndex = 9,
+					Parent = veil,
+				})
+			end
+		else
+			UI.bounce(button)
+			button.Activated:Connect(function()
+				doMove(move.id)
+			end)
+		end
+	end
+
 	local runConfirm = false
+	local runButton, runText
 	refreshMoves = function()
-		for _, c in moveBar:GetChildren() do
+		for _, c in movePanel:GetChildren() do
 			if c:IsA("GuiObject") then
 				c:Destroy()
 			end
@@ -704,72 +1134,75 @@ function Arena.Start(opts)
 		local me, foe = active("player"), active("enemy")
 		local canAct = not busy and not auto
 		for i, move in ipairs(Battle.MovesFor(me.species)) do
-			local cd = me.cooldowns[move.id] or 0
-			local emoji = move.element and Config.Elements[move.element].emoji or "⚔️"
-			local hint
-			if cd > 0 then
-				hint = '<font color="#FFE08A">⏳ ' .. cd .. " turn" .. (cd > 1 and "s" or "") .. "</font>"
-			else
-				local eff = Battle.Effectiveness(move, foe)
-				local dmg = math.floor(Battle.BaseDamage(me, move, foe) + 0.5)
-				local color = eff > 1.01 and "#B8FF8A" or (eff < 0.99 and "#FFB0B0" or "#FFFFFF")
-				hint = '<font color="' .. color .. '">≈' .. dmg .. " dmg" .. (eff > 1.01 and " ▲" or (eff < 0.99 and " ▼" or "")) .. "</font>"
-			end
-			local info = move.element and Config.Elements[move.element]
-			local _, text = UI.makeButton(moveBar, {
-				text = emoji .. " " .. move.name .. "\n" .. hint,
-				color = info and info.color:Lerp(C.outline, 0.1) or C.orange,
-				enabled = canAct and cd <= 0,
-				width = 190,
-				height = 64,
-				textSize = 19,
-				order = i,
-				onClick = function()
-					doMove(move.id)
-				end,
-			})
-			text.RichText = true
+			moveCard(i, move, me, foe, canAct)
 		end
-		UI.makeButton(moveBar, {
-			text = auto and "🤖 Auto: ON" or "🤖 Auto",
-			color = auto and C.green or C.purple,
-			width = 130,
-			height = 64,
-			textSize = 20,
-			order = 50,
-			onClick = function()
-				auto = not auto
-				refreshMoves()
-				if auto then
-					doMove(Battle.BestMove(active("player"), active("enemy")).id)
-				end
-			end,
+		-- interrupteur Auto
+		local autoButton = new("TextButton", {
+			Size = UDim2.fromOffset(120, 96),
+			BackgroundColor3 = C.white,
+			AutoButtonColor = false,
+			Text = "",
+			LayoutOrder = 50,
+			Parent = movePanel,
+		}, {
+			corner(16),
+			outline(4, D.edge),
+			UI.gradient(auto and D.limeTop or Color3.fromRGB(190, 130, 255), auto and D.limeBottom or Color3.fromRGB(120, 60, 215)),
 		})
-		UI.makeButton(moveBar, {
-			text = runConfirm and "Give up?" or "🏃 Run",
-			color = C.red,
-			width = 110,
-			height = 64,
-			textSize = 20,
-			enabled = not busy,
-			order = 51,
-			onClick = function()
-				if not runConfirm then
-					runConfirm = true
-					refreshMoves()
-					task.delay(3, function()
-						if runConfirm and not closing then
-							runConfirm = false
-							refreshMoves()
-						end
-					end)
-					return
-				end
-				opts.forfeit()
-				close(false, { forfeit = true })
-			end,
+		UI.stripes(autoButton, 16)
+		label({ Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 40), Text = "🤖", TextScaled = true, Parent = autoButton })
+		UI.pill({
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -10),
+			Size = UDim2.fromOffset(96, 28),
+			Text = auto and "AUTO ON" or "AUTO",
+			TextSize = 16,
+			Color = D.edge,
+			Transparency = 0.3,
+			StrokeThickness = 2,
+			Parent = autoButton,
 		})
+		UI.bounce(autoButton)
+		autoButton.Activated:Connect(function()
+			auto = not auto
+			refreshMoves()
+			if auto then
+				doMove(Battle.BestMove(active("player"), active("enemy")).id)
+			end
+		end)
+		if runButton then
+			runButton.BackgroundTransparency = busy and 0.4 or 0
+		end
 	end
+
+	-- Bouton de fuite : gros bouton rouge carré en haut à droite (sous la fenêtre ennemie), à confirmer
+	runButton, runText = UI.bigButton(root, {
+		text = "🏃 RUN",
+		anchor = Vector2.new(1, 1),
+		position = UDim2.new(1, -18, 1, -16),
+		size = UDim2.fromOffset(150, 64),
+		top = Color3.fromRGB(255, 110, 100),
+		bottom = Color3.fromRGB(205, 40, 45),
+		textSize = 24,
+		onClick = function()
+			if busy or closing then
+				return
+			end
+			if not runConfirm then
+				runConfirm = true
+				runText.Text = "SURE?"
+				task.delay(3, function()
+					if runConfirm and not closing then
+						runConfirm = false
+						runText.Text = "🏃 RUN"
+					end
+				end)
+				return
+			end
+			opts.forfeit()
+			close(false, { forfeit = true })
+		end,
+	})
 
 	------------------------------------------------------------------
 	-- Mise en place et boucle d'animation
@@ -778,10 +1211,14 @@ function Arena.Start(opts)
 	buildView("enemy", active("enemy"))
 	applySnapshot(snap)
 	refreshMoves()
-	log("A wild battle begins!")
+	log(stage.boss and "A boss appears! Choose your move." or "The battle begins! Choose your move.")
+	versus()
 
+	local last = os.clock()
 	conn = RunService.PreRender:Connect(function()
 		local t = os.clock()
+		local dt = math.min(t - last, 0.1)
+		last = t
 		for _, view in views do
 			poseView(view, t)
 		end
@@ -796,6 +1233,22 @@ function Arena.Start(opts)
 				p.part.CFrame = CFrame.new(pos)
 				p.part.Size = Vector3.one * (1.2 + 0.6 * math.sin(u * math.pi))
 			end
+		end
+		skyRays.Rotation += dt * 4
+		if resultRays then
+			resultRays.Rotation += dt * 18
+		end
+		for _, c in clouds do
+			c.x += c.speed * dt
+			if c.x > 1.2 then
+				c.x = -0.2
+			end
+			c.frame.Position = UDim2.fromScale(c.x, c.y)
+		end
+		-- anneaux des socles qui pulsent doucement
+		local pulse = 0.2 + 0.15 * math.sin(t * 3)
+		for _, ring in rings do
+			ring.Transparency = pulse
 		end
 	end)
 end

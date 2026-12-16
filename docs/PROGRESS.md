@@ -15,6 +15,17 @@ Choix de l'utilisateur : PvE d'abord ; le joueur choisit ses coups (avec un bout
   - « Super effective! » : Magic Glows Soft Clusters Of Chiming Hits 1 (9116394545) ;
   - K.O. : Body Falls 4 (9113479620) ; défaite : Loser Sting 1 (APM, 1839846554) ; victoire : le jingle de l'éclosion.
   - Testé en Play : les 9 sons se chargent ; combat perdu exprès (un Emberwing niveau 1 contre le combat 2) : souffle → coup + explosion (+ cristallin si super efficace), élan → coup, K.O., jingle de défaite, dans l'ordre ✅. Corrigé au passage : la défaite « Out of time! » lisait le nombre de tours avant le dernier tour.
+- **Interface de l'arène** (polish, d'après `idees/UI 2.png` et `UI3.png`, style « boutique de simulateur ») :
+  - nouvelles briques dans `UI.luau` : palette `UI.D` (fenêtres bleu nuit, en-tête violet, or, vert pomme), `gradient`, `stripes` (rayures diagonales), `rays` (rayons de soleil), `pill` (pastille sombre), `badge` (dégradé, `UI.RAINBOW`), `bigButton` (gros bouton vert à reflet) ;
+  - fond : ciel en dégradé, grands rayons qui tournent lentement, nuages qui défilent ; mise en page à l'échelle de l'écran (hauteur de référence 820 px) ;
+  - en-tête violet à rayures avec le nom du combat (doré pour un boss), badge « BATTLE N » ou « 👑 BOSS BATTLE N » arc-en-ciel, pastille « Turn x / 30 » ;
+  - fenêtres d'équipe bleu nuit : pastille de titre, tuiles avec pastille d'élément en dégradé, « Lv N », barre de PV vert → jaune → rouge en dégradé ; dragon actif cerclé d'or, dragon K.O. voilé avec 💀 ;
+  - scène 3D : île flottante (herbe, bord de terre, dessous rocheux), rochers et cristaux néon de la couleur de l'élément du boss, socles de pierre avec un anneau lumineux de la couleur du dragon posé dessus (pulse doucement) ; « VS » au début du combat ;
+  - coups en cartes de boutique (dégradé de l'élément, rayures, icône dans un cercle clair, pastille « ≈N dmg », badge « SUPER EFFECTIVE » ou « WEAK », voile « ⏳ N » en recharge) ; carte Auto (verte quand active) ; gros bouton rouge 🏃 RUN à confirmer (« SURE? ») ;
+  - dégâts en gros chiffres (dorés si super efficace) avec badge d'efficacité ;
+  - fin : fenêtre à en-tête violet (victoire) ou rouge (défaite), carte vedette à rayons tournants avec le dragon, « VICTORY! » doré, tuiles 💰 / ⭐ (ou ⏳ délai), badge « FIRST WIN! », conseil en cas de défaite, gros bouton CONTINUE.
+  - Testé en Play : combat 1 gagné en Auto (rematch, puis récompense en attente), combat 2 perdu exprès avec un Emberwing niveau 1, fermeture par CONTINUE et retour au menu ✅ ; console propre. Corrigé pendant le test : un `UIGradient` posé sur un `CanvasGroup` teinte tout son contenu (rayons invisibles, titre orangé) ; le dégradé est passé sur un fond à part.
+  - **Note test MCP** : les clics se font aux coordonnées `AbsolutePosition` ; la capture d'écran inclut la barre du haut (environ 58 px plus bas) et est réduite d'environ 1,69×.
 
 ## 2026-12-16 : phases 3 et 4 terminées
 - **Phase 3 close :** les 17 espèces ont leur modèle Blender animé (ailes, tête, pattes, queue, orbite d'Arcanis). Marche et attaque viendront avec le combat.

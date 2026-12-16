@@ -156,6 +156,184 @@ function UI.viewport(parent, model)
 	return vf
 end
 
+----------------------------------------------------------------------
+-- Style « boutique de simulateur » (idees/UI 2.png) : fenêtres bleu nuit, en-tête violet,
+-- cartes en dégradé à rayures, pastilles sombres, badges en dégradé, gros boutons vert pomme.
+----------------------------------------------------------------------
+
+local D = {
+	panel = Color3.fromRGB(30, 32, 52), -- fond des fenêtres
+	tile = Color3.fromRGB(48, 50, 80), -- tuiles intérieures
+	edge = Color3.fromRGB(14, 14, 24), -- contours
+	headerTop = Color3.fromRGB(160, 100, 245),
+	headerBottom = Color3.fromRGB(115, 60, 210),
+	gold = Color3.fromRGB(255, 222, 50),
+	limeTop = Color3.fromRGB(165, 245, 80),
+	limeBottom = Color3.fromRGB(70, 200, 40),
+}
+UI.D = D
+
+-- Dégradé vertical (haut → bas)
+function UI.gradient(top, bottom, rotation)
+	return new("UIGradient", { Rotation = rotation or 90, Color = ColorSequence.new(top, bottom) })
+end
+
+-- Rayures diagonales claires par-dessus une carte (texture des cartes de boutique)
+local STRIPES = (function()
+	local kps = { NumberSequenceKeypoint.new(0, 1) }
+	local n = 4
+	for i = 0, n - 1 do
+		local a = (i + 0.35) / n
+		local b = (i + 0.65) / n
+		table.insert(kps, NumberSequenceKeypoint.new(a, 1))
+		table.insert(kps, NumberSequenceKeypoint.new(a + 0.001, 0.86))
+		table.insert(kps, NumberSequenceKeypoint.new(b, 0.86))
+		table.insert(kps, NumberSequenceKeypoint.new(b + 0.001, 1))
+	end
+	table.insert(kps, NumberSequenceKeypoint.new(1, 1))
+	return NumberSequence.new(kps)
+end)()
+function UI.stripes(parent, radius)
+	return new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Parent = parent,
+	}, { UI.corner(radius or 14), new("UIGradient", { Rotation = 35, Transparency = STRIPES }) })
+end
+
+-- Rayons de soleil tournants (à faire tourner par l'appelant via .Rotation) ; à mettre dans un
+-- CanvasGroup pour qu'ils restent dans la carte
+function UI.rays(parent, color, count, alpha)
+	local holder = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.6, 1.6),
+		SizeConstraint = Enum.SizeConstraint.RelativeXX,
+		BackgroundTransparency = 1,
+		Parent = parent,
+	})
+	count = count or 10
+	for i = 1, count do
+		new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.09, 1),
+			Rotation = i * 180 / count,
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			Parent = holder,
+		}, {
+			new("UIGradient", {
+				Rotation = 90,
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(0.5, alpha or 0.7),
+					NumberSequenceKeypoint.new(1, 1),
+				}),
+			}),
+		})
+	end
+	return holder
+end
+
+-- Pastille sombre avec texte (titres de section, minuteurs, « Lv 5 »)
+function UI.pill(props)
+	local text = props.Text
+	props.Text = nil
+	local frame = new("Frame", {
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
+		Position = props.Position or UDim2.new(),
+		Size = props.Size or UDim2.fromOffset(120, 30),
+		BackgroundColor3 = props.Color or D.tile,
+		BackgroundTransparency = props.Transparency or 0.15,
+		LayoutOrder = props.LayoutOrder or 0,
+		ZIndex = props.ZIndex or 1,
+		Parent = props.Parent,
+	}, { UI.corner(100), UI.outline(props.StrokeThickness or 3, D.edge) })
+	local lbl = label({
+		Size = UDim2.fromScale(1, 1),
+		Text = text,
+		TextSize = props.TextSize or 18,
+		TextColor3 = props.TextColor3 or C.white,
+		Font = props.Font,
+		Stroke = 2,
+		ZIndex = (props.ZIndex or 1) + 1,
+		Parent = frame,
+	})
+	return frame, lbl
+end
+
+-- Badge en dégradé (« Good Value », « 78% OFF! ») ; colors : liste de 2 couleurs ou plus
+function UI.badge(parent, text, colors, size)
+	local keypoints = {}
+	for i, c in ipairs(colors) do
+		table.insert(keypoints, ColorSequenceKeypoint.new((i - 1) / math.max(1, #colors - 1), c))
+	end
+	local frame = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = size or UDim2.fromOffset(150, 28),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Parent = parent,
+	}, {
+		UI.corner(100),
+		UI.outline(3, D.edge),
+		new("UIGradient", { Color = ColorSequence.new(keypoints) }),
+	})
+	label({ Size = UDim2.fromScale(1, 1), Text = text, TextSize = 16, Stroke = 2, ZIndex = 2, Parent = frame })
+	return frame
+end
+UI.RAINBOW = {
+	Color3.fromRGB(255, 90, 90),
+	Color3.fromRGB(255, 190, 60),
+	Color3.fromRGB(120, 230, 90),
+	Color3.fromRGB(80, 180, 255),
+	Color3.fromRGB(200, 110, 255),
+}
+
+-- Gros bouton vert pomme (ou d'une autre couleur : spec.top / spec.bottom)
+function UI.bigButton(parent, spec)
+	local enabled = spec.enabled ~= false
+	local top = enabled and (spec.top or D.limeTop) or Color3.fromRGB(150, 150, 165)
+	local bottom = enabled and (spec.bottom or D.limeBottom) or Color3.fromRGB(105, 105, 120)
+	local button = new("TextButton", {
+		AnchorPoint = spec.anchor or Vector2.zero,
+		Position = spec.position or UDim2.new(),
+		Size = spec.size or UDim2.fromOffset(200, 60),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		AutoButtonColor = false,
+		Text = "",
+		LayoutOrder = spec.order or 0,
+		Parent = parent,
+	}, { UI.corner(16), UI.outline(4, D.edge), UI.gradient(top, bottom) })
+	-- reflet clair en haut du bouton
+	new("Frame", {
+		Position = UDim2.new(0, 6, 0, 4),
+		Size = UDim2.new(1, -12, 0.32, 0),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.78,
+		BorderSizePixel = 0,
+		Parent = button,
+	}, { UI.corner(12) })
+	local text = label({
+		Size = UDim2.fromScale(1, 1),
+		Text = spec.text,
+		Font = spec.font or UI.FONT,
+		TextSize = spec.textSize or 26,
+		Stroke = 3,
+		Parent = button,
+	})
+	if enabled then
+		UI.bounce(button)
+	end
+	button.Activated:Connect(function()
+		if enabled and spec.onClick then
+			spec.onClick(button, text)
+		end
+	end)
+	return button, text
+end
+
 function UI.fmtNum(n)
 	if n == math.floor(n) then
 		return tostring(n)
