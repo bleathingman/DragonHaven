@@ -227,9 +227,24 @@ function DataService.Sanitize(data)
 	end
 	if type(data.breeding) == "table" and Config.Dragons[data.breeding.species] then
 		data.breeding.readyAt = num(data.breeding.readyAt, 0)
+		-- parents (pour l'historique) : absents des croisements lancés avant leur ajout
+		if not (Config.Dragons[data.breeding.a] and Config.Dragons[data.breeding.b]) then
+			data.breeding.a, data.breeding.b = nil, nil
+		end
 	else
 		data.breeding = nil
 	end
+	-- Historique des croisements : entrées valides seulement, les plus récentes gardées
+	local history = {}
+	for _, h in ipairs(data.breedHistory) do
+		if type(h) == "table" and Config.Dragons[h.a] and Config.Dragons[h.b] and Config.Dragons[h.result] then
+			table.insert(history, { a = h.a, b = h.b, result = h.result, at = num(h.at, 0), new = h.new == true })
+		end
+	end
+	while #history > Config.BreedHistoryMax do
+		table.remove(history, 1)
+	end
+	data.breedHistory = history
 	-- Habitat incompatible (élément) ou trop plein (capacité) : le dragon en trop est sorti, puis relogé
 	-- ci-dessous comme un dragon sans habitat. HabitatDragons donne un ordre stable (identifiants triés).
 	for bid, b in pairs(data.buildings) do

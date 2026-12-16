@@ -1,6 +1,7 @@
 -- Dragon Haven : animation d'éclosion plein écran (client, purement visuelle).
 -- Hatch.Play(species) est appelé après la réussite de l'action serveur "placeEgg" :
 -- l'œuf tremble, se fissure, flash, la coquille s'ouvre et le dragon apparaît avec son nom.
+-- (avec sons : craquements à chaque secousse, scintillement à l'ouverture, jingle à la révélation)
 -- Rien n'est envoyé au serveur ici : l'éclosion elle-même est déjà validée côté serveur.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -12,6 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local DragonBuilder = require(Shared:WaitForChild("DragonBuilder"))
 local EggEffects = require(Shared:WaitForChild("EggEffects"))
 local UI = require(script.Parent:WaitForChild("UI"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local new, C = UI.new, UI.C
 
@@ -250,6 +252,7 @@ function Hatch.Play(species, onDone)
 	local t0 = os.clock()
 	local last = t0
 	local cracked, opened, revealed, closing = false, false, false, false
+	local nextBurst = 1 -- prochaine rafale de secousses (son de craquement à chaque rafale)
 	local top, bottom
 	local top0, bottom0 = CFrame.identity, CFrame.identity
 	local conn
@@ -291,6 +294,10 @@ function Hatch.Play(species, onDone)
 
 		if not opened then
 			-- l'œuf bascule autour de sa base
+			if BURSTS[nextBurst] and t >= BURSTS[nextBurst][1] then
+				Sfx.Play("crack", 0.9 + 0.12 * (nextBurst - 1)) -- de plus en plus aigu
+				nextBurst += 1
+			end
 			local a = shakeAngle(t)
 			local hop = (t > BURSTS[3][1]) and math.abs(math.sin(t * 19)) * 0.08 or 0
 			egg:PivotTo(CFrame.new(0, floorY + hop, 0) * CFrame.Angles(0, 0, a) * CFrame.new(0, -floorY, 0))
@@ -300,6 +307,8 @@ function Hatch.Play(species, onDone)
 			end
 			if t >= OPEN_AT then
 				opened = true
+				Sfx.Play("crack", 1.25)
+				Sfx.Play("twinkle")
 				flash.BackgroundTransparency = 0
 				tween(flash, 0.7, { BackgroundTransparency = 1 })
 				egg:PivotTo(CFrame.identity)
@@ -355,6 +364,7 @@ function Hatch.Play(species, onDone)
 
 			if not revealed and u >= 0.55 then
 				revealed = true
+				Sfx.Play("fanfare")
 				title.Visible, sub.Visible, okHolder.Visible = true, true, true
 				tween(titleScale, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
 			end
@@ -593,6 +603,7 @@ function Hatch.Evolve(species, level, displayName, onDone)
 			end
 			if t >= SWAP_AT then
 				swapped = true
+				Sfx.Play("twinkle", 1.1)
 				flash.BackgroundTransparency = 0
 				tween(flash, 0.8, { BackgroundTransparency = 1 })
 				before:Destroy()
@@ -609,6 +620,7 @@ function Hatch.Evolve(species, level, displayName, onDone)
 			after:PivotTo(afterPivot * CFrame.Angles(0, math.rad(-25) + math.sin(u * 1.1) * math.rad(12), 0))
 			if not revealed and u >= 0.5 then
 				revealed = true
+				Sfx.Play("fanfare")
 				title.Visible, sub.Visible, okHolder.Visible = true, true, true
 				tween(titleScale, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
 			end

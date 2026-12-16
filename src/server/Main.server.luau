@@ -34,7 +34,7 @@ local function clientView(data)
 		return data
 	end
 	local view = table.clone(data)
-	view.breeding = { readyAt = data.breeding.readyAt }
+	view.breeding = { readyAt = data.breeding.readyAt, a = data.breeding.a, b = data.breeding.b }
 	return view
 end
 

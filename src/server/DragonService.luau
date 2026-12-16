@@ -255,7 +255,8 @@ function Actions.breed(player, prof, t, idA, idB)
 			break
 		end
 	end
-	data.breeding = { species = result, readyAt = t + Config.Dragons[result].breedTime }
+	-- parents gardés pour l'historique (le client les voit ; seul le résultat reste caché)
+	data.breeding = { species = result, readyAt = t + Config.Dragons[result].breedTime, a = a.species, b = b.species }
 	Progression.AddXp(player, data, 10)
 	PlotService.RenderSanctuary(player, data, t)
 	return true, "Breeding started! 💞"
@@ -276,9 +277,16 @@ function Actions.collectBreed(player, prof, t)
 	local def = Config.Dragons[br.species]
 	addEgg(data, br.species, t + def.hatchTime, "breeding")
 	data.breeding = nil
+	-- historique des croisements (les plus récents à la fin) ; « new » : espèce jamais obtenue avant
+	if br.a and br.b then
+		table.insert(data.breedHistory, { a = br.a, b = br.b, result = br.species, at = t, new = data.book[br.species] == nil })
+		while #data.breedHistory > Config.BreedHistoryMax do
+			table.remove(data.breedHistory, 1)
+		end
+	end
 	PlotService.RenderSanctuary(player, data, t)
 	PlotService.RenderHatchery(player, data, t)
-	return true, "It's a " .. def.name .. " egg! It went to your hatchery."
+	return true, "It's " .. Config.WithArticle(def.name) .. " egg! It went to your hatchery."
 end
 
 return DragonService

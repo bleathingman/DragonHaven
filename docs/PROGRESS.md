@@ -1,5 +1,16 @@
 # Avancement
 
+## 2026-12-16 : phases 3 et 4 terminées
+- **Phase 3 close :** les 17 espèces ont leur modèle Blender animé (ailes, tête, pattes, queue, orbite d'Arcanis). Marche et attaque viendront avec le combat.
+- **Sons d'éclosion et d'évolution** (`src/client/Sfx.luau`, API Audio : AudioPlayer → Wire → AudioDeviceOutput) :
+  - craquement à chaque rafale de secousses, de plus en plus aigu (« Crack Egg Crunchy 11 », ProSoundEffects) ;
+  - scintillement à l'ouverture de l'œuf et au changement de stade (« Pixie Dust Twinkles 2 », ProSoundEffects) ;
+  - jingle à l'apparition du dragon (« Spinning Around (b) », APM Music, 5,4 s) ;
+  - sons gratuits des partenaires sous licence Roblox ; les envois de particuliers, souvent copiés d'autres jeux, sont écartés.
+- **Historique des croisements :** les parents sont gardés dans `breeding` (`a`, `b`, visibles par le client, le résultat reste caché) ; à la récolte, une entrée `{ a, b, result, at, new }` s'ajoute à `breedHistory` (10 au plus, `Config.BreedHistoryMax`). Le sanctuaire affiche « 📜 Recent breedings » et les parents de l'œuf en cours.
+- Message de récolte : « It's an Emberwing egg » (article corrigé).
+- **Testé en Play :** les 3 sons se chargent (1,0 s, 4,6 s, 5,4 s) et partent aux bons moments de l'animation ; croisement Emberwing × Emberwing (le client ne voit pas l'espèce), récolte, historique affiché dans le sanctuaire ✅. Save de test : un œuf d'Emberwing de plus dans la couveuse (2/3) ; l'habitat Feu est plein.
+
 ## 2026-12-15 (soir) : îles flottantes, relecture du code, croisement payant
 - **Îles flottantes** (dans la place, sauvegardée par l'utilisateur) :
   - l'océan et le sable du terrain sont supprimés, ainsi que les plages `Sand` des îles ;

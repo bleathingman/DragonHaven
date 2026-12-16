@@ -56,6 +56,7 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   EggIdle          Flottement et fissures des œufs posés sur les îles.
   IslandLabels     Textes et comptes à rebours des panneaux d'île, d'après leurs attributs.
   Hatch            Animations d'éclosion et d'évolution.
+  Sfx              Sons d'interface 2D (AudioPlayer → Wire → AudioDeviceOutput), sons sous licence Roblox.
 
 Workspace/DragonHaven/
   Hub/        Île centrale : point d'apparition, statue
@@ -113,7 +114,8 @@ data = {
                            source, born } },     -- starter | shop | breeding | legacy ; heure serveur d'éclosion
   eggs      = { { id, species, readyAt, source } },  -- éclosoir, 3 max ; id stable (le client désigne l'œuf par lui)
   book      = { ["<espèce>"] = { at, via, count } }, -- livre des dragons : découverte, origine, nombre éclos
-  breeding  = { species, readyAt } | nil,        -- résultat tiré au lancement, révélé à la récupération (species jamais envoyé au client)
+  breeding  = { species, readyAt, a, b } | nil,  -- résultat tiré au lancement, révélé à la récupération (species jamais envoyé au client) ; a, b = espèces des parents
+  breedHistory = { { a, b, result, at, new } }, -- 10 derniers croisements récoltés (Config.BreedHistoryMax)
   expansions = { ["<zone id>"] = true },
 }
 ```

@@ -8,6 +8,7 @@ Config.MaxLevel = 10
 Config.HatcheryCapacity = 3
 Config.BreedMinLevel = 3
 Config.BreedFoodCost = 50 -- 🍖 payés au lancement d'un croisement (sinon croiser rapporte plus que produire)
+Config.BreedHistoryMax = 10 -- croisements gardés dans l'historique du sanctuaire
 Config.FarmCost = 60
 Config.StartGold = 300
 Config.StartFood = 30
@@ -563,6 +564,7 @@ function Config.NewData()
 			["1"] = { species = "Emberwing", level = 1, habitat = "1", source = "starter", born = 0 },
 		},
 		eggs = {},
+		breedHistory = {}, -- derniers croisements récoltés : { a, b, result, at, new }
 		expansions = {},
 		book = {
 			Emberwing = { at = 0, via = "starter", count = 1 },

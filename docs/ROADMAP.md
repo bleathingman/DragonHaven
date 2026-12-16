@@ -26,7 +26,7 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Découpage en services, Rojo + Git
 - ⬜ Minuteurs de construction et d'amélioration (reporté)
 
-## Phase 3 : collection (🟡 en cours)
+## Phase 3 : collection ✅
 - ✅ Tout le jeu en anglais, sauvegardes migrées (v3)
 - ✅ 10 éléments (table d'efficacité prête pour le combat), 6 raretés, 10 espèces de base + 7 hybrides conservés
 - ✅ Inventaire des dragons et fiche détaillée : stats, description, stade, origine, date d'éclosion
@@ -34,14 +34,14 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Livre des dragons : espèces découvertes et silhouettes, progression, fiche par espèce avec les 3 stades
 - ✅ Nourrissage, niveaux 1 à 10, stades bébé / juvénile / adulte (proportions du modèle), animation d'évolution
 - ✅ Habitats des 6 nouveaux éléments (déblocage par niveau joueur)
-- ⬜ Modèles Blender par espèce, en pièces séparées (corps, tête, ailes, queue…), un FBX par espèce
-- ⬜ Animations procédurales par pièce : battement d'ailes, idle, vol, et plus tard marche et attaque
+- ✅ Modèles Blender des 17 espèces, en pièces séparées (corps, tête, ailes, queue…), un FBX par espèce
+- ✅ Animations procédurales par pièce : battement d'ailes, tête, pattes, queue, vol sur place, éléments en orbite (Arcanis). Marche et attaque : avec le combat (phase 5)
 
-## Phase 4 : croisement et œufs
+## Phase 4 : croisement et œufs ✅
 - ✅ Sanctuaire, choix des parents, probabilités, timers serveur
 - ✅ Éclosoir et timers d'incubation
-- 🟡 Animation d'éclosion : œuf fissuré, secousses, ouverture, apparition du dragon (le son reste à faire)
-- ⬜ Historique des croisements, coût du croisement
+- ✅ Animation d'éclosion : œuf fissuré, secousses, ouverture, apparition du dragon, sons (craquements, scintillement, jingle)
+- ✅ Historique des 10 derniers croisements (parents, résultat, date, nouvelle espèce) ; coût du croisement : 50 🍖
 
 ## Phase 5 : combat
 - ⬜ Équipes de 3, tour par tour, table d'efficacité des éléments, capacités, PNJ
@@ -59,5 +59,4 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ⬜ Sons, tutoriel, optimisation mobile, audit sécurité, tests de persistance en jeu publié
 
 ## Prochaine étape recommandée
-1. Phase 3, suite : Emberwing modélisé dans Blender comme référence (comme l'Ember Egg), à valider, puis les 9 autres espèces.
-2. Animations procédurales des pièces (ailes, queue, tête) dans le client.
+1. Phase 5 : combat. Proposition de conception à valider avant de coder (voir PROGRESS).

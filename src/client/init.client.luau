@@ -1320,15 +1320,40 @@ end
 
 local breedSelection = {}
 
+-- Derniers croisements (les plus récents d'abord) : parents, résultat, date
+local function breedHistorySection()
+	local history = state.breedHistory
+	if type(history) ~= "table" or #history == 0 then
+		return
+	end
+	addText("📜 Recent breedings", C.text, 20)
+	for i = #history, 1, -1 do
+		local h = history[i]
+		local def = Config.Dragons[h.result]
+		local a, b = Config.Dragons[h.a], Config.Dragons[h.b]
+		if def and a and b then
+			addRow({
+				title = def.name .. (h.new and "  ✨ New!" or ""),
+				subtitle = a.name .. " + " .. b.name .. " · " .. os.date("%b %d, %H:%M", math.floor(h.at)),
+				color = (Config.DragonColors(h.result)),
+				model = dragonModel(h.result, 1),
+			})
+		end
+	end
+end
+
 local function breedView()
 	local br = state.breeding
 	if br then
 		local readyAt = br.readyAt
+		-- parents affichés avant le compte à rebours (le résultat, lui, reste secret)
+		local parents = (br.a and br.b and Config.Dragons[br.a] and Config.Dragons[br.b])
+			and (Config.Dragons[br.a].name .. " + " .. Config.Dragons[br.b].name .. " · ") or ""
 		addRow({
 			title = "Mystery egg",
 			subtitle = function()
 				local left = readyAt - now()
-				return left > 0 and ("Ready in " .. Config.FormatTime(left)) or "Ready! Collect it."
+				return parents .. (left > 0 and ("Ready in " .. Config.FormatTime(left)) or "Ready! Collect it.")
 			end,
 			color = C.purple,
 			model = eggModel(nil),
@@ -1344,6 +1369,7 @@ local function breedView()
 			},
 		})
 		addText("One breeding at a time. The egg will go to your hatchery.")
+		breedHistorySection()
 		return
 	end
 
@@ -1414,6 +1440,7 @@ local function breedView()
 			},
 		})
 	end
+	breedHistorySection()
 end
 
 local function openShop()
