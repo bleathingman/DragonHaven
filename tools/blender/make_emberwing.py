@@ -224,6 +224,9 @@ for o in parts:
         select_only(o)
         bpy.ops.object.transform_apply(location=True)
         o.location = rig["Head"]
+        # les pièces nées d'un ellipsoïde orienté (yeux, pupilles) sont en mode QUATERNION :
+        # sans ce retour en XYZ, rotation_euler ne les tournerait pas avec le reste de la tête
+        o.rotation_mode = "XYZ"
         o.rotation_euler = (0, 0, math.radians(-16))
 render_previews("Emberwing", out, (0.05, 0.0, 0.7), [
     ("preview", (2.8, 3.4, 1.9)),
