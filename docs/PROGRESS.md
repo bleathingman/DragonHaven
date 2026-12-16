@@ -27,7 +27,10 @@
 - **Les 10 espèces de base ont leur modèle Blender** (2026-12-16) : Thornback, Stonehorn (sans ailes), Voltwing, Frostbite, Skydancer (serpent), Solarius (halo), Nightfang et Arcanis (runes et cristaux flottants dans `Body_Rune` / `Body_Orbit`, articulation `Orbit` prévue pour les faire tourner en code plus tard).
   - Mis en place dans `DragonHavenAssets.Dragons` avec la même méthode ; testé en Play : tous les dragons de la sauvegarde de test utilisent les modèles Blender, aucun prototype, console propre ✅.
   - Le Skydancer adulte est le plus large (environ 20 studs d'envergure, contre 14 à 16 pour les autres) : à surveiller dans les habitats.
-  - Reste : les 7 hybrides (prototype en pièces pour l'instant) ; une ligne à corriger dans `make_emberwing.py` et `make_aquafin.py` (`rotation_mode = "XYZ"` avant la pose des rendus : yeux décalés sur les images d'aperçu seulement).
+  - Reste : une ligne à corriger dans `make_emberwing.py` et `make_aquafin.py` (`rotation_mode = "XYZ"` avant la pose des rendus : yeux décalés sur les images d'aperçu seulement).
+- **Les 7 hybrides ont leur modèle Blender** (2026-12-16) : Vaporis, Magmor, Cinderbloom, Mirescale, Lilyfin, Mossboulder et Prismora (ailes en vitrail de gemmes, sans `WingX_Skin`, articulation `TailTip` en plus). **Les 17 espèces du jeu sont modélisées.**
+  - Mis en place dans `DragonHavenAssets.Dragons` avec la même méthode ; aperçus aux niveaux 1 et 7 vérifiés (orientation, couleurs, croissance). Pas encore testés en Play : la sauvegarde de test n'a aucun hybride.
+  - La Prismora adulte est aussi large que le Skydancer (environ 20 studs d'envergure).
 - **À vérifier :** `Hub.Part` (4×1×2) flotte sous le premier pont, sans utilité apparente ; message console `rbxassetid://203785492` (asset de mauvais type), qui ne vient pas du code.
 
 ## 2026-12-15 : phase 3, première partie (anglais, 10 éléments, livre, stades)
