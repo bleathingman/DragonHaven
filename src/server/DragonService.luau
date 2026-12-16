@@ -15,9 +15,10 @@ DragonService.Actions = Actions
 local rng = Random.new()
 local settle = BuildingService.Settle
 
+-- Seuls les dragons concernés sont reconstruits, pas le bâtiment
 local function renderHabitat(player, data, id, t)
 	if id then
-		PlotService.RenderBuilding(player, data, id, t)
+		PlotService.RenderDragons(player, data, id, t)
 	end
 end
 
@@ -47,6 +48,13 @@ function DragonService.FilterForBroadcast(text, userId)
 	return ok2 and filtered or nil
 end
 
+-- Ajoute un œuf à la couveuse, avec un identifiant stable (le client désigne l'œuf par cet identifiant)
+local function addEgg(data, species, readyAt, source)
+	local id = data.nextEggId
+	data.nextEggId += 1
+	table.insert(data.eggs, { id = id, species = species, readyAt = readyAt, source = source })
+end
+
 function Actions.buyEgg(player, prof, t, species)
 	local data = prof.data
 	local def = type(species) == "string" and Config.Dragons[species]
@@ -64,17 +72,23 @@ function Actions.buyEgg(player, prof, t, species)
 		return false, "Not enough gold."
 	end
 	data.gold -= def.eggCost
-	table.insert(data.eggs, { species = species, readyAt = t + def.hatchTime, source = "shop" })
+	addEgg(data, species, t + def.hatchTime, "shop")
 	PlotService.RenderHatchery(player, data, t)
 	return true, def.name .. " egg added to your hatchery!"
 end
 
-function Actions.placeEgg(player, prof, t, index, habitatId)
+function Actions.placeEgg(player, prof, t, eggId, habitatId)
 	local data = prof.data
-	if type(index) ~= "number" or (type(habitatId) ~= "string" and type(habitatId) ~= "number") then
+	if type(eggId) ~= "number" or (type(habitatId) ~= "string" and type(habitatId) ~= "number") then
 		return false
 	end
-	local egg = data.eggs[index]
+	local egg, index
+	for i, e in ipairs(data.eggs) do
+		if e.id == eggId then
+			egg, index = e, i
+			break
+		end
+	end
 	habitatId = tostring(habitatId)
 	local b = data.buildings[habitatId]
 	if not egg or not b or b.kind ~= "habitat" then
@@ -152,7 +166,8 @@ end
 function Actions.renameDragon(player, prof, t, dragonId, text)
 	local data = prof.data
 	local dragon = data.dragons[tostring(dragonId)]
-	if not dragon or type(text) ~= "string" then
+	-- longueur brute bornée avant tout traitement (un client modifié peut envoyer des Mo de texte)
+	if not dragon or type(text) ~= "string" or #text > 200 then
 		return false
 	end
 	text = text:gsub("[%c]", ""):match("^%s*(.-)%s*$")
@@ -167,12 +182,15 @@ function Actions.renameDragon(player, prof, t, dragonId, text)
 	if prof.lastRename and clock - prof.lastRename < Config.NicknameCooldown then
 		return false, "Wait " .. math.ceil(Config.NicknameCooldown - (clock - prof.lastRename)) .. "s before renaming again."
 	end
+	local previousRename = prof.lastRename
 	prof.lastRename = clock
 	if len == 0 then
 		dragon.nickname = nil
 	else
 		local filtered = DragonService.FilterForBroadcast(text, player.UserId)
 		if not filtered then
+			-- le filtre est en panne : le délai d'une minute n'est pas consommé
+			prof.lastRename = previousRename
 			return false, "Names can't be checked right now. Try again later."
 		end
 		dragon.nickname = filtered
@@ -256,7 +274,7 @@ function Actions.collectBreed(player, prof, t)
 		return false, "Your hatchery is full."
 	end
 	local def = Config.Dragons[br.species]
-	table.insert(data.eggs, { species = br.species, readyAt = t + def.hatchTime, source = "breeding" })
+	addEgg(data, br.species, t + def.hatchTime, "breeding")
 	data.breeding = nil
 	PlotService.RenderSanctuary(player, data, t)
 	PlotService.RenderHatchery(player, data, t)

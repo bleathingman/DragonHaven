@@ -125,7 +125,7 @@ function Actions.sellBuilding(player, prof, t, id)
 		return false
 	end
 	if b.kind == "habitat" and #Config.HabitatDragons(data, id) > 0 then
-		return false, "Sell or move the dragons out of this habitat first."
+		return false, "Release the dragons living in this habitat first."
 	end
 	local value = Config.BuildingSellValue(b)
 	if b.kind == "habitat" then

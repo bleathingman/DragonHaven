@@ -12,6 +12,9 @@ export type Rig = {
 	groups: { string },
 	hinges: { [string]: Vector3 },
 	phase: number,
+	-- tampons réutilisés à chaque image (pas d'allocation par dragon et par image)
+	poses: { [string]: CFrame },
+	cframes: { CFrame },
 }
 
 -- Pièces qui flottent autour du corps (Arcanis) et tournent autour de l'articulation Orbit.
@@ -27,7 +30,15 @@ function DragonRig.Prepare(model: Model): Rig?
 		return nil
 	end
 	local pivot = model:GetPivot()
-	local rig: Rig = { parts = {}, rel = {}, groups = {}, hinges = {}, phase = math.random() * math.pi * 2 }
+	local rig: Rig = {
+		parts = {},
+		rel = {},
+		groups = {},
+		hinges = {},
+		phase = math.random() * math.pi * 2,
+		poses = {},
+		cframes = {},
+	}
 	for _, a in body:GetChildren() do
 		if a:IsA("Attachment") and string.sub(a.Name, 1, 6) == "Hinge_" then
 			rig.hinges[string.sub(a.Name, 7)] = pivot:PointToObjectSpace(a.WorldPosition)
@@ -62,16 +73,15 @@ function DragonRig.Pose(rig: Rig, pivot: CFrame, t: number, mode: string?)
 	local fly = mode == "fly"
 	local flap = fly and (0.25 + 0.5 * math.sin(t * 7)) or (0.12 + 0.08 * math.sin(t * 1.8))
 	local tuck = fly and (0.45 + 0.08 * math.sin(t * 7 + 1)) or 0
-	local g: { [string]: CFrame } = {
-		Head = around(h.Head, CFrame.Angles(0.07 * math.sin(t * 1.3), 0.28 * math.sin(t * 0.55), 0.05 * math.sin(t * 0.8))),
-		WingL = around(h.WingL, CFrame.Angles(0, 0, -flap)),
-		WingR = around(h.WingR, CFrame.Angles(0, 0, flap)),
-		-- en vol : pattes avant repliées vers l’avant, pattes arrière qui traînent derrière
-		LegFL = around(h.LegFL, CFrame.Angles(tuck, 0, 0)),
-		LegFR = around(h.LegFR, CFrame.Angles(tuck * 0.9, 0, 0)),
-		LegBL = around(h.LegBL, CFrame.Angles(-tuck, 0, 0)),
-		LegBR = around(h.LegBR, CFrame.Angles(-tuck * 0.9, 0, 0)),
-	}
+	local g = rig.poses
+	g.Head = around(h.Head, CFrame.Angles(0.07 * math.sin(t * 1.3), 0.28 * math.sin(t * 0.55), 0.05 * math.sin(t * 0.8)))
+	g.WingL = around(h.WingL, CFrame.Angles(0, 0, -flap))
+	g.WingR = around(h.WingR, CFrame.Angles(0, 0, flap))
+	-- en vol : pattes avant repliées vers l’avant, pattes arrière qui traînent derrière
+	g.LegFL = around(h.LegFL, CFrame.Angles(tuck, 0, 0))
+	g.LegFR = around(h.LegFR, CFrame.Angles(tuck * 0.9, 0, 0))
+	g.LegBL = around(h.LegBL, CFrame.Angles(-tuck, 0, 0))
+	g.LegBR = around(h.LegBR, CFrame.Angles(-tuck * 0.9, 0, 0))
 	local tail1 = around(h.Tail1, CFrame.Angles(0.06 * math.sin(t * 1.6 + 0.5), 0.2 * math.sin(t * 1.6), 0))
 	g.Tail1 = tail1
 	g.Tail2 = tail1 * around(h.Tail2, CFrame.Angles(0, 0.32 * math.sin(t * 1.6 - 0.9), 0))
@@ -79,7 +89,7 @@ function DragonRig.Pose(rig: Rig, pivot: CFrame, t: number, mode: string?)
 		-- angle négatif : autour d'un axe vers le haut, l'avant (-Z) part vers la droite (+X)
 		g.Orbit = around(h.Orbit, CFrame.fromAxisAngle(ORBIT_AXIS, -ORBIT_SPEED * t))
 	end
-	local cframes = table.create(#rig.parts)
+	local cframes = rig.cframes
 	for i = 1, #rig.parts do
 		cframes[i] = pivot * (g[rig.groups[i]] or CFrame.identity) * rig.rel[i]
 	end

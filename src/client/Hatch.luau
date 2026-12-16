@@ -284,7 +284,7 @@ function Hatch.Play(species, onDone)
 		close()
 	end })
 
-	conn = RunService.RenderStepped:Connect(function()
+	conn = RunService.PreRender:Connect(function()
 		local now = os.clock()
 		local t, dt = now - t0, math.min(now - last, 0.1)
 		last = now
@@ -578,7 +578,7 @@ function Hatch.Evolve(species, level, displayName, onDone)
 		close()
 	end })
 
-	conn = RunService.RenderStepped:Connect(function()
+	conn = RunService.PreRender:Connect(function()
 		local now = os.clock()
 		local t, dt = now - t0, math.min(now - last, 0.1)
 		last = now

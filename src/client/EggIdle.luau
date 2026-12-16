@@ -45,12 +45,19 @@ CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(inst)
 	eggs[m] = nil
 end)
 
+local MAX_DISTANCE = 250 -- studs : au-delà, les œufs ne sont pas animés (même seuil que les dragons)
+
 RunService.PreRender:Connect(function()
 	local t = os.clock()
 	local serverNow = workspace:GetServerTimeNow()
+	local camera = workspace.CurrentCamera
+	local camPos = camera and camera.CFrame.Position
 	for model, e in eggs do
 		if model.Parent == nil then
 			eggs[model] = nil
+			continue
+		end
+		if camPos and (e.base.Position - camPos).Magnitude > MAX_DISTANCE then
 			continue
 		end
 		if e.bob == 0 then -- pièces pas encore reçues (streaming) : on recalcule

@@ -355,7 +355,7 @@ function Placement.Start(opts)
 
 	keysContext.Enabled = true
 	pointerContext.Enabled = true
-	table.insert(s.connections, RunService.RenderStepped:Connect(step))
+	table.insert(s.connections, RunService.PreRender:Connect(step))
 	table.insert(s.connections, rotateAction.Pressed:Connect(rotate))
 	table.insert(s.connections, cancelAction.Pressed:Connect(Placement.Stop))
 	table.insert(s.connections, padConfirmAction.Pressed:Connect(confirm))

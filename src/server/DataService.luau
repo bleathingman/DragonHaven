@@ -230,12 +230,43 @@ function DataService.Sanitize(data)
 	else
 		data.breeding = nil
 	end
-	-- Dragon sans habitat (habitat disparu) : on le loge dans un habitat compatible s'il y a de la place
-	for _, dragon in pairs(data.dragons) do
+	-- Habitat incompatible (élément) ou trop plein (capacité) : le dragon en trop est sorti, puis relogé
+	-- ci-dessous comme un dragon sans habitat. HabitatDragons donne un ordre stable (identifiants triés).
+	for bid, b in pairs(data.buildings) do
+		if b.kind == "habitat" then
+			local capacity = Config.HabitatStats(b).capacity
+			local kept = 0
+			for _, dragonId in ipairs(Config.HabitatDragons(data, bid)) do
+				local dragon = data.dragons[dragonId]
+				if Config.CanLiveIn(dragon.species, b.element) and kept < capacity then
+					kept += 1
+				else
+					dragon.habitat = nil
+				end
+			end
+		end
+	end
+	-- Dragon sans habitat (habitat disparu) : on le loge dans un habitat compatible s'il y a de la place.
+	-- L'or de l'habitat est d'abord figé à maintenant : sinon le nouveau venu produirait aussi pour
+	-- toute la période hors ligne.
+	local t = workspace:GetServerTimeNow()
+	local dragonIds = {}
+	for id in pairs(data.dragons) do
+		table.insert(dragonIds, id)
+	end
+	table.sort(dragonIds, function(a, b)
+		return tonumber(a) < tonumber(b)
+	end)
+	for _, id in ipairs(dragonIds) do
+		local dragon = data.dragons[id]
 		if dragon.habitat == nil then
 			for _, bid in ipairs(Config.SortedBuildingIds(data, "habitat")) do
 				local b = data.buildings[bid]
 				if Config.CanLiveIn(dragon.species, b.element) and #Config.HabitatDragons(data, bid) < Config.HabitatStats(b).capacity then
+					if b.since and b.since > 0 then
+						b.stored = Config.HabitatGold(data, bid, t)
+						b.since = t
+					end
 					dragon.habitat = bid
 					break
 				end
@@ -243,14 +274,28 @@ function DataService.Sanitize(data)
 		end
 	end
 
-	local eggs = {}
+	local eggs, eggIds, maxEggId = {}, {}, 0
 	for _, egg in ipairs(data.eggs) do
 		if type(egg) == "table" and Config.Dragons[egg.species] and #eggs < Config.HatcheryCapacity then
 			egg.readyAt = num(egg.readyAt, 0)
+			egg.id = int(egg.id, nil)
+			if egg.id and not eggIds[egg.id] then
+				eggIds[egg.id] = true
+				maxEggId = math.max(maxEggId, egg.id)
+			else
+				egg.id = nil -- absent (anciennes sauvegardes) ou en double : renuméroté plus bas
+			end
 			table.insert(eggs, egg)
 		end
 	end
 	data.eggs = eggs
+	data.nextEggId = math.max(int(data.nextEggId, 1), maxEggId + 1)
+	for _, egg in ipairs(eggs) do
+		if not egg.id then
+			egg.id = data.nextEggId
+			data.nextEggId += 1
+		end
+	end
 	return data
 end
 

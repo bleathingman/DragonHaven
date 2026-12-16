@@ -27,14 +27,26 @@ for _, service in ipairs({ BuildingService, DragonService }) do
 	end
 end
 
+-- Données envoyées au client : tout, sauf l'espèce du croisement en cours (surprise gardée jusqu'à
+-- la récolte, qui la révèle). Copie de surface : le reste est partagé, rien n'est modifié.
+local function clientView(data)
+	if not data.breeding then
+		return data
+	end
+	local view = table.clone(data)
+	view.breeding = { readyAt = data.breeding.readyAt }
+	return view
+end
+
 local function pushState(player)
 	local prof = profiles[player]
 	if prof and prof.ready then
-		Net.State:FireClient(player, prof.data)
+		Net.State:FireClient(player, clientView(prof.data))
 	end
 end
 
 local activeSaves = 0
+local savingUsers = {} -- userId -> sauvegarde de départ en cours sur ce serveur
 
 local function save(player, release)
 	local prof = profiles[player]
@@ -65,13 +77,19 @@ local function finish(player, prof)
 	if not prof or prof.released then
 		return
 	end
+	local userId = player.UserId
+	savingUsers[userId] = (savingUsers[userId] or 0) + 1
 	if prof.ready and prof.canSave then
 		save(player, true) -- appelé avant que le profil ne soit retiré de profiles
 	elseif prof.hasLock then
 		prof.released = true
 		activeSaves += 1
-		DataService.ReleaseLock(player.UserId)
+		DataService.ReleaseLock(userId)
 		activeSaves -= 1
+	end
+	savingUsers[userId] -= 1
+	if savingUsers[userId] <= 0 then
+		savingUsers[userId] = nil
 	end
 end
 
@@ -80,26 +98,32 @@ Net.Action.OnServerInvoke = function(player, name, ...)
 	if not prof or not prof.ready then
 		return { ok = false }
 	end
-	if name == "sync" then
-		return { ok = true, data = prof.data }
-	end
 	local fn = type(name) == "string" and Actions[name]
-	if not fn then
+	if name ~= "sync" and not fn then
 		return { ok = false }
 	end
+	-- anti-spam, aussi pour sync (qui renvoie toutes les données)
 	local clock = os.clock()
 	if prof.lastAction and clock - prof.lastAction < 0.1 then
 		return { ok = false }
 	end
 	prof.lastAction = clock
+	if name == "sync" then
+		return { ok = true, data = clientView(prof.data) }
+	end
 
 	local success, ok, msg = pcall(fn, player, prof, now(), ...)
 	if not success then
 		warn("[DragonHaven] Erreur action", name, ok)
+		-- l'action a pu changer une partie des données avant l'erreur : le client se resynchronise
+		pushState(player)
 		return { ok = false, message = "Oops, something went wrong." }
 	end
-	Progression.UpdateLeaderstats(player, prof.data)
-	pushState(player)
+	if ok == true then
+		-- un refus ne change rien : pas besoin de renvoyer l'état (ni de reconstruire le menu ouvert)
+		Progression.UpdateLeaderstats(player, prof.data)
+		pushState(player)
+	end
 	return { ok = ok == true, message = msg }
 end
 
@@ -156,6 +180,12 @@ local function onPlayerAdded(player)
 		task.spawn(teleport, player.Character)
 	end
 
+	-- Retour rapide sur ce même serveur : la sauvegarde de départ doit être écrite avant de relire
+	-- (le verrou est à ce serveur, Load l'accepterait tout de suite et lirait des données périmées)
+	local waitStart = os.clock()
+	while savingUsers[player.UserId] and os.clock() - waitStart < 30 do
+		task.wait(0.2)
+	end
 	local data, canSave, hasLock = DataService.Load(player)
 	prof.hasLock = hasLock
 	if not player.Parent or not data then
@@ -188,9 +218,14 @@ local function onPlayerAdded(player)
 end
 
 local function onPlayerRemoving(player)
-	finish(player, profiles[player])
+	local prof = profiles[player]
+	-- l'île est libérée tout de suite (un joueur qui revient la retrouve libre, même serveur plein) ;
+	-- la sauvegarde n'a besoin que des données
 	PlotService.Release(player)
-	profiles[player] = nil
+	finish(player, prof)
+	if profiles[player] == prof then
+		profiles[player] = nil
+	end
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)

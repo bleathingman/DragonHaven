@@ -15,6 +15,7 @@ local DragonRig = require(Shared:WaitForChild("DragonRig"))
 local UI = require(script:WaitForChild("UI"))
 local Placement = require(script:WaitForChild("Placement"))
 require(script:WaitForChild("EggIdle")) -- flottement des œufs tagués DH_IdleEgg
+require(script:WaitForChild("IslandLabels")) -- textes et comptes à rebours des panneaux d'île
 local Hatch = require(script:WaitForChild("Hatch")) -- animation d'éclosion plein écran
 local Remotes = Shared:WaitForChild("Remotes")
 local ActionRemote = Remotes:WaitForChild("Action")
@@ -422,11 +423,49 @@ end
 -- Navigation
 ----------------------------------------------------------------------
 
+-- Modèles 3D des menus : quand le menu ouvert est reconstruit (nouvel état du serveur), les modèles
+-- de la version précédente sont repris dans ses ViewportFrames et réutilisés s'ils servent encore,
+-- au lieu de reconstruire chaque dragon. Clé : ce qui définit le modèle (espèce, niveau…).
+local POOL_ATTR = "DH_PoolKey"
+local modelPool = {} -- clé -> { Model }
+
+local function pooledModel(key, build)
+	local list = modelPool[key]
+	local model = list and table.remove(list)
+	if not model then
+		model = build()
+		model:SetAttribute(POOL_ATTR, key)
+	end
+	return model
+end
+
+local function harvestModels()
+	for _, d in ipairs(content:GetDescendants()) do
+		local key = d:IsA("Model") and d:GetAttribute(POOL_ATTR)
+		if key and d.Parent and d.Parent:IsA("ViewportFrame") then
+			d.Parent = nil
+			modelPool[key] = modelPool[key] or {}
+			table.insert(modelPool[key], d)
+		end
+	end
+end
+
+local function dropPool()
+	for _, list in pairs(modelPool) do
+		for _, model in ipairs(list) do
+			model:Destroy()
+		end
+	end
+	table.clear(modelPool)
+end
+
 local function render()
+	harvestModels()
 	clearContent()
 	if currentView and state then
 		currentView()
 	end
+	dropPool() -- modèles qui ne servent plus
 end
 
 local function rerenderKeepScroll()
@@ -484,13 +523,17 @@ local hatcheryView, openBuilding, openDragons -- définis plus bas
 
 local function dragonModel(species, level)
 	return function()
-		return DragonBuilder.Build(species, level)
+		return pooledModel("dragon:" .. species .. ":" .. level, function()
+			return DragonBuilder.Build(species, level)
+		end)
 	end
 end
 
 local function eggModel(species)
 	return function()
-		return DragonBuilder.BuildEgg(species)
+		return pooledModel("egg:" .. tostring(species), function()
+			return DragonBuilder.BuildEgg(species)
+		end)
 	end
 end
 
@@ -659,7 +702,7 @@ dragonDetailsView = function(id)
 	local def = Config.Dragons[dragon.species]
 	local rarity = Config.Rarities[def.rarity]
 	local stage = Config.Stage(dragon.level)
-	addPreview(220, DragonBuilder.Build(dragon.species, dragon.level), (Config.DragonColors(dragon.species)))
+	addPreview(220, dragonModel(dragon.species, dragon.level)(), (Config.DragonColors(dragon.species)))
 	local title = Config.DragonDisplayName(dragon)
 	if dragon.nickname then
 		title ..= "  (" .. def.name .. ")"
@@ -806,8 +849,11 @@ local function bookView()
 			BackgroundTransparency = 1,
 			Parent = card,
 		})
-		local model = DragonBuilder.Build(species, Config.Stages[#Config.Stages].minLevel)
-		viewport(holder, entry and model or silhouette(model))
+		local model = pooledModel("book:" .. species .. ":" .. tostring(entry ~= nil), function()
+			local m = DragonBuilder.Build(species, Config.Stages[#Config.Stages].minLevel)
+			return if entry then m else silhouette(m)
+		end)
+		viewport(holder, model)
 		label({
 			Position = UDim2.fromOffset(4, 104),
 			Size = UDim2.new(1, -8, 0, 24),
@@ -870,7 +916,7 @@ bookSpeciesView = function(species)
 			Parent = row,
 		}, { corner(14), outline(2, C.cardStroke) })
 		local holder = new("Frame", { Size = UDim2.new(1, 0, 1, -26), BackgroundTransparency = 1, Parent = card })
-		viewport(holder, DragonBuilder.Build(species, stage.minLevel))
+		viewport(holder, dragonModel(species, stage.minLevel)())
 		label({
 			Position = UDim2.new(0, 0, 1, -28),
 			Size = UDim2.new(1, 0, 0, 24),
@@ -1025,7 +1071,8 @@ local function manageSection(id, b)
 				startMove(id)
 			end,
 		},
-		confirmButton({ text = "Sell", color = C.red }, "+" .. Config.BuildingSellValue(b) .. " 💰?", function()
+		-- ferme plantée : la culture est perdue à la vente, on le dit avant de confirmer
+		confirmButton({ text = "Sell", color = C.red }, "+" .. Config.BuildingSellValue(b) .. " 💰" .. (b.crop and ", crop lost?" or "?"), function()
 			if act("sellBuilding", id) then
 				closeView()
 			end
@@ -1171,8 +1218,14 @@ local function expandView(zoneId)
 	addText("Expand your island to build more habitats and farms.")
 end
 
-local function placeView(index)
-	local egg = state.eggs[index]
+local function placeView(eggId)
+	-- œuf désigné par son identifiant : la liste peut changer pendant que ce menu est ouvert
+	local egg
+	for _, e in ipairs(state.eggs) do
+		if e.id == eggId then
+			egg = e
+		end
+	end
 	if not egg then
 		addText("This egg is gone.")
 		addButtonRow("← Back", C.blue, function()
@@ -1203,7 +1256,7 @@ local function placeView(index)
 						enabled = hasRoom,
 						onClick = function()
 							local species = egg.species
-							if act("placeEgg", index, id) then
+							if act("placeEgg", eggId, id) then
 								-- le panneau se ferme pendant l'animation et revient s'il reste des œufs
 								closeView()
 								Hatch.Play(species, function()
@@ -1235,7 +1288,7 @@ hatcheryView = function()
 	if #state.eggs == 0 then
 		addText("Your hatchery is empty. Buy an egg at the shop 🥚 or start a breeding 💞.")
 	end
-	for i, egg in ipairs(state.eggs) do
+	for _, egg in ipairs(state.eggs) do
 		local def = Config.Dragons[egg.species]
 		local readyAt = egg.readyAt
 		addRow({
@@ -1256,7 +1309,7 @@ hatcheryView = function()
 							return
 						end
 						openView("Place " .. def.name, C.blue, function()
-							placeView(i)
+							placeView(egg.id)
 						end)
 					end,
 				},
@@ -1506,7 +1559,7 @@ for _, model in ipairs(CollectionService:GetTagged("DH_Dragon")) do
 	onDragonAdded(model)
 end
 
-RunService.RenderStepped:Connect(function()
+RunService.PreRender:Connect(function()
 	local t = os.clock()
 	local camera = workspace.CurrentCamera
 	local camPos = camera and camera.CFrame.Position

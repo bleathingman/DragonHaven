@@ -553,6 +553,7 @@ function Config.NewData()
 		xp = 0,
 		nextId = 2,
 		nextBuildingId = 3,
+		nextEggId = 1, -- identifiant du prochain œuf de la couveuse
 		maxBuildings = 2, -- record du nombre de bâtiments (l'XP de construction n'est donnée qu'au-delà)
 		buildings = {
 			["1"] = { kind = "habitat", element = "Fire", x = -7, z = -1, rot = 0, level = 1, stored = 0, since = 0 },

@@ -40,11 +40,12 @@ ReplicatedStorage/DragonHaven/          (src/shared)
 
 ServerScriptService/DragonHaven/        (src/server)
   Main             Point d'entrée : relie les remotes aux actions, arrivée/départ des joueurs,
-                   boucle (textes chaque seconde, sauvegarde toutes les 2 min).
+                   boucle (attributs des panneaux chaque seconde, sauvegarde toutes les 2 min).
   Net              Création des remotes, envoi des notifications.
   DataService      Chargement / sauvegarde, verrou de session, migrations, nettoyage des données.
   Progression      XP, récompenses de niveau, leaderstats.
   PlotService      Attribution des îles et rendu (bâtiments, dragons, œufs, zones verrouillées).
+                   Panneaux d'île : attributs seulement (DH_LiveLabel), le texte est fait par le client.
   BuildingService  Actions : build, move, upgrade, sellBuilding, expand, collect, plant, harvest.
   DragonService    Actions : buyEgg, placeEgg, feed, sellDragon, breed, collectBreed.
 
@@ -52,6 +53,9 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   (LocalScript)    HUD, menus, prompts, animation des dragons.
   UI               Thème et briques d'interface, ScreenGui, notifications.
   Placement        Mode placement : fantôme, quadrillage, commandes.
+  EggIdle          Flottement et fissures des œufs posés sur les îles.
+  IslandLabels     Textes et comptes à rebours des panneaux d'île, d'après leurs attributs.
+  Hatch            Animations d'éclosion et d'évolution.
 
 Workspace/DragonHaven/
   Hub/        Île centrale : point d'apparition, statue
@@ -101,15 +105,15 @@ Enregistrement : `{ data = <données>, lock = { session, time } | nil }` (la v1 
 ```lua
 data = {
   version = 3,
-  gold, food, xp, nextId, nextBuildingId,
+  gold, food, xp, nextId, nextBuildingId, nextEggId, maxBuildings,
   buildings = { ["<id>"] = { kind = "habitat", element, x, z, rot, level, stored, since }
                          | { kind = "farm", x, z, rot, level, crop?, readyAt? } },
   dragons   = { ["<id>"] = { species, level, habitat = "<id de bâtiment>" | nil,
                            nickname?,            -- surnom déjà filtré par TextService (visible par tous)
                            source, born } },     -- starter | shop | breeding | legacy ; heure serveur d'éclosion
-  eggs      = { { species, readyAt, source } },  -- éclosoir, 3 max
+  eggs      = { { id, species, readyAt, source } },  -- éclosoir, 3 max ; id stable (le client désigne l'œuf par lui)
   book      = { ["<espèce>"] = { at, via, count } }, -- livre des dragons : découverte, origine, nombre éclos
-  breeding  = { species, readyAt } | nil,        -- résultat tiré au lancement, révélé à la récupération
+  breeding  = { species, readyAt } | nil,        -- résultat tiré au lancement, révélé à la récupération (species jamais envoyé au client)
   expansions = { ["<zone id>"] = true },
 }
 ```
@@ -122,7 +126,7 @@ data = {
   - v1 → v2 : les 8 emplacements deviennent des positions de grille, sans changer les identifiants (les dragons gardent leur habitat).
   - v2 → v3 (phase 3, passage à l'anglais) : espèces et éléments renommés (`Config.LegacySpecies`, `Config.LegacyElements`), livre des dragons rempli avec les espèces possédées.
 - **Stade de croissance et statistiques :** jamais enregistrés, ils se déduisent du niveau (`Config.Stage`, `Config.DragonStats`). Ajouter un stade = ajouter une ligne à `Config.Stages`.
-- **Nettoyage (`DataService.Sanitize`) :** supprime ce qui ne correspond plus à la config (espèce ou élément inconnu, zone inconnue). Un dragon dont l'habitat a disparu est relogé dans un habitat compatible s'il y a de la place.
+- **Nettoyage (`DataService.Sanitize`) :** supprime ce qui ne correspond plus à la config (espèce ou élément inconnu, zone inconnue). Un dragon dont l'habitat a disparu, ne lui convient pas ou déborde de sa capacité est relogé dans un habitat compatible s'il y a de la place ; l'or de cet habitat est d'abord figé à l'heure du chargement.
 - **Production hors ligne :** chaque habitat garde `stored` et `since`. L'or courant vaut `stored + débit × (maintenant − since)`, plafonné selon le niveau. On le fige (`Settle`) avant tout changement des dragons de l'habitat et avant une amélioration.
 - **Temps :** uniquement l'horloge serveur. Le client n'envoie jamais de date.
 - **Sauvegardes :** au départ du joueur, toutes les 2 minutes (ce qui rafraîchit aussi le verrou) et à la fermeture du serveur. `BindToClose` attend aussi les sauvegardes lancées par le départ des joueurs.

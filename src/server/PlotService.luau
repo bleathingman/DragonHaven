@@ -33,16 +33,38 @@ local function billboard(adornee, offsetY, w, h, maxDist)
 	gui.StudsOffset = Vector3.new(0, offsetY, 0)
 	gui.MaxDistance = maxDist or 90
 	gui.LightInfluence = 0
+	-- style du jeu (docs/ARCHITECTURE.md) : FredokaOne, texte blanc à contour foncé épais
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
 	label.TextScaled = true
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.FredokaOne
 	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextStrokeTransparency = 0.25
 	label.Text = ""
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Color = Color3.fromRGB(30, 22, 48)
+	stroke.Parent = label
 	label.Parent = gui
 	gui.Parent = adornee
+	return label
+end
+
+-- Panneaux « vivants » (habitats, fermes, couveuse, sanctuaire) : le serveur ne pose que des attributs
+-- (heures, quantités), qui changent rarement ; le texte et ses comptes à rebours sont calculés par
+-- chaque client (src/client/IslandLabels.luau). Attribut LiveKind = habitat | farm | hatchery | sanctuary.
+local LIVE_TAG = "DH_LiveLabel"
+local renderDragons -- défini plus bas (section Rendu)
+
+local function setAttr(inst, name, value)
+	if inst:GetAttribute(name) ~= value then
+		inst:SetAttribute(name, value)
+	end
+end
+
+local function makeLive(label, kind)
+	label:SetAttribute("LiveKind", kind)
+	CollectionService:AddTag(label, LIVE_TAG)
 	return label
 end
 
@@ -156,11 +178,12 @@ function PlotService.Assign(player)
 			local refs = staticRefs[player]
 			local hBase = plot.Hatchery.Base
 			addPrompt(newAttachment(hBase, Vector3.new(0, 3, -9)), player, "hatchery", nil, "Open", "Hatchery")
-			refs.hatcheryLabel = billboard(hBase, 8, 260, 110)
+			refs.hatcheryLabel = makeLive(billboard(hBase, 8, 260, 110), "hatchery")
 
 			local sBase = plot.Sanctuary.Base
 			addPrompt(newAttachment(sBase, Vector3.new(0, 3, -9)), player, "sanctuary", nil, "Open", "Breeding")
-			refs.sanctuaryLabel = billboard(sBase, 15, 240, 70)
+			refs.sanctuaryLabel = makeLive(billboard(sBase, 15, 240, 70), "sanctuary")
+			refs.sanctuaryLabel:SetAttribute("MinLevel", Config.BreedMinLevel)
 
 			local counter = plot.Shop.Counter
 			addPrompt(newAttachment(counter, Vector3.new(0, 1, -2.5)), player, "shop", nil, "Shop", "Dragon Eggs")
@@ -211,6 +234,62 @@ function PlotService.RemoveBuilding(player, id)
 	end
 end
 
+-- Dragons d'un habitat, mis à jour pièce par pièce : seul un dragon nouveau, parti, qui a changé de
+-- niveau (taille) ou de place est reconstruit ; un renommage ne change que son étiquette.
+-- ref.dragons : dragonId -> { model, tag, level, spot }
+renderDragons = function(data, id, ref)
+	local seen = {}
+	for i, dragonId in ipairs(Config.HabitatDragons(data, id)) do
+		local spot = BuildingBuilder.DragonSpots[i]
+		if spot then
+			seen[dragonId] = true
+			local dragon = data.dragons[dragonId]
+			local def = Config.Dragons[dragon.species]
+			local cur = ref.dragons[dragonId]
+			-- changer de place = reconstruire : le client anime chaque dragon autour de sa pose d'arrivée
+			if cur and (cur.level ~= dragon.level or cur.spot ~= i) then
+				cur.model:Destroy()
+				cur = nil
+			end
+			if not cur then
+				local dm = DragonBuilder.Build(dragon.species, dragon.level)
+				dm:SetAttribute("Level", dragon.level)
+				dm.Name = "Dragon" .. dragonId
+				dm.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+				dm:PivotTo(ref.cf * CFrame.new(spot))
+				local tag = billboard(dm.PrimaryPart, 4.5, 170, 28, 70)
+				tag.TextColor3 = Config.Rarities[def.rarity].color
+				CollectionService:AddTag(dm, "DH_Dragon")
+				dm.Parent = ref.model
+				cur = { model = dm, tag = tag, level = dragon.level, spot = i }
+				ref.dragons[dragonId] = cur
+			end
+			local shown = PlotService.HiddenNicknames[dragon] and def.name or Config.DragonDisplayName(dragon)
+			local text = shown .. " · Lv " .. dragon.level
+			if cur.tag.Text ~= text then
+				cur.tag.Text = text
+			end
+		end
+	end
+	for dragonId, cur in pairs(ref.dragons) do
+		if not seen[dragonId] then
+			cur.model:Destroy()
+			ref.dragons[dragonId] = nil
+		end
+	end
+end
+
+-- Après un changement de dragons (éclosion, nourrissage, surnom, libération) : sans reconstruire l'habitat
+function PlotService.RenderDragons(player, data, id, now)
+	local ref = buildingRefs[player] and buildingRefs[player][id]
+	if not ref or not ref.dragons then
+		PlotService.RenderBuilding(player, data, id, now)
+		return
+	end
+	renderDragons(data, id, ref)
+	PlotService.UpdateBuilding(player, data, id, now)
+end
+
 function PlotService.RenderBuilding(player, data, id, now)
 	local plot = playerPlot[player]
 	if not plot or not buildingRefs[player] then
@@ -226,32 +305,15 @@ function PlotService.RenderBuilding(player, data, id, now)
 	model.Name = "Building" .. id
 	local cf = Grid.PlotOrigin(plot) * Grid.LocalCFrame(b.kind, b.x, b.z, b.rot)
 	model:PivotTo(cf)
-	local ref = { model = model, cf = cf }
+	local ref = { model = model, cf = cf, dragons = {} }
 	local title = Config.BuildingTitle(b)
 	local att = newAttachment(parts.base, Vector3.new(0, 2.5, -11))
-	ref.label = billboard(parts.sign, 3.5, 230, 70)
+	ref.label = makeLive(billboard(parts.sign, 3.5, 230, 70), b.kind)
 
 	if b.kind == "habitat" then
 		addPrompt(att, player, "collect", id, "Collect gold", title)
 		addPrompt(att, player, "building", id, "Manage", title, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
-		for i, dragonId in ipairs(Config.HabitatDragons(data, id)) do
-			local spot = BuildingBuilder.DragonSpots[i]
-			if spot then
-				local dragon = data.dragons[dragonId]
-				local def = Config.Dragons[dragon.species]
-				local dm = DragonBuilder.Build(dragon.species, dragon.level)
-				dm:SetAttribute("Level", dragon.level)
-				dm.Name = "Dragon" .. dragonId
-				dm.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-				dm:PivotTo(cf * CFrame.new(spot))
-				local tag = billboard(dm.PrimaryPart, 4.5, 170, 28, 70)
-				local shown = PlotService.HiddenNicknames[dragon] and def.name or Config.DragonDisplayName(dragon)
-				tag.Text = shown .. " · Lv " .. dragon.level
-				tag.TextColor3 = Config.Rarities[def.rarity].color
-				CollectionService:AddTag(dm, "DH_Dragon")
-				dm.Parent = model
-			end
-		end
+		renderDragons(data, id, ref)
 	else
 		ref.crops = parts.crops
 		ref.stage = -1
@@ -362,28 +424,30 @@ end
 -- Mise à jour des textes (chaque seconde)
 ----------------------------------------------------------------------
 
+-- Chaque seconde (et après chaque action) : le serveur ne met à jour que des attributs, et seulement
+-- s'ils changent (rien n'est répliqué quand rien ne change). Les fermes changent aussi d'aspect ici.
 function PlotService.UpdateBuilding(player, data, id, now)
 	local ref = buildingRefs[player] and buildingRefs[player][id]
 	local b = data.buildings[id]
 	if not ref or not b then
 		return
 	end
-	local title = Config.BuildingTitle(b) .. " · Lv " .. b.level
+	local label = ref.label
+	setAttr(label, "Title", Config.BuildingTitle(b) .. " · Lv " .. b.level)
 	if b.kind == "habitat" then
 		local stats = Config.HabitatStats(b)
-		local count = #Config.HabitatDragons(data, id)
-		local gold = math.floor(Config.HabitatGold(data, id, now))
-		ref.label.Text = string.format("%s\n💰 %d/%d · 🐉 %d/%d", title, gold, stats.goldCap, count, stats.capacity)
+		setAttr(label, "Stored", b.stored or 0)
+		setAttr(label, "Since", b.since) -- nil : rien d'accumulé depuis
+		setAttr(label, "Rate", Config.HabitatRate(data, id))
+		setAttr(label, "Cap", stats.goldCap)
+		setAttr(label, "Count", #Config.HabitatDragons(data, id))
+		setAttr(label, "Capacity", stats.capacity)
 	elseif b.kind == "farm" then
 		local stage = farmStage(b, now)
 		local crop = b.crop and Config.CropById[b.crop]
-		if stage == 0 then
-			ref.label.Text = title .. "\nReady to plant"
-		elseif stage == 3 then
-			ref.label.Text = crop.icon .. " " .. crop.name .. "\nReady to harvest!"
-		else
-			ref.label.Text = crop.icon .. " " .. crop.name .. "\n⏱ " .. Config.FormatTime(b.readyAt - now)
-		end
+		setAttr(label, "CropIcon", crop and crop.icon)
+		setAttr(label, "CropName", crop and crop.name)
+		setAttr(label, "ReadyAt", crop and b.readyAt)
 		if ref.stage ~= stage then
 			ref.stage = stage
 			renderCrops(ref.crops, ref.cf, crop, stage)
@@ -397,27 +461,15 @@ function PlotService.UpdateStatic(player, data, now)
 	if not refs then
 		return
 	end
-	local lines = { string.format("🥚 Hatchery (%d/%d)", #data.eggs, Config.HatcheryCapacity) }
-	for _, egg in ipairs(data.eggs) do
-		local name = Config.Dragons[egg.species].name
-		local left = egg.readyAt - now
-		table.insert(lines, name .. " : " .. (left > 0 and Config.FormatTime(left) or "ready!"))
+	local hatch = refs.hatcheryLabel
+	setAttr(hatch, "Count", #data.eggs)
+	setAttr(hatch, "Capacity", Config.HatcheryCapacity)
+	for i = 1, Config.HatcheryCapacity do
+		local egg = data.eggs[i]
+		setAttr(hatch, "Egg" .. i .. "Name", egg and Config.Dragons[egg.species].name)
+		setAttr(hatch, "Egg" .. i .. "ReadyAt", egg and egg.readyAt)
 	end
-	if #data.eggs == 0 then
-		table.insert(lines, "Buy eggs at the shop")
-	end
-	refs.hatcheryLabel.Text = table.concat(lines, "\n")
-
-	local br = data.breeding
-	local status
-	if not br then
-		status = "Pick 2 dragons, level " .. Config.BreedMinLevel .. "+"
-	elseif br.readyAt <= now then
-		status = "Egg ready!"
-	else
-		status = "⏱ " .. Config.FormatTime(br.readyAt - now)
-	end
-	refs.sanctuaryLabel.Text = "💞 Breeding\n" .. status
+	setAttr(refs.sanctuaryLabel, "BreedReadyAt", data.breeding and data.breeding.readyAt)
 end
 
 function PlotService.UpdateAll(player, data, now)
