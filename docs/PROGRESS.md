@@ -1,5 +1,23 @@
 # Avancement
 
+## 2026-12-16 : îles agrandies
+Demande de l'utilisateur : plus de place sur les îles.
+- Dans la place (pas dans Rojo), par un script lancé via MCP :
+  - les 6 îles passent de 156 à 220 studs de diamètre et s'éloignent du hub (centre à 300 studs au lieu de 240) ;
+  - les dessous rocheux sont agrandis dans les mêmes proportions ;
+  - les ponts passent de 112 à 140 studs ;
+  - écloserie, sanctuaire, boutique, entrée et arbres du bord sont repoussés vers l'extérieur.
+  - L'ancien monde est gardé dans `ServerStorage.DH_Backup.World_V1`.
+- `Config.Zones` : chaque zone contient l'ancienne, donc les bâtiments existants restent valides.
+  - Centre : 20 × 14 cases, au lieu de 20 × 12.
+  - Prairie : 20 × 12, au lieu de 20 × 6.
+  - Côtes : 12 × 18 chacune, au lieu de 6 × 14.
+  - Au total : 1 040 cases au lieu de 528.
+- **Testé** :
+  - aucun décor ne chevauche les zones, et tous les coins des zones sont à au moins 6 studs du bord ;
+  - `Grid.CanPlace` accepte les derniers emplacements de chaque zone et refuse le suivant ;
+  - en Play, l'île de test s'affiche avec ses bâtiments ; console propre (hors l'asset 203785492 connu).
+
 ## 2026-12-16 : Emberwing V2
 Demande de l'utilisateur : refaire le modèle de l'Emberwing d'après l'image de `idees/` (un dragon de feu d'un artiste ArtStation, voir `idees/info.txt`). On reprend le style général (petit dragon trapu, facettes, plaques rouges, fissures de lave), sans copier le modèle.
 - `tools/blender/make_emberwing.py` réécrit ; `dragon_common.py` reçoit des fonctions `lp_*` en option (formes à facettes), les autres dragons n'en dépendent pas.

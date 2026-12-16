@@ -40,12 +40,14 @@ Config.FarmLevels = {
 Config.SellRefund = 0.5 -- part de l'or investi rendue quand on vend un bâtiment
 
 -- Zones constructibles, en cases [x0, x1[ × [z0, z1[. cost = 0 : débloquée dès le départ.
+-- Île de 220 studs de diamètre (rayon 27 cases). Chaque zone contient l'ancienne zone du même nom :
+-- les bâtiments des anciennes sauvegardes restent valides.
 Config.Zones = {
-	{ id = "centre", name = "Center", x0 = -10, z0 = -4, x1 = 10, z1 = 8, cost = 0 },
-	{ id = "prairie", name = "Meadow", x0 = -10, z0 = 8, x1 = 10, z1 = 14, cost = 750, minLevel = 3 },
+	{ id = "centre", name = "Center", x0 = -10, z0 = -6, x1 = 10, z1 = 8, cost = 0 },
+	{ id = "prairie", name = "Meadow", x0 = -10, z0 = 8, x1 = 10, z1 = 20, cost = 750, minLevel = 3 },
 	-- Vu depuis l'entrée (on regarde vers +Z), +X est à gauche : l'ouest
-	{ id = "ouest", name = "West Shore", x0 = 10, z0 = -4, x1 = 16, z1 = 10, cost = 2000, minLevel = 5 },
-	{ id = "est", name = "East Shore", x0 = -16, z0 = -4, x1 = -10, z1 = 10, cost = 2000, minLevel = 5 },
+	{ id = "ouest", name = "West Shore", x0 = 10, z0 = -6, x1 = 22, z1 = 12, cost = 2000, minLevel = 5 },
+	{ id = "est", name = "East Shore", x0 = -22, z0 = -6, x1 = -10, z1 = 12, cost = 2000, minLevel = 5 },
 }
 Config.ZoneById = {}
 for _, zone in ipairs(Config.Zones) do

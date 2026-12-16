@@ -76,6 +76,7 @@ Workspace/DragonHaven/
 ```
 
 Le monde (îles, ponts, décor) a été généré une fois avec un script lancé via MCP, puis enregistré dans la place. Il n'est pas recréé à chaque partie.
+Les 6 îles font 220 studs de diamètre, à 300 studs du centre du hub (110 studs de diamètre) ; les ponts font 140 studs.
 
 ## Grille de construction
 
@@ -85,10 +86,10 @@ Le monde (îles, ponts, décor) a été généré une fois avec un script lancé
 
 | Zone | Cases | Prix | Niveau requis |
 |---|---|---|---|
-| Centre | 20 × 12 | gratuite | 1 |
-| Prairie (fond de l'île) | 20 × 6 | 750 | 3 |
-| Côte Ouest (gauche vu de l'entrée) | 6 × 14 | 2000 | 5 |
-| Côte Est (droite) | 6 × 14 | 2000 | 5 |
+| Centre | 20 × 14 | gratuite | 1 |
+| Prairie (fond de l'île) | 20 × 12 | 750 | 3 |
+| Côte Ouest (gauche vu de l'entrée) | 12 × 18 | 2000 | 5 |
+| Côte Est (droite) | 12 × 18 | 2000 | 5 |
 
 - **Placement valide** (`Grid.CanPlace`) : coordonnées entières dans les bornes, toutes les cases dans des zones débloquées, aucun chevauchement. Le client l'utilise pour colorer le fantôme en vert ou en rouge. Le serveur refait la même vérification avant d'accepter.
 
