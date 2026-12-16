@@ -476,10 +476,28 @@ local function rerenderKeepScroll()
 	content.CanvasPosition = pos
 end
 
-local function openView(title, color, view)
+-- Style « boutique » (fenêtre bleu nuit, en-tête en dégradé) pour les menus qui le demandent
+local panelStroke = panel:FindFirstChildOfClass("UIStroke")
+local headerGradient = UI.gradient(C.white, C.white)
+headerGradient.Enabled = false
+headerGradient.Parent = header
+local headerFillGradient = UI.gradient(C.white, C.white)
+headerFillGradient.Enabled = false
+headerFillGradient.Parent = headerFill
+
+local function openView(title, color, view, dark)
 	titleLabel.Text = title
-	header.BackgroundColor3 = color
-	headerFill.BackgroundColor3 = color
+	local top = color:Lerp(C.white, 0.25)
+	local bottom = color:Lerp(Color3.new(0, 0, 0), 0.2)
+	header.BackgroundColor3 = dark and C.white or color
+	headerFill.BackgroundColor3 = dark and C.white or color
+	headerGradient.Enabled = dark == true
+	headerGradient.Color = ColorSequence.new(top, bottom)
+	headerFillGradient.Enabled = dark == true
+	headerFillGradient.Color = ColorSequence.new(top:Lerp(bottom, 42 / 62), bottom) -- suite du dégradé de l'en-tête
+	panel.BackgroundColor3 = dark and UI.D.panel or C.body
+	panelStroke.Color = dark and UI.D.edge or C.outline
+	content.ScrollBarImageColor3 = dark and Color3.fromRGB(120, 125, 170) or C.outline
 	currentView = view
 	if not panel.Visible then
 		panel.Visible = true
@@ -1485,91 +1503,511 @@ local function startBattle(stageId)
 	})
 end
 
+-- Menu Battle, style « boutique de simulateur » (idees/UI 2.png) : titres de section en pastille,
+-- prochain combat en carte vedette à rayons, équipe en cartes à rayures, combats gagnés en tuiles.
+local D = UI.D
+local SOFT_TEXT = Color3.fromRGB(190, 195, 225)
+
+local function lighter(c, k)
+	return c:Lerp(C.white, k)
+end
+local function darker(c, k)
+	return c:Lerp(Color3.new(0, 0, 0), k)
+end
+
+-- Rayons de la carte vedette (tournent tant qu'ils sont affichés)
+local spinners = {}
+RunService.Heartbeat:Connect(function(dt)
+	for i = #spinners, 1, -1 do
+		local f = spinners[i]
+		if f.Parent then
+			f.Rotation += dt * 14
+		else
+			table.remove(spinners, i)
+		end
+	end
+end)
+
+-- Titre de section : pastille sombre entre deux traits
+local function sectionTitle(text)
+	local holder = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 34),
+		BackgroundTransparency = 1,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	})
+	for _, side in ipairs({ 0, 1 }) do
+		new("Frame", {
+			AnchorPoint = Vector2.new(side, 0.5),
+			Position = UDim2.fromScale(side, 0.5),
+			Size = UDim2.new(0.5, -104, 0, 3),
+			BackgroundColor3 = Color3.fromRGB(85, 90, 140),
+			BorderSizePixel = 0,
+			Parent = holder,
+		}, { corner(2) })
+	end
+	UI.pill({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(190, 32),
+		Text = text,
+		TextSize = 18,
+		Color = D.edge,
+		Transparency = 0.1,
+		Parent = holder,
+	})
+end
+
+local function hint(text, color)
+	return label({
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Text = text,
+		TextSize = 16,
+		TextColor3 = color or SOFT_TEXT,
+		TextWrapped = true,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	})
+end
+
+-- Pastille ronde en dégradé de l'élément, avec le modèle du dragon (ou une icône)
+local function dragonBadge(parent, species, model, size, position, anchor)
+	local tint = (Config.DragonColors(species))
+	local circle = new("Frame", {
+		AnchorPoint = anchor or Vector2.zero,
+		Position = position,
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	}, { outline(3, D.edge), corner(size) })
+	-- le dégradé est sur un fond à part : posé sur le parent, il masque le ViewportFrame
+	new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = C.white,
+		Parent = circle,
+	}, { corner(size), UI.gradient(lighter(tint, 0.35), darker(tint, 0.15)) })
+	viewport(circle, model())
+	return circle
+end
+
+-- Tuile sombre : pastille, titre, sous-titre (texte ou fonction), boutons à droite (specs de UI.bigButton)
+local function darkRow(spec)
+	local buttons = spec.buttons or {}
+	local buttonsWidth = 0
+	for _, b in ipairs(buttons) do
+		buttonsWidth += b.size.X.Offset + 8
+	end
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 76),
+		BackgroundColor3 = D.tile,
+		LayoutOrder = nextOrder(),
+		Parent = content,
+	}, { corner(16), outline(3, D.edge) })
+	dragonBadge(row, spec.species, spec.model, 58, UDim2.new(0, 10, 0.5, 0), Vector2.new(0, 0.5))
+	label({
+		Position = UDim2.fromOffset(80, 12),
+		Size = UDim2.new(1, -(88 + buttonsWidth), 0, 26),
+		Text = spec.title,
+		TextSize = 20,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Stroke = 2,
+		Parent = row,
+	})
+	local subtitle = label({
+		Position = UDim2.fromOffset(80, 40),
+		Size = UDim2.new(1, -(88 + buttonsWidth), 0, 22),
+		Text = "",
+		TextSize = 15,
+		TextColor3 = SOFT_TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = row,
+	})
+	if type(spec.subtitle) == "function" then
+		dynamicText(subtitle, spec.subtitle)
+	else
+		subtitle.Text = spec.subtitle or ""
+	end
+	local holder = new("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(buttonsWidth, 50),
+		BackgroundTransparency = 1,
+		Parent = row,
+	}, {
+		new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 8),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for i, b in ipairs(buttons) do
+		b.order = i
+		UI.bigButton(holder, b)
+	end
+	return row
+end
+
+local BLUE_TOP, BLUE_BOTTOM = Color3.fromRGB(110, 190, 255), Color3.fromRGB(40, 120, 230)
+local RED_TOP, RED_BOTTOM = Color3.fromRGB(255, 115, 105), Color3.fromRGB(205, 40, 45)
+local PURPLE_TOP, PURPLE_BOTTOM = D.headerTop, D.headerBottom
+
 local function battleView()
 	local team, isAuto = Config.BattleTeam(state)
 	local function setTeam(ids)
 		act("setTeam", ids)
 	end
+	local campaign = state.campaign or {}
 
-	addText("🛡️ Your team", C.text, 20)
-	if #team == 0 then
-		addText("You need a dragon to battle. Buy an egg at the shop!", C.orange)
-	elseif isAuto then
-		addText("Your strongest dragons fight, in this order. Tap ✏️ to pick your own team!")
-	else
-		addText("Your dragons fight in this order. When one faints, the next one comes in.")
+	------------------------------------------------------------------
+	-- Prochain combat : carte vedette
+	------------------------------------------------------------------
+	local nextStage
+	for _, stage in ipairs(Config.Campaign) do
+		if campaign[stage.id] == nil then
+			nextStage = stage
+			break
+		end
 	end
-	for slot, id in ipairs(team) do
-		local dragon = state.dragons[id]
-		local stats = Config.DragonStats(dragon.species, dragon.level)
-		local buttons = {}
-		if slot > 1 then
-			table.insert(buttons, {
-				text = "▲",
-				width = 50,
-				color = C.blue,
-				onClick = function()
-					local ids = table.clone(team)
-					ids[slot], ids[slot - 1] = ids[slot - 1], ids[slot]
-					setTeam(ids)
-				end,
+	sectionTitle(nextStage and "Next Battle" or "Campaign")
+	if nextStage then
+		local stage = nextStage
+		local boss = stage.enemies[#stage.enemies]
+		local tint = (Config.DragonColors(boss[1]))
+		local card = new("CanvasGroup", {
+			Size = UDim2.new(1, 0, 0, 220),
+			BackgroundTransparency = 1,
+			LayoutOrder = nextOrder(),
+			Parent = content,
+		}, { corner(18) })
+		new("UIStroke", { Color = stage.boss and D.gold or D.edge, Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+		-- fond : dégradé violet (rouge orangé pour un boss), rayons qui tournent derrière le dragon
+		new("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = C.white,
+			BorderSizePixel = 0,
+			Parent = card,
+		}, {
+			corner(18),
+			stage.boss and UI.gradient(Color3.fromRGB(255, 120, 80), Color3.fromRGB(175, 35, 70))
+				or UI.gradient(Color3.fromRGB(175, 95, 250), Color3.fromRGB(100, 45, 200)),
+		})
+		local rays = UI.rays(card, Color3.fromRGB(255, 245, 215), 10, 0.55)
+		rays.Position = UDim2.new(0, 110, 0.5, 0)
+		rays.Size = UDim2.fromScale(1.1, 1.1)
+		table.insert(spinners, rays)
+		-- le dragon le plus fort du combat, en grand
+		local preview = new("Frame", {
+			Position = UDim2.fromOffset(8, 14),
+			Size = UDim2.fromOffset(200, 196),
+			BackgroundTransparency = 1,
+			Parent = card,
+		})
+		viewport(preview, dragonModel(boss[1], boss[2])())
+		-- badge du numéro de combat
+		local tag = UI.badge(card, stage.boss and "👑 BOSS " .. stage.index or "BATTLE " .. stage.index,
+			stage.boss and UI.RAINBOW or { BLUE_TOP, BLUE_BOTTOM }, UDim2.fromOffset(stage.boss and 130 or 120, 28))
+		tag.AnchorPoint = Vector2.new(0, 0)
+		tag.Position = UDim2.fromOffset(214, 14)
+		label({
+			Position = UDim2.fromOffset(214, 46),
+			Size = UDim2.new(1, -226, 0, 44),
+			Text = stage.name,
+			TextColor3 = D.gold,
+			Font = UI.TITLE_FONT,
+			TextScaled = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Stroke = 3,
+			Parent = card,
+		})
+		-- adversaires : petites pastilles d'élément avec le niveau
+		local foes = new("Frame", {
+			Position = UDim2.fromOffset(214, 94),
+			Size = UDim2.new(1, -226, 0, 34),
+			BackgroundTransparency = 1,
+			Parent = card,
+		}, {
+			new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				Padding = UDim.new(0, 6),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		for i, e in ipairs(stage.enemies) do
+			UI.pill({
+				Size = UDim2.fromOffset(84, 30),
+				Text = Config.ElementEmojis(e[1]) .. " Lv " .. e[2],
+				TextSize = 15,
+				Color = D.edge,
+				Transparency = 0.35,
+				StrokeThickness = 2,
+				LayoutOrder = i,
+				Parent = foes,
 			})
 		end
-		table.insert(buttons, {
-			text = "Remove",
-			width = 90,
-			color = C.red,
-			enabled = #team > 1,
+		local names = {}
+		for _, e in ipairs(stage.enemies) do
+			table.insert(names, Config.Dragons[e[1]].name)
+		end
+		label({
+			Position = UDim2.fromOffset(214, 130),
+			Size = UDim2.new(1, -226, 0, 20),
+			Text = table.concat(names, " · "),
+			TextSize = 14,
+			TextColor3 = Color3.fromRGB(235, 225, 255),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Stroke = 2,
+			Parent = card,
+		})
+		-- récompenses et gros bouton
+		local _, rewardText = UI.pill({
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 214, 1, -16),
+			Size = UDim2.fromOffset(120, 40),
+			Text = "",
+			TextSize = 15,
+			Color = D.edge,
+			Transparency = 0.35,
+			StrokeThickness = 2,
+			Parent = card,
+		})
+		rewardText.Text = "💰 " .. stage.gold .. "\n⭐ " .. stage.xp .. " XP"
+		rewardText.TextColor3 = D.gold
+		rewardText.LineHeight = 0.95
+		local fight = UI.bigButton(card, {
+			text = "⚔️ FIGHT!",
+			anchor = Vector2.new(1, 1),
+			position = UDim2.new(1, -14, 1, -14),
+			size = UDim2.fromOffset(150, 56),
+			font = UI.TITLE_FONT,
+			textSize = 26,
+			enabled = #team > 0,
 			onClick = function()
-				local ids = table.clone(team)
-				table.remove(ids, slot)
-				setTeam(ids)
+				startBattle(stage.id)
 			end,
 		})
-		addRow({
-			title = slot .. ". " .. Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level,
-			subtitle = string.format("%s ❤️ %d  ⚔️ %d  🛡️ %d  💨 %d", Config.ElementEmojis(dragon.species), stats.hp, stats.attack, stats.defense, stats.speed),
-			color = (Config.DragonColors(dragon.species)),
-			model = dragonModel(dragon.species, dragon.level),
-			buttons = buttons,
-		})
+		if #team > 0 then
+			local new_ = UI.badge(fight, "NEW!", UI.RAINBOW, UDim2.fromOffset(64, 24))
+			new_.Position = UDim2.new(1, -8, 0, -4)
+			new_.Rotation = 8
+		end
+		local left = #Config.Campaign - stage.index
+		if left > 0 then
+			hint("🔒 " .. left .. " more battle" .. (left > 1 and "s" or "") .. " to unlock after this one.")
+		end
+	else
+		hint("🏆 You beat the whole campaign! Replay battles below for more rewards.", D.gold)
 	end
-	local teamButtons = {
-		{
-			text = teamEditing and "✅ Done" or "✏️ Change team",
-			color = C.blue,
+
+	------------------------------------------------------------------
+	-- Équipe : 3 cartes (vides comprises)
+	------------------------------------------------------------------
+	sectionTitle("Your Team")
+	if #team == 0 then
+		hint("You need a dragon to battle. Buy an egg at the shop!", C.orange)
+	else
+		local cards = new("Frame", {
+			Size = UDim2.new(1, 0, 0, 214),
+			BackgroundTransparency = 1,
+			LayoutOrder = nextOrder(),
+			Parent = content,
+		}, {
+			new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				Padding = UDim.new(0, 10),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		for slot = 1, Config.TeamSize do
+			local id = team[slot]
+			local dragon = id and state.dragons[id]
+			if dragon then
+				local tint = (Config.DragonColors(dragon.species))
+				local stats = Config.DragonStats(dragon.species, dragon.level)
+				local card = new("Frame", {
+					Size = UDim2.new(1 / Config.TeamSize, -7, 1, 0),
+					BackgroundColor3 = C.white,
+					LayoutOrder = slot,
+					Parent = cards,
+				}, { corner(16), outline(4, D.edge), UI.gradient(lighter(tint, 0.2), darker(tint, 0.35)) })
+				UI.stripes(card, 16)
+				local glow = new("Frame", {
+					AnchorPoint = Vector2.new(0.5, 0),
+					Position = UDim2.new(0.5, 0, 0, 10),
+					Size = UDim2.fromOffset(96, 96),
+					BackgroundColor3 = C.white,
+					BackgroundTransparency = 0.6,
+					Parent = card,
+				}, { corner(48) })
+				viewport(glow, dragonModel(dragon.species, dragon.level)())
+				-- numéro d'ordre d'entrée
+				local number = new("Frame", {
+					Position = UDim2.fromOffset(6, 6),
+					Size = UDim2.fromOffset(30, 30),
+					BackgroundColor3 = C.white,
+					ZIndex = 3,
+					Parent = card,
+				}, { corner(15), outline(3, D.edge), UI.gradient(Color3.fromRGB(255, 232, 95), Color3.fromRGB(255, 155, 20)) })
+				label({ Size = UDim2.fromScale(1, 1), Text = tostring(slot), Font = UI.TITLE_FONT, TextSize = 20, Stroke = 2, ZIndex = 4, Parent = number })
+				label({
+					Position = UDim2.new(0, 6, 0, 108),
+					Size = UDim2.new(1, -12, 0, 22),
+					Text = Config.DragonDisplayName(dragon),
+					TextSize = 18,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					Stroke = 2,
+					Parent = card,
+				})
+				UI.pill({
+					AnchorPoint = Vector2.new(0.5, 0),
+					Position = UDim2.new(0.5, 0, 0, 132),
+					Size = UDim2.fromOffset(104, 24),
+					Text = "Lv " .. dragon.level .. " " .. Config.ElementEmojis(dragon.species),
+					TextSize = 14,
+					Color = D.edge,
+					Transparency = 0.35,
+					StrokeThickness = 2,
+					Parent = card,
+				})
+				local statLine = label({
+					Position = UDim2.new(0, 4, 0, 158),
+					Size = UDim2.new(1, -8, 0, 16),
+					Text = string.format("❤️%d ⚔️%d 🛡️%d 💨%d", stats.hp, stats.attack, stats.defense, stats.speed),
+					TextScaled = true,
+					Stroke = 2,
+					Parent = card,
+				})
+				new("UITextSizeConstraint", { MaxTextSize = 14, Parent = statLine })
+				-- boutons : avancer d'une place, retirer
+				local actions = new("Frame", {
+					AnchorPoint = Vector2.new(0.5, 1),
+					Position = UDim2.new(0.5, 0, 1, -8),
+					Size = UDim2.new(1, -12, 0, 30),
+					BackgroundTransparency = 1,
+					Parent = card,
+				}, {
+					new("UIListLayout", {
+						FillDirection = Enum.FillDirection.Horizontal,
+						HorizontalAlignment = Enum.HorizontalAlignment.Center,
+						Padding = UDim.new(0, 8),
+						SortOrder = Enum.SortOrder.LayoutOrder,
+					}),
+				})
+				if slot > 1 then
+					UI.bigButton(actions, {
+						text = "◀",
+						size = UDim2.fromOffset(44, 30),
+						textSize = 16,
+						order = 1,
+						top = BLUE_TOP,
+						bottom = BLUE_BOTTOM,
+						onClick = function()
+							local ids = table.clone(team)
+							ids[slot], ids[slot - 1] = ids[slot - 1], ids[slot]
+							setTeam(ids)
+						end,
+					})
+				end
+				UI.bigButton(actions, {
+					text = "✖",
+					size = UDim2.fromOffset(44, 30),
+					textSize = 16,
+					order = 2,
+					top = RED_TOP,
+					bottom = RED_BOTTOM,
+					enabled = #team > 1,
+					onClick = function()
+						local ids = table.clone(team)
+						table.remove(ids, slot)
+						setTeam(ids)
+					end,
+				})
+			else
+				-- place libre : un clic ouvre la liste des dragons à ajouter
+				local empty = new("TextButton", {
+					Size = UDim2.new(1 / Config.TeamSize, -7, 1, 0),
+					BackgroundColor3 = D.tile,
+					BackgroundTransparency = 0.2,
+					AutoButtonColor = false,
+					Text = "",
+					LayoutOrder = slot,
+					Parent = cards,
+				}, { corner(16), outline(3, Color3.fromRGB(85, 90, 140)) })
+				label({ Position = UDim2.fromOffset(0, 54), Size = UDim2.new(1, 0, 0, 60), Text = "+", Font = UI.TITLE_FONT, TextSize = 60, TextColor3 = Color3.fromRGB(120, 125, 175), Parent = empty })
+				label({ Position = UDim2.fromOffset(0, 120), Size = UDim2.new(1, 0, 0, 24), Text = "Empty slot", TextSize = 17, TextColor3 = SOFT_TEXT, Parent = empty })
+				bounce(empty)
+				empty.Activated:Connect(function()
+					teamEditing = true
+					rerenderKeepScroll()
+				end)
+			end
+		end
+		hint(isAuto and "Your strongest dragons fight, in this order. Change the team to pick your own!"
+			or "Your dragons fight in this order. When one faints, the next one comes in.")
+		local row = new("Frame", {
+			Size = UDim2.new(1, 0, 0, 56),
+			BackgroundTransparency = 1,
+			LayoutOrder = nextOrder(),
+			Parent = content,
+		}, {
+			new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				Padding = UDim.new(0, 12),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		UI.bigButton(row, {
+			text = teamEditing and "✅ Done" or "✏️ Change Team",
+			size = UDim2.new(isAuto and 0.6 or 0.5, -6, 0, 52),
+			textSize = 22,
+			order = 1,
+			top = teamEditing and D.limeTop or BLUE_TOP,
+			bottom = teamEditing and D.limeBottom or BLUE_BOTTOM,
 			onClick = function()
 				teamEditing = not teamEditing
 				rerenderKeepScroll()
 			end,
-		},
-	}
-	if not isAuto then
-		table.insert(teamButtons, {
-			text = "⭐ Strongest",
-			color = C.purple,
-			onClick = function()
-				setTeam({})
-			end,
 		})
+		if not isAuto then
+			UI.bigButton(row, {
+				text = "⭐ Strongest",
+				size = UDim2.new(0.5, -6, 0, 52),
+				textSize = 22,
+				order = 2,
+				top = PURPLE_TOP,
+				bottom = PURPLE_BOTTOM,
+				onClick = function()
+					setTeam({})
+				end,
+			})
+		end
 	end
-	if #team > 0 then
-		addButtons(teamButtons)
-	end
-	if teamEditing then
+
+	if teamEditing and #team > 0 then
+		sectionTitle("Add a Dragon")
+		if #team >= Config.TeamSize then
+			hint("Your team is full (" .. Config.TeamSize .. " dragons). Remove one to add another.", C.orange)
+		end
 		for _, id in ipairs(sortedDragonIds()) do
 			if not table.find(team, id) then
 				local dragon = state.dragons[id]
-				addRow({
+				darkRow({
 					title = Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level,
 					subtitle = Config.ElementEmojis(dragon.species) .. " " .. Config.Rarities[Config.Dragons[dragon.species].rarity].name,
-					color = (Config.DragonColors(dragon.species)),
+					species = dragon.species,
 					model = dragonModel(dragon.species, dragon.level),
 					buttons = {
 						{
-							text = "Add",
-							width = 90,
-							color = C.green,
+							text = "ADD",
+							size = UDim2.fromOffset(96, 46),
+							textSize = 22,
 							enabled = #team < Config.TeamSize,
 							onClick = function()
 								local ids = table.clone(team)
@@ -1581,67 +2019,54 @@ local function battleView()
 				})
 			end
 		end
-		if #team >= Config.TeamSize then
-			addText("Your team is full (" .. Config.TeamSize .. " dragons). Remove one to add another.", C.orange)
-		end
 	end
 
-	-- Campagne : les combats ouverts, puis le prochain (verrouillé)
-	addText("🗺️ Campaign", C.text, 20)
-	local campaign = state.campaign or {}
+	------------------------------------------------------------------
+	-- Combats gagnés, du plus récent au plus ancien
+	------------------------------------------------------------------
+	local cleared = {}
 	for _, stage in ipairs(Config.Campaign) do
-		local unlocked = Config.StageUnlocked(state, stage)
-		local cleared = campaign[stage.id] ~= nil
-		local names = {}
-		for _, e in ipairs(stage.enemies) do
-			table.insert(names, Config.Dragons[e[1]].name .. " " .. e[2])
+		if campaign[stage.id] ~= nil then
+			table.insert(cleared, 1, stage)
 		end
-		local enemies = table.concat(names, " · ")
+	end
+	if #cleared > 0 then
+		sectionTitle("Completed")
+	end
+	for _, stage in ipairs(cleared) do
 		local boss = stage.enemies[#stage.enemies]
-		local subtitle
-		if cleared then
-			local repGold = math.floor(stage.gold * Config.BattleRepeatReward)
-			local repXp = math.floor(stage.xp * Config.BattleRepeatReward)
+		local repGold = math.floor(stage.gold * Config.BattleRepeatReward)
+		local repXp = math.floor(stage.xp * Config.BattleRepeatReward)
+		darkRow({
+			title = (stage.boss and "👑 " or "") .. stage.index .. ". " .. stage.name .. " ✅",
 			subtitle = function()
 				local left = (campaign[stage.id] or 0) + Config.BattleRepeatCooldown - now()
 				if left > 0 then
-					return "Reward in " .. Config.FormatTime(math.ceil(left)) .. " · " .. enemies
+					return "⏳ Reward in " .. Config.FormatTime(math.ceil(left))
 				end
-				return "💰 " .. repGold .. "  " .. repXp .. " XP · " .. enemies
-			end
-		else
-			subtitle = "💰 " .. stage.gold .. "  " .. stage.xp .. " XP · " .. enemies
-		end
-		addRow({
-			title = (stage.boss and "👑 " or "") .. stage.index .. ". " .. stage.name .. (cleared and "  ✅" or ""),
-			subtitle = subtitle,
-			color = unlocked and (Config.DragonColors(boss[1])) or C.disabled,
-			icon = "🔒",
-			model = unlocked and dragonModel(boss[1], boss[2]) or nil,
+				return "Reward ready: 💰 " .. repGold .. "  ⭐ " .. repXp .. " XP"
+			end,
+			species = boss[1],
+			model = dragonModel(boss[1], boss[2]),
 			buttons = {
 				{
-					text = unlocked and (cleared and "Replay" or "⚔️ Fight") or "🔒",
-					width = 100,
-					color = cleared and C.blue or C.red,
-					enabled = unlocked and #team > 0,
+					text = "REPLAY",
+					size = UDim2.fromOffset(110, 46),
+					textSize = 20,
+					top = BLUE_TOP,
+					bottom = BLUE_BOTTOM,
+					enabled = #team > 0,
 					onClick = function()
 						startBattle(stage.id)
 					end,
 				},
 			},
 		})
-		if not unlocked then
-			local left = #Config.Campaign - stage.index
-			if left > 0 then
-				addText("🔒 " .. left .. " more battle" .. (left > 1 and "s" or "") .. " after this one.")
-			end
-			break
-		end
 	end
 end
 
 openBattle = function()
-	openView("⚔️ Battle", C.red, battleView)
+	openView("⚔️ Battle", C.red, battleView, true)
 end
 
 local function openShop()

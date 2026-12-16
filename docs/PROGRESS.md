@@ -26,6 +26,12 @@ Choix de l'utilisateur : PvE d'abord ; le joueur choisit ses coups (avec un bout
   - fin : fenêtre à en-tête violet (victoire) ou rouge (défaite), carte vedette à rayons tournants avec le dragon, « VICTORY! » doré, tuiles 💰 / ⭐ (ou ⏳ délai), badge « FIRST WIN! », conseil en cas de défaite, gros bouton CONTINUE.
   - Testé en Play : combat 1 gagné en Auto (rematch, puis récompense en attente), combat 2 perdu exprès avec un Emberwing niveau 1, fermeture par CONTINUE et retour au menu ✅ ; console propre. Corrigé pendant le test : un `UIGradient` posé sur un `CanvasGroup` teinte tout son contenu (rayons invisibles, titre orangé) ; le dégradé est passé sur un fond à part.
   - **Note test MCP** : les clics se font aux coordonnées `AbsolutePosition` ; la capture d'écran inclut la barre du haut (environ 58 px plus bas) et est réduite d'environ 1,69×.
+- **Menu Battle** (polish, même style) :
+  - `openView(title, color, view, dark)` : avec `dark`, la fenêtre passe en bleu nuit et l'en-tête en dégradé. Les autres menus gardent leur style clair.
+  - **Next Battle** : carte vedette du prochain combat (rayons qui tournent, dragon le plus fort en grand, badge « BATTLE N » ou « 👑 BOSS N », nom doré, pastilles des adversaires, récompense, gros bouton vert « ⚔️ FIGHT! » avec badge arc-en-ciel « NEW! »), puis le nombre de combats encore verrouillés. Quand la campagne est finie, un message 🏆 la remplace.
+  - **Your Team** : 3 cartes à rayures dans la couleur de l'élément (numéro d'entrée, dragon sur cercle clair, nom, « Lv N », stats, boutons ◀ et ✖), places libres cliquables (« + Empty slot » ouvre l'ajout), gros boutons « ✏️ Change Team » / « ✅ Done » et « ⭐ Strongest ».
+  - **Add a Dragon** et **Completed** (du plus récent au plus ancien) : tuiles sombres avec pastille d'élément, récompense prête ou délai, boutons ADD / REPLAY.
+  - Testé en Play : affichage, mode édition, retrait d'un dragon (place libre + « Strongest »), retour à l'équipe automatique, FIGHT! depuis la carte vedette puis abandon et retour au menu, boutique toujours en style clair ✅ ; console propre. Corrigé pendant le test : un `UIGradient` posé sur le parent d'un `ViewportFrame` masque le dragon ; le dégradé est passé sur un fond à part.
 
 ## 2026-12-16 : phases 3 et 4 terminées
 - **Phase 3 close :** les 17 espèces ont leur modèle Blender animé (ailes, tête, pattes, queue, orbite d'Arcanis). Marche et attaque viendront avec le combat.
