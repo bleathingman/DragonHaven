@@ -216,7 +216,8 @@ end
 
 -- species = nil donne un œuf mystère (croisement en cours)
 function DragonBuilder.BuildEgg(species)
-	local template = eggTemplate(Config.EggKind(species))
+	-- œuf propre de l'espèce (hybrides), sinon celui de son élément si le modèle manque dans la place
+	local template = eggTemplate(Config.EggKind(species)) or eggTemplate(Config.ElementEggKind(species))
 	if template then
 		local model = template:Clone()
 		model.Name = "Egg"

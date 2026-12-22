@@ -69,6 +69,9 @@ function Hatch.Play(species, onDone)
 	end
 
 	local kind = Config.EggKind(species)
+	if not EggEffects.Styles[kind] then -- œuf d'hybride pas encore dans la place : celui de l'élément
+		kind = Config.ElementEggKind(species)
+	end
 	local accent = EggEffects.CrackColor(kind)
 	local rarity = Config.Rarities[def.rarity]
 

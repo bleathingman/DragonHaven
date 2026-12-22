@@ -62,10 +62,17 @@ function Grid.CanPlace(data, kind, gx, gz, rot, ignoreId)
 	return true
 end
 
+-- Hauteur du sol (studs) d'une case par rapport à l'île principale : 0, ou celle de son île bonus
+function Grid.HeightAt(cx, cz)
+	local zone = Grid.ZoneAt(cx, cz)
+	return zone and zone.y or 0
+end
+
 -- Repère du bâtiment (centre au niveau du sol) dans le repère de l'île
 function Grid.LocalCFrame(kind, gx, gz, rot)
 	local w, d = Grid.Footprint(kind, rot)
-	return CFrame.new((gx + w / 2) * CELL, 0, (gz + d / 2) * CELL) * CFrame.Angles(0, (rot or 0) * math.pi / 2, 0)
+	local y = Grid.HeightAt(gx + math.floor(w / 2), gz + math.floor(d / 2))
+	return CFrame.new((gx + w / 2) * CELL, y, (gz + d / 2) * CELL) * CFrame.Angles(0, (rot or 0) * math.pi / 2, 0)
 end
 
 -- Case du coin pour un bâtiment centré au plus près d'un point (repère de l'île)

@@ -18,7 +18,7 @@ Config.NicknameCooldown = 60 -- s entre deux renommages (règle Roblox sur le te
 -- Grille de construction : 1 case = 4 studs, coordonnées dans le repère de l'île
 -- (origine = centre de l'île au niveau du sol, -Z vers le hub / l'entrée).
 Config.GridCell = 4
-Config.GridLimit = 32 -- |coordonnée de case| maximale acceptée par le serveur
+Config.GridLimit = 64 -- |coordonnée de case| maximale acceptée par le serveur (îles bonus jusqu'à 52)
 
 -- Taille des bâtiments en cases (largeur X, profondeur Z, avant rotation)
 Config.Buildings = {
@@ -49,9 +49,69 @@ Config.Zones = {
 	{ id = "ouest", name = "West Shore", x0 = 10, z0 = -6, x1 = 22, z1 = 12, cost = 2000, minLevel = 5 },
 	{ id = "est", name = "East Shore", x0 = -22, z0 = -6, x1 = -10, z1 = 12, cost = 2000, minLevel = 5 },
 }
+-- Îles bonus : petites îles à thème reliées à l'île du joueur par un pont (construites dans la place,
+-- voir tools/studio/islands.luau). Centre en cases dans le repère de l'île ; 4 parcelles de 10 × 10 cases.
+-- La 1re parcelle s'achète avec l'île (niveau + or), les 3 autres ensuite. Les habitats de l'élément
+-- de l'île y produisent `bonus` d'or en plus. `height` : hauteur du sol de l'île (studs) par rapport à l'île
+-- principale ; les zones la reprennent (`zone.y`), voir Grid.HeightAt.
+Config.Islands = {
+	volcanic = {
+		name = "Volcanic Isle", emoji = "🌋", element = "Fire", bonus = 0.25, cx = 38, cz = 42, height = 18,
+		minLevel = 6, cost = 4000, parcelCosts = { 2500, 4000, 6000 },
+	},
+	frozen = {
+		name = "Frozen Isle", emoji = "❄️", element = "Ice", bonus = 0.25, cx = -38, cz = 42, height = -14,
+		minLevel = 9, cost = 9000, parcelCosts = { 5000, 8000, 12000 },
+	},
+}
+Config.IslandOrder = { "volcanic", "frozen" }
+for _, key in ipairs(Config.IslandOrder) do
+	local isle = Config.Islands[key]
+	-- côté proche de l'île principale d'abord (|x| petit, z petit), puis vers l'extérieur
+	local sx = isle.cx >= 0 and 1 or -1
+	local inner = { isle.cx - sx * 10, isle.cx }
+	local outer = { isle.cx, isle.cx + sx * 10 }
+	local cells = { { inner, isle.cz - 10 }, { outer, isle.cz - 10 }, { inner, isle.cz }, { outer, isle.cz } }
+	for i, c in ipairs(cells) do
+		local xa, xb = c[1][1], c[1][2]
+		table.insert(Config.Zones, {
+			id = key .. i,
+			name = i == 1 and isle.name or (isle.name .. " · Plot " .. i),
+			x0 = math.min(xa, xb), x1 = math.max(xa, xb), z0 = c[2], z1 = c[2] + 10,
+			cost = i == 1 and isle.cost or isle.parcelCosts[i - 1],
+			minLevel = isle.minLevel,
+			island = key,
+			y = isle.height,
+			requires = i > 1 and (key .. "1") or nil,
+		})
+	end
+end
+
 Config.ZoneById = {}
 for _, zone in ipairs(Config.Zones) do
 	Config.ZoneById[zone.id] = zone
+end
+
+-- Île bonus d'un bâtiment (d'après la case de son coin), ou nil s'il est sur l'île principale
+function Config.BuildingIsland(b)
+	if type(b) ~= "table" or type(b.x) ~= "number" or type(b.z) ~= "number" then
+		return nil
+	end
+	for _, zone in ipairs(Config.Zones) do
+		if zone.island and b.x >= zone.x0 and b.x < zone.x1 and b.z >= zone.z0 and b.z < zone.z1 then
+			return Config.Islands[zone.island], zone.island
+		end
+	end
+	return nil
+end
+
+-- Multiplicateur d'or d'un habitat : bonus de l'île s'il est de l'élément de l'île
+function Config.IslandGoldMult(b)
+	local isle = Config.BuildingIsland(b)
+	if isle and b.kind == "habitat" and b.element == isle.element then
+		return 1 + isle.bonus
+	end
+	return 1
 end
 
 -- Nourriture nécessaire pour passer du niveau N au niveau N+1 (index = niveau actuel)
@@ -106,13 +166,20 @@ end
 -- Œuf mystère (croisement en cours, résultat encore caché)
 Config.MysteryEgg = "Astral"
 
+-- Œuf de l'élément principal d'une espèce
+function Config.ElementEggKind(species)
+	local def = species and Config.Dragons[species]
+	local e = def and Config.Elements[def.elements[1]]
+	return e and e.egg or Config.MysteryEgg
+end
+
+-- Modèle d'œuf d'une espèce : son œuf propre (champ egg, hybrides) sinon celui de son élément principal
 function Config.EggKind(species)
 	local def = species and Config.Dragons[species]
 	if not def then
 		return Config.MysteryEgg
 	end
-	local e = Config.Elements[def.elements[1]]
-	return e and e.egg or Config.MysteryEgg
+	return def.egg or Config.ElementEggKind(species)
 end
 
 ----------------------------------------------------------------------
@@ -227,43 +294,43 @@ Config.Dragons = {
 	},
 	-- Hybrides : uniquement par croisement
 	Vaporis = {
-		name = "Vaporis", elements = { "Fire", "Water" }, rarity = "Rare",
+		name = "Vaporis", elements = { "Fire", "Water" }, rarity = "Rare", egg = "Vaporis",
 		hatchTime = 90, breedTime = 90, gold = 9, xp = 40,
 		stats = { hp = 100, attack = 22, defense = 15, speed = 14 },
 		description = "Born where lava meets the sea. It hides inside its own cloud of steam.",
 	},
 	Magmor = {
-		name = "Magmor", elements = { "Fire", "Earth" }, rarity = "Rare",
+		name = "Magmor", elements = { "Fire", "Earth" }, rarity = "Rare", egg = "Magmor",
 		hatchTime = 90, breedTime = 90, gold = 9, xp = 40,
 		stats = { hp = 120, attack = 24, defense = 20, speed = 8 },
 		description = "Its rocky hide is cracked with glowing magma. Slow, but almost impossible to knock over.",
 	},
 	Cinderbloom = {
-		name = "Cinderbloom", elements = { "Fire", "Nature" }, rarity = "Rare",
+		name = "Cinderbloom", elements = { "Fire", "Nature" }, rarity = "Rare", egg = "Cinderbloom",
 		hatchTime = 120, breedTime = 120, gold = 10, xp = 45,
 		stats = { hp = 105, attack = 23, defense = 16, speed = 12 },
 		description = "Flowers with petals of fire grow on its back. They never burn the plants around it.",
 	},
 	Mirescale = {
-		name = "Mirescale", elements = { "Water", "Earth" }, rarity = "Rare",
+		name = "Mirescale", elements = { "Water", "Earth" }, rarity = "Rare", egg = "Mirescale",
 		hatchTime = 120, breedTime = 120, gold = 10, xp = 45,
 		stats = { hp = 125, attack = 19, defense = 21, speed = 9 },
 		description = "Lives in muddy marshes and loves to roll in the warm clay.",
 	},
 	Lilyfin = {
-		name = "Lilyfin", elements = { "Water", "Nature" }, rarity = "Rare",
+		name = "Lilyfin", elements = { "Water", "Nature" }, rarity = "Rare", egg = "Lilyfin",
 		hatchTime = 150, breedTime = 150, gold = 11, xp = 50,
 		stats = { hp = 115, attack = 18, defense = 18, speed = 13 },
 		description = "Floats on calm ponds disguised as a giant water lily.",
 	},
 	Mossboulder = {
-		name = "Mossboulder", elements = { "Earth", "Nature" }, rarity = "Rare",
+		name = "Mossboulder", elements = { "Earth", "Nature" }, rarity = "Rare", egg = "Mossboulder",
 		hatchTime = 150, breedTime = 150, gold = 11, xp = 50,
 		stats = { hp = 135, attack = 18, defense = 23, speed = 7 },
 		description = "Sleeps so long that moss covers it completely. Hikers often mistake it for a hill.",
 	},
 	Prismora = {
-		name = "Prismora", elements = { "Fire", "Water", "Earth", "Nature" }, rarity = "Legendary",
+		name = "Prismora", elements = { "Fire", "Water", "Earth", "Nature" }, rarity = "Legendary", egg = "Prismora",
 		hatchTime = 300, breedTime = 300, gold = 20, xp = 200,
 		colors = { Color3.fromRGB(175, 140, 255), Color3.fromRGB(255, 225, 110) },
 		stats = { hp = 120, attack = 26, defense = 20, speed = 16 },
@@ -480,7 +547,7 @@ function Config.HabitatRate(data, slotKey)
 			rate += Config.GoldPerMinute(dragon.species, dragon.level) / 60
 		end
 	end
-	return rate
+	return rate * Config.IslandGoldMult(data.buildings[slotKey])
 end
 
 -- Or actuellement stocké dans un habitat (non arrondi)
@@ -504,30 +571,48 @@ function Config.LevelFromXp(xp)
 	return level, xp, need
 end
 
--- Résultats possibles d'un croisement : tous les dragons dont les éléments
--- sont inclus dans ceux des deux parents, pondérés par rareté.
+-- Croisement : poids d'un dragon dont les éléments sont dans le même ordre que ceux des parents
+-- (éléments du 1er parent choisi, puis ceux du 2e). Ex. futurs dragons Feu+Eau et Eau+Feu de même
+-- rareté : Emberwing puis Aquafin donne 80 % Feu+Eau, 20 % Eau+Feu.
+Config.BreedOrderBonus = 4
+
+-- Résultats possibles d'un croisement (speciesA = 1er parent choisi).
+-- 1. Les dragons qui ont exactement les éléments réunis des parents (ex. Feu + Eau → Vaporis) sont
+--    les seuls résultats possibles : 100 % s'il n'y en a qu'un. S'il y en a plusieurs, tirage
+--    pondéré par rareté, et ×BreedOrderBonus pour celui dont l'ordre des éléments suit les parents.
+-- 2. Sinon : tous les dragons dont les éléments sont inclus dans ceux des parents, pondérés par rareté.
 function Config.BreedOdds(speciesA, speciesB)
-	local union = {}
-	for _, e in ipairs(Config.Dragons[speciesA].elements) do
-		union[e] = true
-	end
-	for _, e in ipairs(Config.Dragons[speciesB].elements) do
-		union[e] = true
-	end
-	local list, total = {}, 0
-	for _, species in ipairs(Config.DragonOrder) do
-		local ok = true
-		for _, e in ipairs(Config.Dragons[species].elements) do
+	local union, order = {}, {}
+	for _, s in ipairs({ speciesA, speciesB }) do
+		for _, e in ipairs(Config.Dragons[s].elements) do
 			if not union[e] then
-				ok = false
-				break
+				union[e] = true
+				table.insert(order, e)
 			end
 		end
-		if ok then
-			local w = Config.Rarities[Config.Dragons[species].rarity].weight
-			table.insert(list, { species = species, weight = w })
-			total += w
+	end
+
+	local exactList, subsetList = {}, {}
+	for _, species in ipairs(Config.DragonOrder) do
+		local elements = Config.Dragons[species].elements
+		local subset, sameOrder = true, #elements == #order
+		for i, e in ipairs(elements) do
+			subset = subset and union[e] == true
+			sameOrder = sameOrder and order[i] == e
 		end
+		if subset then
+			local w = Config.Rarities[Config.Dragons[species].rarity].weight
+			table.insert(subsetList, { species = species, weight = w })
+			if #elements == #order then -- mêmes éléments, ordre quelconque
+				table.insert(exactList, { species = species, weight = w * (sameOrder and Config.BreedOrderBonus or 1) })
+			end
+		end
+	end
+
+	local list = #exactList > 0 and exactList or subsetList
+	local total = 0
+	for _, item in ipairs(list) do
+		total += item.weight
 	end
 	for _, item in ipairs(list) do
 		item.chance = item.weight / total

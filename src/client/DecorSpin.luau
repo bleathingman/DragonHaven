@@ -46,14 +46,21 @@ RunService.PreRender:Connect(function()
 			groups[group] = nil
 			continue
 		end
-		if not group.PrimaryPart or not building:IsA("Model") or not building.PrimaryPart then
+		if not group.PrimaryPart then
 			continue -- pièces pas encore reçues
 		end
-		local holder = building :: Model
-		if not e.rel then
-			e.rel = holder:GetPivot():ToObjectSpace(group:GetPivot())
+		-- dans un bâtiment : position gardée par rapport à lui ; ailleurs (oiseaux du décor) : fixe
+		local holderPivot = CFrame.identity
+		if building:IsA("Model") then
+			if not building.PrimaryPart then
+				continue
+			end
+			holderPivot = building:GetPivot()
 		end
-		local home = holder:GetPivot() * (e.rel :: CFrame)
+		if not e.rel then
+			e.rel = holderPivot:ToObjectSpace(group:GetPivot())
+		end
+		local home = holderPivot * (e.rel :: CFrame)
 		if camPos and (home.Position - camPos).Magnitude > MAX_DISTANCE then
 			continue
 		end

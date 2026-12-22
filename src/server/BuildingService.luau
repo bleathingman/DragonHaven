@@ -88,6 +88,9 @@ function Actions.move(player, prof, t, id, gx, gz, rot)
 	if not ok then
 		return false, reason
 	end
+	if b.kind == "habitat" then
+		BuildingService.Settle(data, id, t) -- l'or produit jusqu'ici, avant un éventuel changement d'île (bonus)
+	end
 	b.x, b.z, b.rot = gx, gz, rot
 	PlotService.RenderBuilding(player, data, id, t)
 	return true, "Building moved!"
@@ -150,6 +153,10 @@ function Actions.expand(player, prof, t, zoneId)
 	if Progression.PlayerLevel(data) < (zone.minLevel or 1) then
 		return false, "You need to be level " .. zone.minLevel .. "."
 	end
+	-- parcelles d'une île bonus : l'île (sa 1re parcelle) d'abord
+	if zone.requires and not data.expansions[zone.requires] then
+		return false, "Unlock " .. Config.ZoneById[zone.requires].name .. " first."
+	end
 	if data.gold < zone.cost then
 		return false, "Not enough gold."
 	end
@@ -157,6 +164,11 @@ function Actions.expand(player, prof, t, zoneId)
 	data.expansions[zone.id] = true
 	Progression.AddXp(player, data, 25)
 	PlotService.RenderZones(player, data)
+	local isle = zone.island and Config.Islands[zone.island]
+	if isle and not zone.requires then
+		return true, isle.emoji .. " Welcome to the " .. isle.name .. "! " .. Config.Elements[isle.element].name
+			.. " habitats built here make +" .. math.floor(isle.bonus * 100) .. "% gold."
+	end
 	return true, "New land: " .. zone.name .. "! 🏝️"
 end
 

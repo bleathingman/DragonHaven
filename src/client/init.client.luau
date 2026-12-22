@@ -1549,10 +1549,14 @@ local function habitatView(id)
 		return
 	end
 	local stats = Config.HabitatStats(b)
+	local mult = Config.IslandGoldMult(b)
+	local isle = Config.BuildingIsland(b)
+	local bonusText = mult > 1 and string.format(" · %s +%d%%", isle.emoji, math.floor((mult - 1) * 100 + 0.5)) or ""
 	addRow({
 		title = "Stored gold",
 		subtitle = function()
-			return string.format("%d / %d 💰 · +%s/min", math.floor(Config.HabitatGold(state, id, now())), stats.goldCap, fmtNum(math.floor(Config.HabitatRate(state, id) * 600) / 10))
+			return string.format("%d / %d 💰 · +%s/min%s", math.floor(Config.HabitatGold(state, id, now())), stats.goldCap,
+				fmtNum(math.floor(Config.HabitatRate(state, id) * 600) / 10), bonusText)
 		end,
 		color = C.gold,
 		icon = "💰",
@@ -1658,17 +1662,20 @@ local function expandView(zoneId)
 		return
 	end
 	local levelOk = playerLevel() >= (zone.minLevel or 1)
+	local isle = zone.island and Config.Islands[zone.island]
+	local needs = zone.requires and Config.ZoneById[zone.requires]
+	local waiting = needs and not Config.ZoneUnlocked(state, needs)
 	addRow({
-		title = zone.name,
+		title = (isle and not zone.requires) and (isle.emoji .. " " .. isle.name) or zone.name,
 		subtitle = string.format("%d × %d tiles · level %d required", zone.x1 - zone.x0, zone.z1 - zone.z0, zone.minLevel or 1),
 		color = C.green,
-		icon = "🏝️",
+		icon = isle and isle.emoji or "🏝️",
 		buttons = {
 			{
-				text = levelOk and ("💰 " .. zone.cost) or ("⭐ Lv " .. zone.minLevel),
+				text = waiting and "🔒" or (levelOk and ("💰 " .. zone.cost) or ("⭐ Lv " .. zone.minLevel)),
 				color = C.gold,
 				width = 120,
-				enabled = levelOk and state.gold >= zone.cost,
+				enabled = not waiting and levelOk and state.gold >= zone.cost,
 				onClick = function()
 					if act("expand", zoneId) then
 						closeView()
@@ -1677,7 +1684,17 @@ local function expandView(zoneId)
 			},
 		},
 	})
-	addText("Expand your island to build more habitats and farms.")
+	if waiting then
+		addText("Unlock the " .. needs.name .. " first, then buy its other plots.", C.orange)
+	elseif isle then
+		local e = Config.Elements[isle.element]
+		addText(string.format("%s %s habitats built on the %s make +%d%% gold!", e.emoji, e.name, isle.name, math.floor(isle.bonus * 100)))
+		if not zone.requires then
+			addText("Unlocking the island gives you its first plot. Its 3 other plots can be bought later.")
+		end
+	else
+		addText("Expand your island to build more habitats and farms.")
+	end
 end
 
 local function placeView(eggId)

@@ -372,14 +372,16 @@ function PlotService.RenderZones(player, data)
 	for _, zone in ipairs(Config.Zones) do
 		if not Config.ZoneUnlocked(data, zone) then
 			local w, d = (zone.x1 - zone.x0) * cell, (zone.z1 - zone.z0) * cell
-			local center = origin * CFrame.new((zone.x0 + zone.x1) / 2 * cell, 0, (zone.z0 + zone.z1) / 2 * cell)
+			local center = origin * CFrame.new((zone.x0 + zone.x1) / 2 * cell, zone.y or 0, (zone.z0 + zone.z1) / 2 * cell)
 			local model = Instance.new("Model")
 			model.Name = "Zone_" .. zone.id
 			local common = { CanCollide = false, CanQuery = false, CastShadow = false, Material = Enum.Material.SmoothPlastic }
 			local plate = newPart(model, center * CFrame.new(0, 0.12, 0), {
-				Name = "Plate", Size = Vector3.new(w, 0.2, d), Color = Color3.fromRGB(40, 40, 60), Transparency = 0.45,
+				Name = "Plate", Size = Vector3.new(w, 0.2, d), Color = Color3.fromRGB(40, 40, 60), Transparency = 0.72,
 				CanCollide = false, CanQuery = false, CastShadow = false, Material = Enum.Material.SmoothPlastic,
 			})
+			-- terrain sauvage (herbes, fleurs, rochers… ou lave / neige sur les îles bonus), retiré à l'achat
+			BuildingBuilder.BuildWildLand(model, center * CFrame.new(0, 0.05, 0), w, d, zone.island or "meadow", zone.id)
 			local border = Color3.fromRGB(255, 175, 40)
 			for _, s in ipairs({ -1, 1 }) do
 				local props = table.clone(common)
@@ -389,10 +391,22 @@ function PlotService.RenderZones(player, data)
 				props.Name, props.Color, props.Size = "Border", border, Vector3.new(0.5, 0.3, d)
 				newPart(model, center * CFrame.new(s * (w / 2 - 0.25), 0.2, 0), props)
 			end
-			local label = billboard(plate, 5, 220, 70, 110)
-			label.Text = string.format("🔒 %s\n💰 %d · Level %d", zone.name, zone.cost, zone.minLevel or 1)
+			local isle = zone.island and Config.Islands[zone.island]
+			local waiting = zone.requires and not Config.ZoneUnlocked(data, Config.ZoneById[zone.requires])
+			local label = billboard(plate, 5, 220, isle and not zone.requires and 95 or 70, 110)
+			if waiting then
+				-- parcelle d'une île pas encore débloquée : rien à acheter ici
+				label.Text = "🔒 Unlock the " .. isle.name .. " first"
+			elseif isle and not zone.requires then
+				label.Text = string.format("🔒 %s %s\n💰 %d · Level %d\n%s +%d%% gold", isle.emoji, isle.name, zone.cost, zone.minLevel or 1,
+					Config.Elements[isle.element].emoji, math.floor(isle.bonus * 100))
+			else
+				label.Text = string.format("🔒 %s\n💰 %d · Level %d", zone.name, zone.cost, zone.minLevel or 1)
+			end
 			label.TextColor3 = Color3.fromRGB(255, 225, 120)
-			addPrompt(newAttachment(plate, Vector3.new(0, 2.5, 0)), player, "expand", zone.id, "Expand", zone.name)
+			if not waiting then
+				addPrompt(newAttachment(plate, Vector3.new(0, 2.5, 0)), player, "expand", zone.id, isle and not zone.requires and "Unlock" or "Expand", zone.name)
+			end
 			model.Parent = folder
 		end
 	end
