@@ -20,6 +20,7 @@ Ce qui est jouable aujourd'hui :
 - Boutique en 4 rayons : œufs, ressources, bâtiments et terrains, œuf mystique. Tout se paie avec les monnaies du jeu.
 - 17 espèces : 10 de base et 7 hybrides.
 - Combats contre l'ordinateur, quêtes du jour, succès et gemmes.
+- Visite des îles des autres joueurs du serveur.
 - Niveaux joueur avec récompense en or à chaque passage de niveau.
 - Sauvegarde DataStore. Elle demande un réglage manuel en Studio, voir plus bas.
 

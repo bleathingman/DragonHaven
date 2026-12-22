@@ -1,5 +1,28 @@
 # Avancement
 
+## 2026-12-22 : visite d'îles (phase 7)
+Demande de l'utilisateur : commencer la phase 7 par la visite d'îles.
+
+**Fait**
+- Bouton « 🧭 Visit » sous la barre de niveau : liste des joueurs du serveur (portrait, niveau, dragons), amis Roblox en premier.
+- Voyage avec un court fondu : l'île est chargée avant l'arrivée, l'hôte est prévenu (une fois par minute au plus par visiteur).
+- La barre indique chez qui on se trouve, même en venant à pied par les ponts, avec un bouton « 🏠 Home » dès qu'on n'est plus chez soi.
+- Construire ou déplacer un bâtiment depuis ailleurs ramène d'abord chez soi.
+- Règles détaillées : « Visite d'îles » dans [ARCHITECTURE.md](ARCHITECTURE.md). Aucune donnée enregistrée, version de sauvegarde inchangée.
+
+**Corrigé au passage** : sur PC, dans une fenêtre de moins de 600 px de haut, le menu passait en haut à droite, sous la liste des joueurs de Roblox, et ses boutons ne répondaient pas. Cette disposition est maintenant réservée au tactile.
+
+**Testé**
+- `tests/VisitTests.luau` : **9 réussis, 0 échec**. `SanctuaryShopTests` (14) et `FarmTests` (19) relancés : 0 échec.
+- Serveur local avec 2 joueurs simulés (PC) : visite depuis la liste, annonce chez l'hôte, invites de l'hôte cachées au visiteur, retour automatique pour construire, départ de l'hôte pendant la visite (l'île devient « Free Island »).
+- Chute dans le vide : retour chez soi. Position reconnue sur l'île, l'île bonus, une île libre et le hub.
+- iPhone 6 Plus simulé, paysage : barre, retour chez soi au doigt, liste vide.
+
+**Pas testé**
+- Badge et tri des amis (les joueurs simulés n'ont pas d'amis), serveur en ligne, vrai téléphone, portrait, 6 joueurs.
+
+**Limite** : on ne visite que les joueurs présents sur le même serveur, pas les îles des absents ni celles d'un autre serveur.
+
 ## 2026-12-22 : sanctuaire de croisement et boutique refaits
 Demande de l'utilisateur : refaire l'architecture et l'interface des deux bâtiments sans casser l'existant. Règles détaillées : « Sanctuaire et boutique » dans [ARCHITECTURE.md](ARCHITECTURE.md).
 

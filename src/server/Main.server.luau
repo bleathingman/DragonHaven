@@ -14,6 +14,7 @@ local QuestService = require(script.Parent:WaitForChild("QuestService"))
 local GemService = require(script.Parent:WaitForChild("GemService"))
 local FarmService = require(script.Parent:WaitForChild("FarmService"))
 local InventoryService = require(script.Parent:WaitForChild("InventoryService"))
+local VisitService = require(script.Parent:WaitForChild("VisitService"))
 
 local AUTOSAVE_INTERVAL = 120
 
@@ -29,7 +30,7 @@ local Actions = {}
 -- Actions « discrètes » : elles ne touchent pas à la sauvegarde, sauf si leur payload le signale
 -- (payload.dirty) ; sans ça, chaque tour de combat renverrait toutes les données du joueur.
 local Quiet = {}
-for _, service in ipairs({ BuildingService, FarmService, DragonService, BattleService, QuestService, GemService }) do
+for _, service in ipairs({ BuildingService, FarmService, DragonService, BattleService, QuestService, GemService, VisitService }) do
 	for name, fn in pairs(service.Actions) do
 		assert(Actions[name] == nil, "Action en double : " .. name)
 		Actions[name] = fn
@@ -326,7 +327,8 @@ task.spawn(function()
 end)
 
 -- Îles dans les airs : un joueur qui tombe dans le vide est ramené sur son île (ou au hub),
--- sans attendre de mourir tout en bas.
+-- sans attendre de mourir tout en bas. Un visiteur rentre donc chez lui. La même boucle note l'île où
+-- se trouve chaque joueur (attribut DH_Island).
 local FALL_LIMIT = -60
 task.spawn(function()
 	while true do
@@ -334,6 +336,7 @@ task.spawn(function()
 		for _, player in ipairs(Players:GetPlayers()) do
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
+			VisitService.UpdateLocation(player)
 			if root and root.Position.Y < FALL_LIMIT then
 				local spawnCf = PlotService.GetSpawn(player)
 				if not spawnCf then
