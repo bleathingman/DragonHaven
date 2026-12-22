@@ -210,6 +210,12 @@ end
 sanctuaryTemplate:Destroy()
 shopTemplate:Destroy()
 
+-- Exemples montrés en mode Edit seulement (tools/studio/edit_preview.luau)
+local editPreview = workspace:FindFirstChild("DH_EditPreview")
+if editPreview then
+	editPreview:Destroy()
+end
+
 -- Au démarrage : l'ancien décor fixe de la couveuse (enregistré dans la place) est retiré, le socle
 -- devient invisible (il garde les invites et l'étiquette) et chaque île reçoit une tour de niveau 1.
 for _, plot in ipairs(plotsFolder:GetChildren()) do

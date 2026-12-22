@@ -336,7 +336,7 @@ Trois classements communs à tous les serveurs, ouverts depuis le monument de l'
 
 - En jeu publié, cet attribut n'est pas lu et aucun exemple n'existe : un classement vide ou en panne s'affiche comme tel.
 
-**Monument** : construit au démarrage du serveur par `BuildingBuilder.BuildLeaderboard`, donc invisible en Edit. S'il ne peut pas être construit, le jeu tourne sans lui. Son invite « View » est ouverte à tous. Ses trois écrans portent le nom des classements, pas de scores.
+**Monument** : construit au démarrage du serveur par `BuildingBuilder.BuildLeaderboard`, donc visible en Edit seulement avec l'aperçu (« Outils de test »). S'il ne peut pas être construit, le jeu tourne sans lui. Son invite « View » est ouverte à tous. Ses trois écrans portent le nom des classements, pas de scores.
 
 **Avant de publier**
 1. Décider si la sauvegarde du développeur peut entrer au classement. Les parties jouées dans Studio (hors sauvegarde de test) et l'XP ajoutée par `DH_Debug` y comptent, et le score part dès la première arrivée en jeu publié.
@@ -355,6 +355,8 @@ Trois classements communs à tous les serveurs, ouverts depuis le monument de l'
 Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
 **Sauvegarde de test** : en Studio, Play charge et modifie la vraie sauvegarde du joueur. Pour essayer sans risque, mettre l'attribut `DH_TestSave = true` sur `ServerStorage` avant Play : le jeu travaille sur une copie en mémoire (la vraie est seulement lue) et l'écrit dans la console. L'enlever ensuite, sinon la progression n'est pas gardée.
+
+**Aperçu en mode Edit** : le serveur construit les bâtiments au démarrage. Pour les voir sans Play, lancer [edit_preview.luau](../tools/studio/edit_preview.luau) en mode Edit, puis le relancer après chaque changement de modèle. Il remplace le décor fixe des 6 îles et range le monument et les exemples dans `Workspace.DH_EditPreview`, que `PlotService` supprime au démarrage du serveur.
 
 **Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()`, avec le nom de la suite voulue. Les vrais services tournent avec un joueur, une horloge et des magasins factices (`StubOrderedStore`), sans toucher à la partie en cours ni aux magasins Roblox.
 

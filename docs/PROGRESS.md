@@ -1,5 +1,14 @@
 # Avancement
 
+## 2026-12-22 : bâtiments visibles en mode Edit
+Demande de l'utilisateur : voir les bâtiments dans Studio sans lancer Play. Le serveur les construit par code au démarrage, donc la place enregistrée ne montrait que l'ancien décor.
+
+- **Script** `tools/studio/edit_preview.luau`, à lancer en mode Edit : boutique, sanctuaire et couveuse actuels sur les 6 îles, monument des classements au centre, et des exemples d'habitats, de fermes et de dragons sur l'île 1.
+- **Play et jeu publié** : inchangés. `PlotService` retire le monument et les exemples (`Workspace.DH_EditPreview`), puis reconstruit les bâtiments comme avant.
+- **Ancien décor** gardé dans `ServerStorage.DH_Backup.Decor_PreEditPreview`.
+- **Vérifié en Play** : aucun exemple restant, un seul monument, un bâtiment par emplacement sur les 6 îles, 176 tests sans échec.
+- **Limite** : l'aperçu ne suit pas le code. Relancer le script après avoir changé un modèle.
+
 ## 2026-12-22 : classements mondiaux (phase 7)
 Demande de l'utilisateur : trois classements mondiaux (niveau, collection, victoires), avec un monument sur l'île centrale. Chaque étape a été contrôlée par un second agent, indépendant du développement (« contrôle » ci-dessous).
 
