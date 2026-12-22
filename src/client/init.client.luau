@@ -22,6 +22,7 @@ local Hatch = require(script:WaitForChild("Hatch")) -- animation d'éclosion ple
 local FarmView = require(script:WaitForChild("FarmView")) -- menus de la ferme, des aliments et du nourrissage
 local SanctuaryView = require(script:WaitForChild("SanctuaryView")) -- menu du sanctuaire de croisement
 local ShopView = require(script:WaitForChild("ShopView")) -- menu de la boutique
+local ProfileView = require(script:WaitForChild("ProfileView")) -- fiche publique d'un joueur
 local VisitView = require(script:WaitForChild("VisitView")) -- visite des îles des autres joueurs
 local Arena = require(script:WaitForChild("Arena")) -- arène de combat plein écran
 local Remotes = Shared:WaitForChild("Remotes")
@@ -858,7 +859,7 @@ local function dragonRow(id)
 		end,
 	})
 	addRow({
-		title = Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level,
+		title = (state.favorite == id and "❤️ " or "") .. Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level,
 		subtitle = string.format("%s %s · %s · %s 💰/min", Config.ElementEmojis(dragon.species), Config.Rarities[def.rarity].name,
 			Config.Stage(dragon.level).name, fmtNum(Config.GoldPerMinute(dragon.species, dragon.level))),
 		color = (Config.DragonColors(dragon.species)),
@@ -979,7 +980,16 @@ dragonDetailsView = function(id)
 	end
 
 	FarmView.GrowthBar(dragon)
+	local isFavorite = state.favorite == id
 	addButtons({
+		{
+			text = isFavorite and "❤️ Favorite" or "🤍 Favorite",
+			color = isFavorite and C.pink or Color3.fromRGB(78, 82, 120),
+			textSize = 18,
+			onClick = function()
+				act("setFavorite", id)
+			end,
+		},
 		dragon.level < Config.MaxLevel and {
 			text = "🍖 Feed",
 			color = C.green,
@@ -2288,6 +2298,9 @@ local viewKit = {
 	closeView = closeView,
 	stopPlacement = Placement.Stop,
 	startBuild = startBuild,
+	isView = function(view)
+		return panel.Visible and currentView == view
+	end,
 	isOpen = function()
 		return panel.Visible
 	end,
@@ -2336,6 +2349,7 @@ local viewKit = {
 FarmView.Init(viewKit)
 SanctuaryView.Init(viewKit)
 ShopView.Init(viewKit)
+ProfileView.Init(viewKit)
 VisitView.Init(viewKit, travelBar)
 
 -- Ouvrir un menu annule le placement en cours
@@ -2351,6 +2365,16 @@ shopButton.Activated:Connect(menuAction(function()
 	openShop()
 end))
 questsButton.Activated:Connect(menuAction(openQuests))
+-- un clic sur le niveau ouvre sa propre fiche
+new("TextButton", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "",
+	ZIndex = 5,
+	Parent = levelBox,
+}).Activated:Connect(menuAction(function()
+	ProfileView.Open(player)
+end))
 -- un clic sur le compteur de gemmes ouvre le rayon des échanges en gemmes
 new("TextButton", {
 	Size = UDim2.fromScale(1, 1),

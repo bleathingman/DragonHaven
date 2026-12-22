@@ -70,6 +70,7 @@ ServerScriptService/DragonHaven/        (src/server)
   GemService       Dépenses en gemmes. Actions : skipEgg, skipBreed, buyGemEgg, buyPack,
                    buySlot. Les prix sont toujours recalculés par le serveur.
   VisitService     Voyages entre îles et position des joueurs. Actions : visit, goHome.
+  ProfileService   Fiche publique d'un joueur, dragon favori. Actions : viewProfile, setFavorite.
 
 StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   (LocalScript)    HUD, menus, prompts, animation des dragons.
@@ -79,6 +80,7 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   SanctuaryFx      Runes et parents animés, scène de croisement, révélation de l'œuf.
   ShopView         Menu de la boutique (4 rayons, fiches, achat).
   VisitView        Barre de voyage et liste des îles à visiter.
+  ProfileView      Fiche publique d'un joueur.
   HarvestFx        Aliments qui volent de la ferme au joueur, ou du joueur au dragon.
   Placement        Mode placement : fantôme, quadrillage, commandes.
   EggIdle          Flottement et fissures des œufs posés sur les îles.
@@ -130,7 +132,7 @@ Les îles bonus (`Config.Islands`) ajoutent chacune 4 parcelles, à une autre ha
 3. Le serveur modifie les données, met à jour le rendu de l'île, puis envoie `State` au joueur.
 4. Le client redessine le HUD et le menu ouvert. Les comptes à rebours sont calculés localement avec `workspace:GetServerTimeNow()`, sans échange réseau.
 
-Actions disponibles : `sync`, puis celles de BuildingService, FarmService, DragonService, BattleService, QuestService, GemService et VisitService (listées plus haut). Main refuse au démarrage deux actions de même nom.
+Actions disponibles : `sync`, puis celles de BuildingService, FarmService, DragonService, BattleService, QuestService, GemService, VisitService et ProfileService (listées plus haut). Main refuse au démarrage deux actions de même nom.
 
 Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message, payload` ; `payload` part dans `data` (ex. l'état du combat). Les actions listées dans `Service.Quiet` (combat) n'envoient pas `State`, sauf si leur payload porte `dirty = true` (victoire récompensée) : sinon chaque tour renverrait toutes les données du joueur.
 
@@ -224,6 +226,7 @@ data = {
   book      = { ["<espèce>"] = { at, via, count } }, -- livre des dragons : découverte, origine, nombre éclos
   breeding  = { species, readyAt, a, b, startedAt?, idA?, idB?, levelA?, levelB? } | nil,  -- résultat tiré au lancement, révélé à la récupération (species jamais envoyé au client) ; a, b = espèces des parents ; champs « ? » absents des anciens croisements
   breedHistory = { { a, b, result, at, new } }, -- 10 derniers croisements récoltés (Config.BreedHistoryMax)
+  favorite  = "<id de dragon>" | nil,             -- dragon mis en avant sur la fiche du joueur
   team      = { "<id de dragon>", ... },          -- équipe de combat (3 max + places achetées, ordre d'entrée) ; vide = les plus forts
   campaign  = { ["<id du combat>"] = heure },     -- combats gagnés : heure de la dernière récompense
   expansions = { ["<zone id>"] = true },
@@ -258,6 +261,13 @@ data = {
 - Attribut `DH_Island` du joueur, mis à jour 4 fois par seconde d'après sa position (`PlotService.OwnerAt`) : `UserId` du propriétaire, 0 sur une île libre, absent ailleurs. `VisitView` s'en sert pour la barre et la liste.
 - Un visiteur ne peut rien faire chez l'hôte : ses invites sont cachées, et les actions ne touchent que les données de celui qui appelle.
 
+## Profils (phase 7)
+
+- `viewProfile(userId)` renvoie `ProfileService.Summary` : une liste fermée de champs publics. Jamais l'or, les gemmes, l'inventaire ni les données brutes. Pour montrer une information de plus, l'ajouter là et dans le test 02 de `ProfileTests`.
+- Seulement pour les joueurs présents et chargés (`ProfileService.FindData`, fourni par Main).
+- `setFavorite(dragon)` choisit le favori, ou l'enlève si c'était déjà lui. `Config.FavoriteDragon` donne le favori, sinon le plus fort. Relâcher le dragon l'enlève.
+- Un surnom pas encore vérifié par le filtre Roblox est remplacé par le nom de l'espèce, comme sur l'île.
+
 ## Outils de test (Studio uniquement)
 
 `ServerStorage.DH_Debug` (BindableFunction, créée seulement si `RunService:IsStudio()`) :
@@ -269,7 +279,7 @@ Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
 **Sauvegarde de test** : en Studio, Play charge et modifie la vraie sauvegarde du joueur. Pour essayer sans risque, mettre l'attribut `DH_TestSave = true` sur `ServerStorage` avant Play : le jeu travaille sur une copie en mémoire (la vraie est seulement lue) et l'écrit dans la console. L'enlever ensuite, sinon la progression n'est pas gardée.
 
-**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()` (fermes) et `SanctuaryShopTests` (croisement, achats), `VisitTests` (visites). Les vrais services tournent avec un joueur et une horloge factices, sans toucher à la partie en cours.
+**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()` (fermes) et `SanctuaryShopTests` (croisement, achats), `VisitTests` (visites), `ProfileTests` (profils). Les vrais services tournent avec un joueur et une horloge factices, sans toucher à la partie en cours.
 
 **Plusieurs joueurs** : depuis Edit, `StudioTestService:ExecuteMultiplayerTestAsync(2, "")` ouvre un serveur et 2 joueurs simulés, chacun dans sa fenêtre et pilotable par MCP. `EndTest` côté serveur ferme tout.
 

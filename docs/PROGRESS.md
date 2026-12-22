@@ -1,5 +1,25 @@
 # Avancement
 
+## 2026-12-22 : profils des joueurs (phase 7)
+Demande de l'utilisateur : après la visite d'îles, les profils.
+
+**Fait**
+- Fiche publique d'un joueur du serveur (`ProfileView`) : portrait, niveau, dragon favori en 3D, espèces découvertes, dragons, campagne, éclosions, croisements, victoires, et palier atteint de chaque succès.
+- Accès : bouton « 👤 » dans la liste « Visit », clic sur le nom de l'île visitée, clic sur la barre de niveau pour sa propre fiche.
+- Dragon favori : bouton « 🤍 Favorite » sur la fiche d'un dragon, cœur dans « My Dragons ». Sans choix, la fiche montre le plus fort.
+- Sauvegarde : champ facultatif `favorite`, version inchangée (5).
+- Règles détaillées : « Profils » dans [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Testé**
+- `tests/ProfileTests.luau` : **9 réussis, 0 échec**. `VisitTests` (9), `SanctuaryShopTests` (14) et `FarmTests` (19) relancés : 0 échec.
+- iPhone 6 Plus simulé, paysage : sa propre fiche en entier, choix d'un favori, fiche mise à jour.
+- Serveur local avec 2 joueurs simulés : fiche ouverte depuis la liste et depuis l'île, visite lancée depuis la fiche. La réponse du serveur ne contient que les champs publics ; joueur absent et dragon inconnu refusés.
+
+**Pas testé**
+- Favori relu depuis le DataStore en ligne (aller-retour de sauvegarde testé en mémoire), portrait, vrai téléphone, départ du joueur pendant que sa fiche est ouverte.
+
+**À savoir** : éclosions, croisements et victoires comptent depuis l'ajout des compteurs (phase 6). Un ancien joueur peut donc avoir plus de dragons que d'éclosions.
+
 ## 2026-12-22 : visite d'îles (phase 7)
 Demande de l'utilisateur : commencer la phase 7 par la visite d'îles.
 
