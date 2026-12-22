@@ -39,6 +39,10 @@ for _, service in ipairs({ BuildingService, FarmService, DragonService, BattleSe
 	end
 end
 
+-- Achats : deux demandes trop rapprochées (double clic, bouton martelé) n'en font qu'une
+local PURCHASES = { buyEgg = true, buyGemEgg = true, buyPack = true, buySlot = true, expand = true }
+local PURCHASE_INTERVAL = 0.4 -- s
+
 -- Données envoyées au client : tout, sauf l'espèce du croisement en cours (surprise gardée jusqu'à
 -- la récolte, qui la révèle). Copie de surface : le reste est partagé, rien n'est modifié.
 local function clientView(data)
@@ -46,7 +50,8 @@ local function clientView(data)
 		return data
 	end
 	local view = table.clone(data)
-	view.breeding = { readyAt = data.breeding.readyAt, a = data.breeding.a, b = data.breeding.b }
+	view.breeding = table.clone(data.breeding)
+	view.breeding.species = nil
 	return view
 end
 
@@ -120,6 +125,9 @@ Net.Action.OnServerInvoke = function(player, name, ...)
 		return { ok = false }
 	end
 	prof.lastAction = clock
+	if PURCHASES[name] and prof.lastPurchase and clock - prof.lastPurchase < PURCHASE_INTERVAL then
+		return { ok = false }
+	end
 	if name == "sync" then
 		return { ok = true, data = clientView(prof.data) }
 	end
@@ -132,6 +140,9 @@ Net.Action.OnServerInvoke = function(player, name, ...)
 		return { ok = false, message = "Oops, something went wrong." }
 	end
 	local accepted = ok == true
+	if accepted and PURCHASES[name] then
+		prof.lastPurchase = clock
+	end
 	local dirty = type(payload) == "table" and payload.dirty
 	if dirty then
 		payload.dirty = nil

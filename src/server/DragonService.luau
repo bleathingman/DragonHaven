@@ -270,6 +270,16 @@ function DragonService.RefilterNicknames(player, data)
 	end
 end
 
+-- Les parents quittent leur habitat pour la plateforme, puis y reviennent à la récolte
+local function renderParents(player, data, br, t)
+	for _, id in ipairs({ br.idA, br.idB }) do
+		local dragon = data.dragons[id]
+		if dragon then
+			renderHabitat(player, data, dragon.habitat, t)
+		end
+	end
+end
+
 function Actions.breed(player, prof, t, idA, idB)
 	local data = prof.data
 	if data.breeding then
@@ -299,11 +309,16 @@ function Actions.breed(player, prof, t, idA, idB)
 			break
 		end
 	end
-	-- parents gardés pour l'historique (le client les voit ; seul le résultat reste caché)
-	data.breeding = { species = result, readyAt = t + Config.Dragons[result].breedTime, a = a.species, b = b.species }
+	-- parents gardés pour l'historique et la plateforme (le client les voit ; seul le résultat reste caché).
+	-- idA / idB : dragons absents de leur habitat pendant le croisement (Config.BreedingParents)
+	data.breeding = {
+		species = result, startedAt = t, readyAt = t + Config.Dragons[result].breedTime,
+		a = a.species, b = b.species, idA = idA, idB = idB, levelA = a.level, levelB = b.level,
+	}
 	Progression.AddXp(player, data, 10)
 	QuestService.Track(player, data, "breeds")
 	PlotService.RenderSanctuary(player, data, t)
+	renderParents(player, data, data.breeding, t)
 	return true, "Breeding started! 💞"
 end
 
@@ -331,7 +346,8 @@ function Actions.collectBreed(player, prof, t)
 	end
 	PlotService.RenderSanctuary(player, data, t)
 	PlotService.RenderHatchery(player, data, t)
-	return true, "It's " .. Config.WithArticle(def.name) .. " egg! It went to your hatchery."
+	renderParents(player, data, br, t)
+	return true, "It's " .. Config.WithArticle(def.name) .. " egg! It went to your hatchery.", { species = br.species, new = data.book[br.species] == nil }
 end
 
 return DragonService

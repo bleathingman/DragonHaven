@@ -630,6 +630,18 @@ function Config.ZoneUnlocked(data, zone)
 	return zone.cost == 0 or (data.expansions ~= nil and data.expansions[zone.id] == true)
 end
 
+-- Dragons occupés au sanctuaire (croisement en cours, ou œuf pas encore récolté) : { [id] = true }
+function Config.BreedingParents(data)
+	local br, busy = data.breeding, {}
+	if br and br.idA then
+		busy[br.idA] = true
+	end
+	if br and br.idB then
+		busy[br.idB] = true
+	end
+	return busy
+end
+
 -- Liste triée des ids de dragons vivant dans un habitat
 function Config.HabitatDragons(data, slotKey)
 	local list = {}

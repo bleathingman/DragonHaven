@@ -1,5 +1,34 @@
 # Avancement
 
+## 2026-12-22 : sanctuaire de croisement et boutique refaits
+Demande de l'utilisateur : refaire l'architecture et l'interface des deux bâtiments sans casser l'existant. Règles détaillées : « Sanctuaire et boutique » dans [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Fait**
+- **Sanctuaire** (`SanctuaryBuilder`, 382 pièces) : plateforme ronde en pierre, colonnade, deux statues de dragon, cristaux, œufs exposés, runes, deux socles de parents et un socle central pour l'œuf.
+- **Boutique** (`ShopBuilder`, 339 pièces) : maison de marchand au toit turquoise, grande enseigne, dragon doré, vitrines, étal, tonneaux et caisses. Les deux partagent `FantasyKit` (palette, statues, lanternes, fleurs). Aucun import ni identifiant d'asset.
+- **Croisement** : menu refait (`SanctuaryView`) avec deux emplacements, état de chaque dragon, résultats possibles avec leurs chances, barre de progression, récolte, historique. Les parents sont visibles sur leurs socles pendant le croisement.
+- **Scène de croisement** (`SanctuaryFx`) : environ 4 s, passable d'un clic ou d'un appui, absente si le joueur a réduit les animations.
+- **Boutique** : menu refait (`ShopView`) en 4 rayons (Dragons, Resources, Build, Special). Fiche avec prix, solde, reste après achat et raison d'un refus. Uniquement des articles déjà présents dans le jeu, aux mêmes prix, sans Robux.
+- **Serveur** : `data.breeding` retient aussi le début, les identifiants et les niveaux des parents. Champs facultatifs : version de sauvegarde inchangée (5), anciens croisements gardés. 0,4 s minimum entre deux achats acceptés.
+- **Ancien décor** retiré au démarrage du serveur seulement : la place enregistrée n'est pas modifiée et l'affiche encore en Edit.
+
+**Testé**
+- `tests/SanctuaryShopTests.luau` : **14 réussis, 0 échec**. `tests/FarmTests.luau` relancé : **19 réussis, 0 échec**. Premier passage de la nouvelle suite : 13 sur 14, un défaut sur les anciens croisements sans parents, corrigé (`Config.BreedingParents`).
+- En jeu sur PC : croisements lancés, scène entière, fin en gemmes, récolte, retour des parents. Triple clic sur Acheter = un seul achat ; 5 achats de pack en 0,6 s = 2 acceptés, soldes exacts ; requêtes falsifiées refusées sans effet.
+- iPhone 6 Plus simulé, paysage : les 4 rayons, pose d'un habitat depuis la boutique (−100 💰), croisement complet jusqu'à la récolte, scène passée d'un appui.
+- iPhone 6 Plus simulé, portrait : liste de la boutique, choix des parents, cadrage de la scène.
+- iPad 10 simulé, paysage : menu du sanctuaire, achat d'une parcelle au double clic (−5 000 💰, une seule fois).
+- Console propre (hors l'asset 203785492 connu).
+
+**Pas testé**
+- Vrai téléphone, manette, plusieurs joueurs en même temps.
+- Appui sur l'invite d'interaction (« Open ») en simulation : elle n'apparaît pas sur les captures, même devant la couveuse, qui n'a pas changé. Les menus ont été ouverts avec E ou depuis le HUD.
+- Affichage du menu quand la couveuse est pleine (la règle serveur, elle, est testée).
+- Reconnexion réelle avec le DataStore en ligne pendant un croisement (testée en mémoire).
+- Mesure des performances : seulement un comptage de pièces, environ 720 par île pour les deux bâtiments, soit 4 300 pour 6 îles. À mesurer sur un téléphone modeste.
+
+**À surveiller** : le temps restant d'un croisement permet de deviner l'espèce, car presque chaque durée est unique. C'était déjà le cas avant.
+
 ## 2026-12-22 : fermes à aliments (Food Farm)
 Demande de l'utilisateur : système complet de fermes à 3 paliers, 9 aliments, production, inventaire, nourrissage, interface, modèles, sécurité et tests (image de référence fournie). Règles détaillées : « Fermes à aliments » dans [ARCHITECTURE.md](ARCHITECTURE.md).
 

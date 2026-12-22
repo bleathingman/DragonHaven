@@ -9,6 +9,7 @@ local Grid = require(Shared:WaitForChild("Grid"))
 local DragonBuilder = require(Shared:WaitForChild("DragonBuilder"))
 local BuildingBuilder = require(Shared:WaitForChild("BuildingBuilder"))
 local FoodBuilder = require(Shared:WaitForChild("FoodBuilder"))
+local SanctuaryBuilder = require(Shared:WaitForChild("SanctuaryBuilder"))
 
 local PlotService = {}
 
@@ -18,7 +19,6 @@ PlotService.HiddenNicknames = setmetatable({}, { __mode = "k" })
 
 local plotsFolder = workspace:WaitForChild("DragonHaven"):WaitForChild("Plots")
 
-local SANCTUARY_SPOT = Vector3.new(0, 3.2, 0)
 local newPart = BuildingBuilder.NewPart
 
 local plotOwner = {} -- plot -> player
@@ -175,6 +175,41 @@ local function buildTower(plot, level)
 	return spots
 end
 
+-- Bâtiments fixes (sanctuaire, boutique) : l'ancien décor enregistré dans la place est retiré, sa pièce
+-- principale devient un repère invisible (elle garde les invites et l'étiquette), et le nouveau
+-- bâtiment est posé au sol à la même place.
+local function replaceDecor(holder, keepName, template)
+	local keep = holder and holder:FindFirstChild(keepName)
+	if not keep then
+		return
+	end
+	for _, child in ipairs(holder:GetChildren()) do
+		if child ~= keep then
+			child:Destroy()
+		end
+	end
+	for _, d in ipairs(keep:GetDescendants()) do
+		if d:IsA("BasePart") or d:IsA("GuiBase") then
+			d:Destroy()
+		end
+	end
+	keep.Transparency = 1
+	keep.CanCollide = false
+	keep.CanQuery = false
+	local building = template:Clone()
+	building:PivotTo(keep.CFrame * CFrame.new(0, -keep.Size.Y / 2, 0))
+	building.Parent = holder
+end
+
+local sanctuaryTemplate, shopTemplate = BuildingBuilder.BuildSanctuary(), BuildingBuilder.BuildShop()
+CollectionService:AddTag(sanctuaryTemplate, "DH_Sanctuary") -- animé par le client (SanctuaryFx)
+for _, plot in ipairs(plotsFolder:GetChildren()) do
+	replaceDecor(plot:FindFirstChild("Sanctuary"), "Base", sanctuaryTemplate)
+	replaceDecor(plot:FindFirstChild("Shop"), "Counter", shopTemplate)
+end
+sanctuaryTemplate:Destroy()
+shopTemplate:Destroy()
+
 -- Au démarrage : l'ancien décor fixe de la couveuse (enregistré dans la place) est retiré, le socle
 -- devient invisible (il garde les invites et l'étiquette) et chaque île reçoit une tour de niveau 1.
 for _, plot in ipairs(plotsFolder:GetChildren()) do
@@ -214,12 +249,12 @@ function PlotService.Assign(player)
 			refs.hatcheryLabel = makeLive(billboard(hBase, 22, 260, 110), "hatchery") -- au-dessus du toit de la tour
 
 			local sBase = plot.Sanctuary.Base
-			addPrompt(newAttachment(sBase, Vector3.new(0, 3, -9)), player, "sanctuary", nil, "Open", "Breeding")
-			refs.sanctuaryLabel = makeLive(billboard(sBase, 15, 240, 70), "sanctuary")
+			addPrompt(newAttachment(sBase, Vector3.new(0, 3, -9)), player, "sanctuary", nil, "Open", "Breeding Sanctuary")
+			refs.sanctuaryLabel = makeLive(billboard(sBase, 22, 260, 76), "sanctuary") -- au-dessus de la grande gemme
 			refs.sanctuaryLabel:SetAttribute("MinLevel", Config.BreedMinLevel)
 
 			local counter = plot.Shop.Counter
-			addPrompt(newAttachment(counter, Vector3.new(0, 1, -2.5)), player, "shop", nil, "Shop", "Dragon Eggs")
+			addPrompt(newAttachment(counter, Vector3.new(0, 1, -2.5)), player, "shop", nil, "Browse", "Dragon Haven Shop")
 			return plot
 		end
 	end
@@ -239,6 +274,10 @@ function PlotService.Release(player)
 		if d.Name == "DH_Prompt" or d.Name == "DH_Label" then
 			d:Destroy()
 		end
+	end
+	local sanctuary = plot.Sanctuary:FindFirstChild("SanctuaryBuilding")
+	if sanctuary then
+		setAttr(sanctuary, "BreedReadyAt", nil)
 	end
 	setSign(plot, "Free Island")
 	buildTower(plot, 1)
@@ -273,9 +312,10 @@ end
 -- ref.dragons : dragonId -> { model, tag, level, spot }
 renderDragons = function(data, id, ref)
 	local seen = {}
+	local busy = Config.BreedingParents(data) -- parents en croisement : ils sont au sanctuaire
 	for i, dragonId in ipairs(Config.HabitatDragons(data, id)) do
 		local spot = BuildingBuilder.DragonSpots[i]
-		if spot then
+		if spot and not busy[dragonId] then
 			seen[dragonId] = true
 			local dragon = data.dragons[dragonId]
 			local def = Config.Dragons[dragon.species]
@@ -443,22 +483,56 @@ function PlotService.RenderHatchery(player, data, now)
 	PlotService.UpdateStatic(player, data, now)
 end
 
+-- Parent posé sur son socle (1 = premier choisi) : tourné vers l'œuf et un peu vers l'entrée
+local PARENT_SIZE = 7.6 -- longueur maximale sur le socle (studs), quel que soit le stade
+local function renderParent(folder, origin, side, species, level)
+	local spot = SanctuaryBuilder.Pads[side]
+	local dm = DragonBuilder.Build(species, level)
+	local _, size = dm:GetBoundingBox()
+	dm:ScaleTo(dm:GetScale() * math.min(1, PARENT_SIZE / math.max(size.X, size.Z)))
+	local box, scaled = dm:GetBoundingBox()
+	local pos = spot + Vector3.new(0, dm:GetPivot().Y - (box.Y - scaled.Y / 2), 0)
+	dm:PivotTo(origin * CFrame.lookAt(pos, Vector3.new(0, pos.Y, -3)))
+	dm.Name = "Parent" .. side
+	dm.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	CollectionService:AddTag(dm, "DH_SanctuaryDragon") -- animé par le client (SanctuaryFx)
+	dm.Parent = folder
+end
+
 function PlotService.RenderSanctuary(player, data, now)
 	local plot = playerPlot[player]
 	if not plot then
 		return
 	end
-	local old = plot.Dynamic:FindFirstChild("SanctuaryEgg")
-	if old then
-		old:Destroy()
+	for _, name in ipairs({ "SanctuaryEgg", "SanctuaryParents" }) do
+		local old = plot.Dynamic:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
 	end
-	if data.breeding then
+	local base = plot.Sanctuary.Base
+	local origin = base.CFrame * CFrame.new(0, -base.Size.Y / 2, 0) -- repère de SanctuaryBuilder
+	local br = data.breeding
+	if br then
 		local egg = DragonBuilder.BuildEgg(nil)
 		egg.Name = "SanctuaryEgg"
 		egg.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-		egg:PivotTo(plot.Sanctuary.Base.CFrame * CFrame.new(SANCTUARY_SPOT))
+		egg:PivotTo(origin * CFrame.new(SanctuaryBuilder.EggSpot))
+		egg:SetAttribute("ReadyAt", br.readyAt) -- fissuré par EggIdle une fois prêt
 		CollectionService:AddTag(egg, "DH_IdleEgg")
 		egg.Parent = plot.Dynamic
+		-- parents inconnus sur les tout premiers croisements : l'œuf est alors affiché seul
+		if br.a and br.b then
+			local folder = Instance.new("Folder")
+			folder.Name = "SanctuaryParents"
+			renderParent(folder, origin, 1, br.a, br.levelA or Config.BreedMinLevel)
+			renderParent(folder, origin, 2, br.b, br.levelB or Config.BreedMinLevel)
+			folder.Parent = plot.Dynamic
+		end
+	end
+	local building = plot.Sanctuary:FindFirstChild("SanctuaryBuilding")
+	if building then
+		setAttr(building, "BreedReadyAt", br and br.readyAt)
 	end
 	PlotService.UpdateStatic(player, data, now)
 end

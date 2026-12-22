@@ -68,7 +68,7 @@ local function sanctuaryText(label: Instance, now: number): string
 	else
 		status = "⏱ " .. Config.FormatTime(readyAt - now)
 	end
-	return "💞 Breeding\n" .. status
+	return "💞 Breeding Sanctuary\n" .. status
 end
 
 local BUILDERS: { [string]: (Instance, number) -> string } = {

@@ -41,6 +41,9 @@ ReplicatedStorage/DragonHaven/          (src/shared)
                    et de la tour de la couveuse (BuildHatchery : un nid par niveau),
                    apparence selon le niveau.
   FarmBuilder      Modèles des 3 fermes (même emprise, 20 × 20 studs), appelés par BuildingBuilder.
+  FantasyKit       Palette et éléments communs au sanctuaire et à la boutique (statues, lanternes, cristaux…).
+  SanctuaryBuilder Modèle du sanctuaire, et positions des socles et de l'œuf.
+  ShopBuilder      Modèle de la boutique.
   FoodBuilder      Modèles des 9 aliments (icônes, récolte) et de leurs plants en 3 stades.
   Flowers          Fleurs du décor.
   DragonBuilder    Modèles des dragons et des œufs.
@@ -71,6 +74,9 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   (LocalScript)    HUD, menus, prompts, animation des dragons.
   UI               Thème et briques d'interface, ScreenGui, notifications.
   FarmView         Menus de la ferme, de l'inventaire et du nourrissage (briques fournies par le script principal).
+  SanctuaryView    Menu du croisement.
+  SanctuaryFx      Runes et parents animés, scène de croisement, révélation de l'œuf.
+  ShopView         Menu de la boutique (4 rayons, fiches, achat).
   HarvestFx        Aliments qui volent de la ferme au joueur, ou du joueur au dragon.
   Placement        Mode placement : fantôme, quadrillage, commandes.
   EggIdle          Flottement et fissures des œufs posés sur les îles.
@@ -165,6 +171,22 @@ Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message
 
 **Affichage** : le serveur pose les aliments et leurs heures en attributs sur l'étiquette de la ferme (`Slots`, `Food<n>`, `ReadyAt<n>`), le client écrit le texte. Les plants changent d'aspect en 3 stades.
 
+## Sanctuaire et boutique
+
+**Bâtiments** : au démarrage, `PlotService` retire l'ancien décor de chaque île et pose les modèles de `BuildingBuilder.BuildSanctuary` et `BuildShop`. `Sanctuary.Base` et `Shop.Counter` restent, invisibles : ils portent les invites et les panneaux.
+
+**Croisement**
+- `breed(idA, idB)` : le serveur vérifie les deux dragons, leur niveau et la nourriture, tire le résultat, puis note `startedAt` et `readyAt` (horloge serveur). Aucune boucle : l'œuf est prêt quand `readyAt` est passé, joueur connecté ou non.
+- Le client reçoit une copie de `breeding` **sans `species`** : le résultat n'est connu qu'à la récolte.
+- `collectBreed` retire le croisement avant d'ajouter l'œuf. Couveuse pleine : l'œuf attend au sanctuaire.
+- `Config.BreedingParents(data)` donne les dragons occupés. Pendant le croisement, ils quittent leur habitat à l'écran seulement : ils y restent dans les données et produisent toujours de l'or.
+- Rendu : le serveur pose l'attribut `BreedReadyAt` sur le bâtiment (tag `DH_Sanctuary`) et les parents (tag `DH_SanctuaryDragon`). `SanctuaryFx` en déduit runes, faisceaux et animations, sans échange réseau.
+
+**Boutique**
+- `ShopView` ne fait qu'afficher `Config`. Chaque achat passe par une action existante (`buyEgg`, `buyGemEgg`, `buyPack`, `buySlot`, `expand`, ou `build` par le mode placement), et le serveur recalcule le prix.
+- Double achat : bouton bloqué pendant la réponse côté client, et 0,4 s minimum après un achat accepté côté serveur (`PURCHASES` dans Main).
+- Ajouter un article : une entrée dans la fonction du rayon concerné, reliée à une vraie action.
+
 ## Combat (phase 5)
 
 - **Campagne** (`Config.Campaign`) : 20 combats contre l'ordinateur, débloqués un par un ; les 10e et 20e sont des boss (récompense ×1,5).
@@ -198,7 +220,7 @@ data = {
                            source, born } },     -- starter | shop | breeding | legacy ; heure serveur d'éclosion
   eggs      = { { id, species, readyAt, source } },  -- éclosoir, 3 max + places achetées (Config.HatcheryCapacityFor) ; id stable (le client désigne l'œuf par lui)
   book      = { ["<espèce>"] = { at, via, count } }, -- livre des dragons : découverte, origine, nombre éclos
-  breeding  = { species, readyAt, a, b } | nil,  -- résultat tiré au lancement, révélé à la récupération (species jamais envoyé au client) ; a, b = espèces des parents
+  breeding  = { species, readyAt, a, b, startedAt?, idA?, idB?, levelA?, levelB? } | nil,  -- résultat tiré au lancement, révélé à la récupération (species jamais envoyé au client) ; a, b = espèces des parents ; champs « ? » absents des anciens croisements
   breedHistory = { { a, b, result, at, new } }, -- 10 derniers croisements récoltés (Config.BreedHistoryMax)
   team      = { "<id de dragon>", ... },          -- équipe de combat (3 max + places achetées, ordre d'entrée) ; vide = les plus forts
   campaign  = { ["<id du combat>"] = heure },     -- combats gagnés : heure de la dernière récompense
@@ -238,7 +260,7 @@ Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
 **Sauvegarde de test** : en Studio, Play charge et modifie la vraie sauvegarde du joueur. Pour essayer sans risque, mettre l'attribut `DH_TestSave = true` sur `ServerStorage` avant Play : le jeu travaille sur une copie en mémoire (la vraie est seulement lue) et l'écrit dans la console. L'enlever ensuite, sinon la progression n'est pas gardée.
 
-**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()`. Les vrais services tournent avec un joueur et une horloge factices, sans toucher à la partie en cours.
+**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()` (fermes) et `SanctuaryShopTests` (croisement, achats). Les vrais services tournent avec un joueur et une horloge factices, sans toucher à la partie en cours.
 
 ## Sécurité
 
@@ -250,6 +272,6 @@ Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
 ## Limites connues
 
-- **Tests :** seules les fermes, l'inventaire et le nourrissage ont des tests automatiques. Le reste passe par le playtest MCP.
+- **Tests :** seuls les fermes, l'inventaire, le nourrissage, le croisement et les achats ont des tests automatiques. Le reste passe par le playtest MCP.
 - **Bâtiments fixes :** la couveuse, le sanctuaire et la boutique ne se déplacent pas.
 - **Améliorations instantanées :** pas de minuteur de construction ni d'amélioration.

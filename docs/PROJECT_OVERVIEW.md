@@ -16,7 +16,8 @@ Ce qui est jouable aujourd'hui :
 - Fermes à aliments : 3 paliers, 9 aliments, jusqu'à 3 productions en même temps, y compris hors ligne.
 - Œufs achetables, couveuse de 1 à 5 nids, placement du dragon éclos dans un habitat compatible.
 - Nourrissage jusqu'au niveau 10 avec les aliments de l'inventaire ; chaque stade a ses aliments préférés. Le modèle du dragon grandit et la production augmente.
-- Croisement asynchrone de 2 dragons niveau 3 ou plus, avec des résultats pondérés par rareté et calculés côté serveur.
+- Croisement asynchrone de 2 dragons niveau 3 ou plus, avec des résultats pondérés par rareté et calculés côté serveur, dans un sanctuaire où l'on voit les parents et l'œuf.
+- Boutique en 4 rayons : œufs, ressources, bâtiments et terrains, œuf mystique. Tout se paie avec les monnaies du jeu.
 - 17 espèces : 10 de base et 7 hybrides.
 - Combats contre l'ordinateur, quêtes du jour, succès et gemmes.
 - Niveaux joueur avec récompense en or à chaque passage de niveau.
