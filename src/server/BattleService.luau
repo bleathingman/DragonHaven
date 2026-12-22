@@ -14,6 +14,7 @@ local Actions = {}
 BattleService.Actions = Actions
 -- ne changent pas la sauvegarde (sauf la récompense de victoire, signalée par payload.dirty)
 BattleService.Quiet = { startBattle = true, battleMove = true, forfeitBattle = true }
+BattleService.Clock = os.clock -- remplacée par les tests
 
 -- ids : l'équipe dans l'ordre d'entrée (une liste vide = les plus forts, choisis automatiquement)
 function Actions.setTeam(player, prof, t, ids)
@@ -57,7 +58,7 @@ function Actions.startBattle(player, prof, t, stageId)
 		table.insert(foes, Battle.NewFighter(e[1], e[2]))
 	end
 	local state = Battle.New(mine, foes)
-	prof.battle = { state = state, stageId = stage.id, rng = Random.new(), lastMove = 0 }
+	prof.battle = { state = state, stageId = stage.id, rng = Random.new() }
 	return true, nil, { stageId = stage.id, battle = Battle.Snapshot(state) }
 end
 
@@ -85,16 +86,19 @@ function Actions.battleMove(player, prof, t, moveId)
 	if not b then
 		return false, "No battle in progress.", { gone = true }
 	end
-	-- le client anime chaque tour : un rythme plus rapide ne peut venir que d'un script
-	local clock = os.clock()
-	if clock - b.lastMove < Config.BattleMoveInterval then
-		return false
+	-- Le client anime chaque tour avant de pouvoir rejouer : un rythme plus rapide ne peut venir que d'un
+	-- script. L'attente est sur prof, pas sur le combat : recommencer ou abandonner ne l'efface pas. Le coup
+	-- est refusé avant d'être joué : rien ne change, et il peut être renvoyé à l'heure.
+	local clock = BattleService.Clock()
+	local wait = (prof.nextMoveAt or clock) - clock
+	if wait > 0 then
+		return false, "Too fast! Wait for the turn to finish.", { wait = wait }
 	end
 	local events = Battle.Resolve(b.state, moveId, b.rng)
 	if not events then
 		return false, "This move isn't ready yet."
 	end
-	b.lastMove = clock
+	prof.nextMoveAt = clock + Battle.PlayTime(events) - Config.BattlePaceTolerance
 	local payload = { events = events, battle = Battle.Snapshot(b.state) }
 	if b.state.over then
 		prof.battle = nil

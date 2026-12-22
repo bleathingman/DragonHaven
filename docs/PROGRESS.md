@@ -1,5 +1,42 @@
 # Avancement
 
+## 2026-12-22 : classements mondiaux (phase 7)
+Demande de l'utilisateur : trois classements mondiaux (niveau, collection, victoires), avec un monument sur l'île centrale. Chaque étape a été contrôlée par un second agent, indépendant du développement (« contrôle » ci-dessous).
+
+**Fait**
+- **Monument** sur l'île centrale, construit par code dans le style du sanctuaire et de la boutique. L'invite « View » ouvre le menu.
+- **Menu** (`LeaderboardView`) : 3 onglets, les 100 premiers en 5 pages, portrait, nom, score, médailles pour les 3 premières places, et une carte avec sa propre place. Chargement, liste vide, panne et sauvegarde indisponible ont chacun leur message.
+- **Règles choisies** : le niveau se départage à l'XP ; la collection compte les espèces différentes déjà écloses ; les combats rejoués comptent comme victoires.
+- **Serveur** : les scores viennent des données sauvegardées, jamais du client, et partent après une sauvegarde réussie. Une panne des classements ne bloque ni le jeu ni les sauvegardes.
+- **Aperçu dans Studio** : 130 joueurs inventés, sous un bandeau « STUDIO PREVIEW — SAMPLE DATA ». Rien n'est écrit dans les vrais classements depuis Studio.
+- Règles détaillées : « Classements mondiaux » dans [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Corrigé au passage**
+- **Combats** : un script pouvait enchaîner les tours bien plus vite que les animations, et gonfler ses victoires. Le serveur impose maintenant la durée réelle de chaque tour.
+- **XP des améliorations** : améliorer, vendre et refaire le même bâtiment redonnait de l'XP à chaque fois. Elle n'est plus donnée que si l'île dépasse son record d'améliorations. Remplacer un bâtiment amélioré ne rapporte donc pas d'XP tant que ce record n'est pas dépassé.
+- **Titre des menus** : il rétrécit s'il ne tient pas en largeur (téléphone en portrait).
+
+**Sauvegarde** : un champ ajouté, `maxUpgrades`, version inchangée (5). Le contrôle a chargé 4 000 sauvegardes, presque toutes abîmées exprès, avec l'ancien et le nouveau code : seul ce champ diffère.
+
+**Testé**
+- Les 10 suites automatiques : **176 réussis, 0 échec**, dont 125 nouveaux tests. Même résultat au développement et au contrôle.
+- Dans les vrais menus, sur PC (développement et contrôle) : construction, amélioration, vente, fermes, œufs, croisement, combats, quêtes, profils, visites, classements. Aucune régression trouvée.
+- Requêtes falsifiées sur les classements (développement et contrôle) : refusées, aucune donnée changée.
+- 6 joueurs simulés pendant 20 min d'horloge simulée (développement) : les limites de Roblox prévues dans le code sont respectées.
+- Serveur local avec 2 joueurs simulés (développement) : une seule lecture partagée, arrivée, départ, retour, visite.
+- Fermeture du serveur dans Studio avec 6 joueurs factices et des magasins factices lents (contrôle) : 7,2 s, toutes les sauvegardes faites.
+- Menu des classements sur iPhone 13 (portrait et paysage), iPad (paysage) et petit écran 640 × 480, tous simulés.
+
+**Pas testé**
+- Jeu publié, vrais magasins et vrais quotas de Roblox, plusieurs vrais serveurs, noms et portraits réels de joueurs absents.
+- Vrai téléphone, manette, 6 vrais joueurs en même temps.
+- Menus des fermes et des combats sur téléphone depuis ces changements.
+
+**À décider avant de publier**
+- La sauvegarde du développeur entrera au classement dès sa première partie en ligne, avec tout ce qui a été gagné dans Studio. La remettre à zéro, l'exclure ou l'accepter.
+- Récolter l'or très souvent donne plus d'XP que récolter rarement (1 XP au moins par récolte). Règle non modifiée, à revoir avec l'économie.
+- Un score enregistré ne baisse jamais : régler la courbe de niveau et la liste des espèces avant l'ouverture des classements.
+
 ## 2026-12-22 : profils des joueurs (phase 7)
 Demande de l'utilisateur : après la visite d'îles, les profils.
 

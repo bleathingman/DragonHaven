@@ -587,6 +587,15 @@ function Config.BuildingSellValue(b)
 	return math.floor(Config.BuildingInvested(b) * Config.SellRefund)
 end
 
+-- Améliorations présentes sur l'île : somme des (niveau - 1) de tous les bâtiments
+function Config.UpgradeCount(data)
+	local total = 0
+	for _, b in pairs(data.buildings) do
+		total += (b.level or 1) - 1
+	end
+	return total
+end
+
 -- Palier d'une ferme : { name, slots, … }
 function Config.FarmTier(b)
 	return Config.FarmTiers[math.clamp(b.level or 1, 1, #Config.FarmTiers)]
@@ -769,7 +778,17 @@ Config.SkillPower = 65 -- capacité d'élément (une par élément du dragon)
 Config.SkillCooldown = 2 -- tours d'attente après une capacité
 Config.BattleRepeatReward = 0.15 -- part de la récompense quand le combat est déjà gagné
 Config.BattleRepeatCooldown = 600 -- s entre deux récompenses d'un même combat déjà gagné
-Config.BattleMoveInterval = 0.6 -- s minimum entre deux tours (le client anime chaque tour)
+-- Durée (s) des animations d'un tour. L'arène les joue ; le serveur refuse un coup envoyé plus tôt
+-- qu'elles ne le permettent (Battle.PlayTime), ce qui limite aussi le nombre de victoires à l'heure.
+Config.BattleTimings = {
+	strike = 0.22, -- élan d'une attaque de base
+	skill = 0.35, -- projectile d'une capacité
+	hit = 0.6, -- coup reçu
+	faint = 0.8, -- K.O.
+	enter = 0.65, -- arrivée du dragon suivant
+	close = 0.32, -- fermeture de l'arène, après la fin du combat
+}
+Config.BattlePaceTolerance = 0.1 -- s d'avance acceptée par le serveur
 
 -- Nom de la capacité de chaque élément
 Config.ElementSkills = {
@@ -1073,6 +1092,29 @@ function Config.UnlocksAt(level)
 	return out
 end
 
+----------------------------------------------------------------------
+-- Classements mondiaux
+----------------------------------------------------------------------
+
+-- Trois classements, chacun dans son OrderedDataStore (clé User_<UserId>, un seul entier par joueur).
+-- Cet entier contient le score et le départage : voir server/LeaderboardScores.luau. Un score enregistré ne
+-- baissera jamais : rendre LevelFromXp plus dure ou retirer une espèce demandera de nouveaux magasins « _v2 ».
+Config.Leaderboards = {
+	{ id = "level", name = "Player Level", store = "DragonHaven_PlayerLevel_v1" },
+	{ id = "collection", name = "Dragon Collection", store = "DragonHaven_DragonCollection_v1" },
+	{ id = "victories", name = "Battle Victories", store = "DragonHaven_BattleVictories_v1" },
+}
+Config.LeaderboardById = {}
+for _, board in ipairs(Config.Leaderboards) do
+	Config.LeaderboardById[board.id] = board
+end
+Config.LeaderboardSize = 100 -- places affichées
+Config.LeaderboardPageSize = 20 -- lignes par page
+
+----------------------------------------------------------------------
+-- Sauvegarde d'un nouveau joueur
+----------------------------------------------------------------------
+
 -- x, z = case du coin du bâtiment ; rot = quart de tour (0 à 3)
 -- Ferme : jobs["<emplacement>"] = { food, qty, startedAt, readyAt } (heures serveur, quantité fixée au départ)
 -- Dragon : species, level, growth (croissance vers le niveau suivant, absent = 0), habitat, nickname (filtré, facultatif), source (comment il a été obtenu),
@@ -1088,6 +1130,7 @@ function Config.NewData()
 		nextBuildingId = 3,
 		nextEggId = 1, -- identifiant du prochain œuf de la couveuse
 		maxBuildings = 2, -- record du nombre de bâtiments (l'XP de construction n'est donnée qu'au-delà)
+		maxUpgrades = 0, -- record de Config.UpgradeCount (l'XP d'amélioration n'est donnée qu'au-delà)
 		buildings = {
 			["1"] = { kind = "habitat", element = "Fire", x = -7, z = -1, rot = 0, level = 1, stored = 0, since = 0 },
 			["2"] = { kind = "farm", x = 2, z = -1, rot = 0, level = 1, free = true, jobs = {} },

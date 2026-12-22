@@ -6,7 +6,7 @@ Le jeu s'inspire des mécaniques du genre (élevage, habitats par élément, cro
 
 ## État actuel
 
-Les phases 0 à 5 sont terminées, la phase 6 (progression et contenu) est bien avancée. Le détail est dans [PROGRESS.md](PROGRESS.md).
+Les phases 0 à 5 sont terminées, les phases 6 (progression et contenu) et 7 (social) sont bien avancées. Le détail est dans [PROGRESS.md](PROGRESS.md).
 
 Ce qui est jouable aujourd'hui :
 - 6 îles joueurs reliées à une île centrale. Chaque joueur reçoit la sienne à l'arrivée et y apparaît directement.
@@ -21,6 +21,7 @@ Ce qui est jouable aujourd'hui :
 - 17 espèces : 10 de base et 7 hybrides.
 - Combats contre l'ordinateur, quêtes du jour, succès et gemmes.
 - Visite des îles des autres joueurs du serveur, et fiche publique de chaque joueur avec son dragon favori.
+- Monument des classements sur l'île centrale : niveau, collection, victoires. Dans Studio, il montre des joueurs d'exemple ; les vrais classements demandent un jeu publié.
 - Niveaux joueur avec récompense en or à chaque passage de niveau.
 - Sauvegarde DataStore. Elle demande un réglage manuel en Studio, voir plus bas.
 
@@ -29,7 +30,7 @@ Ce qui est jouable aujourd'hui :
 1. Ouvrir la place « Dragon Haven » dans Roblox Studio.
 2. **Première fois seulement :** Home > Game Settings > Security > activer **Enable Studio Access to API Services**. Sans ce réglage, le jeu marche mais la progression n'est pas sauvegardée, et un message l'indique au joueur.
 3. Cliquer sur **Play**.
-4. **Avant de publier :** Game Settings > Places > **Max Players = 6**, car il y a 6 îles. Un 7e joueur serait expulsé avec un message.
+4. **Avant de publier :** Game Settings > Places > **Max Players = 6**, car il y a 6 îles. Un 7e joueur serait expulsé avec un message. Voir aussi « Avant de publier » dans la partie « Classements mondiaux » d'[ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Outils de développement
 

@@ -44,6 +44,7 @@ ReplicatedStorage/DragonHaven/          (src/shared)
   FantasyKit       Palette et éléments communs au sanctuaire et à la boutique (statues, lanternes, cristaux…).
   SanctuaryBuilder Modèle du sanctuaire, et positions des socles et de l'œuf.
   ShopBuilder      Modèle de la boutique.
+  LeaderboardBuilder Modèle du monument des classements.
   FoodBuilder      Modèles des 9 aliments (icônes, récolte) et de leurs plants en 3 stades.
   Flowers          Fleurs du décor.
   DragonBuilder    Modèles des dragons et des œufs.
@@ -71,6 +72,14 @@ ServerScriptService/DragonHaven/        (src/server)
                    buySlot. Les prix sont toujours recalculés par le serveur.
   VisitService     Voyages entre îles et position des joueurs. Actions : visit, goHome.
   ProfileService   Fiche publique d'un joueur, dragon favori. Actions : viewProfile, setFavorite.
+  LeaderboardService   Classements mondiaux : relie les modules ci-dessous. Action : leaderboard.
+  LeaderboardScores    Calcul et contrôle des scores, clés des joueurs.
+  LeaderboardSync      File d'écriture des scores.
+  LeaderboardReads     Lecture et cache des listes, calcul des places.
+  LeaderboardNames     Noms des joueurs classés.
+  LeaderboardTimeout   Durée limite d'un appel à Roblox.
+  LeaderboardPreview   Joueurs d'exemple, dans Studio seulement.
+  LeaderboardMonument  Pose le monument sur l'île centrale.
 
 StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   (LocalScript)    HUD, menus, prompts, animation des dragons.
@@ -81,6 +90,7 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   ShopView         Menu de la boutique (4 rayons, fiches, achat).
   VisitView        Barre de voyage et liste des îles à visiter.
   ProfileView      Fiche publique d'un joueur.
+  LeaderboardView  Menu des classements : 3 onglets, 5 pages de 20, carte du joueur.
   HarvestFx        Aliments qui volent de la ferme au joueur, ou du joueur au dragon.
   Placement        Mode placement : fantôme, quadrillage, commandes.
   EggIdle          Flottement et fissures des œufs posés sur les îles.
@@ -91,7 +101,7 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   Sfx              Sons d'interface 2D (AudioPlayer → Wire → AudioDeviceOutput), sons sous licence Roblox.
 
 Workspace/DragonHaven/
-  Hub/        Île centrale : point d'apparition, statue
+  Hub/        Île centrale : point d'apparition, statue, monument des classements (posé par le serveur)
   Bridges/    Ponts
   Plots/PlotN Île N : Island, Sand, Origin, Spawn, OwnerSign, Hatchery, Sanctuary, Shop, Decor,
               Dynamic/ (créé par le serveur : Buildings, Zones, œufs)
@@ -132,9 +142,9 @@ Les îles bonus (`Config.Islands`) ajoutent chacune 4 parcelles, à une autre ha
 3. Le serveur modifie les données, met à jour le rendu de l'île, puis envoie `State` au joueur.
 4. Le client redessine le HUD et le menu ouvert. Les comptes à rebours sont calculés localement avec `workspace:GetServerTimeNow()`, sans échange réseau.
 
-Actions disponibles : `sync`, puis celles de BuildingService, FarmService, DragonService, BattleService, QuestService, GemService, VisitService et ProfileService (listées plus haut). Main refuse au démarrage deux actions de même nom.
+Actions disponibles : `sync`, puis celles de BuildingService, FarmService, DragonService, BattleService, QuestService, GemService, VisitService, ProfileService et LeaderboardService (listées plus haut). Main refuse au démarrage deux actions de même nom.
 
-Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message, payload` ; `payload` part dans `data` (ex. l'état du combat). Les actions listées dans `Service.Quiet` (combat) n'envoient pas `State`, sauf si leur payload porte `dirty = true` (victoire récompensée) : sinon chaque tour renverrait toutes les données du joueur.
+Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message, payload` ; `payload` part dans `data` (ex. l'état du combat). Les actions listées dans `Service.Quiet` (combat, classements) n'envoient pas `State`, sauf si leur payload porte `dirty = true` (victoire récompensée) : sinon chaque tour renverrait toutes les données du joueur.
 
 ## Fermes à aliments
 
@@ -197,10 +207,12 @@ Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message
 - **Équipe** : jusqu'à 3 dragons (`data.team`) ; vide = les plus forts (`Config.BattleTeam`, même calcul des deux côtés).
 - **Tour** : le joueur choisit un coup (Strike, puissance 40, ou une capacité par élément, puissance 65, recharge 2 tours) ; l'ennemi prend le coup qui fait le plus de dégâts. Le plus rapide agit d'abord. Dégâts = puissance/40 × attaque × 30/(30 + défense) × efficacité (produit sur les éléments de la cible, entre 0,45 et 2,25) × aléa de ±10 %. Un dragon K.O. est remplacé en fin de tour. Au-delà de 30 tours, le combat est perdu.
 - **Récompenses** : or et XP joueur seulement. Entières à la première victoire, puis 15 % au plus toutes les 10 min (`data.campaign[id]` = heure de la dernière récompense).
-- **Anti-triche** : le serveur garde l'état et le tirage aléatoire, le client n'envoie que l'identifiant du coup ; 0,6 s minimum entre deux tours.
+- **Anti-triche** : le serveur garde l'état et le tirage aléatoire, le client n'envoie que l'identifiant du coup.
+- **Rythme** : le serveur calcule la durée d'animation du tour (`Battle.PlayTime`, durées dans `Config.BattleTimings`, communes au client et au serveur) et refuse le coup suivant avant la fin, à 0,1 s près. Un coup refusé ne change rien et peut être renvoyé. Recommencer ou abandonner un combat n'efface pas l'attente. Il faut donc au moins 1,84 s entre deux victoires. Le mode Auto réessaie après un refus et s'arrête au 3e de suite. Toute attente ajoutée dans `Arena` doit l'être aussi dans `Config.BattleTimings`.
 
 ## Progression (phase 6)
 
+- **XP des améliorations** : améliorer un bâtiment donne 15 XP × son nouveau niveau, seulement si l'île dépasse son record d'améliorations (`Config.UpgradeCount` comparé à `data.maxUpgrades`). Avant, vendre et refaire le même bâtiment redonnait l'XP à chaque fois. Conséquence : remplacer un bâtiment amélioré ne donne pas d'XP tant que l'ancien record n'est pas dépassé.
 - **Gemmes 💎** : gagnées seulement en jouant : quêtes du jour (10 à 15), bonus des 3 quêtes (20), paliers de succès (15, 30, 60, 100), montée de niveau (10 par niveau, avec 100 💰 × niveau). Pas de Robux pour l'instant (phase 8).
 - **Dépenses** : finir un minuteur (œuf, croisement, production de ferme) pour 1 💎 par tranche de 30 s restantes (20 💎 au plus) ; Œuf mystique (120 💎, hybride au hasard, chances affichées : `Config.GemEgg`) ; échanges contre or ou nourriture, montant × niveau (`Config.GemPacks`) ; places en plus : éclosoir 3 → 4 → 5 (100, 250 💎), équipe 3 → 4 (300 💎).
 - **Quêtes du jour** : 3 tirées dans `Config.QuestPool` à minuit UTC (`Config.Today`). Chaque quête retient la valeur du compteur au tirage (`base`) : la progression est `stats[stat] - base`. Main les renouvelle chaque seconde si le jour a changé, puis prévient le joueur.
@@ -215,6 +227,7 @@ Enregistrement : `{ data = <données>, lock = { session, time } | nil }` (la v1 
 data = {
   version = 5,
   gold, xp, nextId, nextBuildingId, nextEggId, maxBuildings,
+  maxUpgrades = 0,                                -- record d'améliorations présentes en même temps sur l'île ; absent = celles de l'île au chargement
   inventory = { ["<aliment>"] = n },               -- entiers positifs, aliments de Config.Foods seulement
   buildings = { ["<id>"] = { kind = "habitat", element, x, z, rot, level, stored, since }
                          | { kind = "farm", x, z, rot, level, free?,
@@ -268,6 +281,70 @@ data = {
 - `setFavorite(dragon)` choisit le favori, ou l'enlève si c'était déjà lui. `Config.FavoriteDragon` donne le favori, sinon le plus fort. Relâcher le dragon l'enlève.
 - Un surnom pas encore vérifié par le filtre Roblox est remplacé par le nom de l'espèce, comme sur l'île.
 
+## Classements mondiaux (phase 7)
+
+Trois classements communs à tous les serveurs, ouverts depuis le monument de l'île centrale. Les vrais scores ne sont lus et écrits qu'en jeu publié ; dans Studio, le menu montre des exemples annoncés comme tels.
+
+**Magasins** (`Config.Leaderboards`, OrderedDataStore, clé `User_<UserId>`, un seul nombre entier par joueur)
+
+| Classement | Magasin | Valeur enregistrée | Source |
+|---|---|---|---|
+| Player Level | `DragonHaven_PlayerLevel_v1` | XP totale (le niveau s'en déduit) | `data.xp` |
+| Dragon Collection | `DragonHaven_DragonCollection_v1` | espèces × 1000 + niveau | `data.book` |
+| Battle Victories | `DragonHaven_BattleVictories_v1` | victoires × 1000 + niveau | `data.stats.battlesWon` |
+
+- Collection : espèces différentes déjà écloses et encore présentes dans `Config.Dragons`. Les doublons ne comptent pas ; vendre un dragon n'enlève rien.
+- Victoires : chaque combat gagné compte, même rejoué. Défaites et abandons ne comptent pas. Sans victoire, le joueur n'est pas classé.
+- Égalité : même place pour les deux (1, 2, 2, 4), puis ordre des `UserId`. Pour la 100e place, c'est Roblox qui départage.
+- `leaderstats` n'est qu'un affichage : aucun score n'en vient.
+- **Un score écrit ne baisse jamais.** Si la courbe de niveau (`Config.LevelFromXp`) devient plus dure ou si une espèce est retirée, il faut de nouveaux magasins en `_v2`, sinon les anciens scores restent devant. Retirer un tricheur demande de corriger d'abord sa sauvegarde, puis de supprimer sa clé à la main : sinon le même score est renvoyé à sa prochaine arrivée.
+
+**Écriture** (`LeaderboardService`, `LeaderboardSync`)
+- Les scores sont relevés juste avant la sauvegarde et envoyés seulement si elle a réussi ; une fois aussi à l'arrivée du joueur.
+- File d'attente par classement et par joueur : une valeur plus récente remplace celle qui attend. Une écriture à la fois, à 1 s d'intervalle, si le quota Roblox le permet.
+- Échec : nouvel essai après 2, 4, 8 puis 16 s, abandon au 5e. La sauvegarde suivante (2 min) renvoie le score.
+- À la fermeture, les sauvegardes passent d'abord ; les scores partent dans le temps qui reste (25 s en tout). Un score perdu là est renvoyé à la prochaine arrivée du joueur.
+- Rien n'est écrit si la sauvegarde n'a pas pu être chargée ou appartient à un autre serveur, pour un `UserId` nul ou négatif, ni dans Studio.
+
+**Lecture** (`LeaderboardReads`, `LeaderboardNames`)
+- Une seule liste des 100 premiers par classement, partagée par tous les joueurs du serveur et gardée 2 min. Périmée, elle reste affichée pendant qu'une nouvelle est lue.
+- Panne : l'ancienne liste reste, avec sa vraie date et un avertissement ; nouvel essai après 30 s, puis de plus en plus tard (10 min au plus). Sans ancienne liste : message d'erreur et bouton « Retry ». Jamais de score inventé.
+- Le serveur compte lui-même ses lectures (5 + 2 par joueur et par minute, la limite de Roblox) et attend une place libre au lieu d'échouer.
+- Un appel à Roblox sans réponse est abandonné après 60 s (3 s à la fermeture), pour ne pas bloquer les suivants (`LeaderboardTimeout`).
+- Noms : demandés pour la page affichée seulement, 200 par minute au plus. Un nom introuvable donne « Unknown player ».
+
+**Sa propre place** (carte au-dessus de la liste, score du moment)
+- Dans les 100 premiers : place exacte dans la liste gardée.
+- De 101 à 1000 : place approchée, affichée « approx. », tirée d'une lecture plus longue gardée 15 min.
+- Au-delà : « Below the top 1,000 ».
+- La liste montre le dernier score écrit, la carte le score actuel : ils peuvent différer quelques minutes.
+
+**Sécurité** : une seule action, `leaderboard(classement, page)`. Le client n'envoie ni score ni `UserId`. Le serveur vérifie que le classement existe et que la page est un entier de 1 à 5, et refuse plus de 12 demandes en 10 s. L'action ne modifie rien.
+
+**Aperçu dans Studio** (`LeaderboardPreview`)
+- Dans Studio, les vrais magasins ne sont jamais ouverts. 130 joueurs inventés, en mémoire, passent par le vrai code de lecture et de rang. Un bandeau « STUDIO PREVIEW — SAMPLE DATA » reste affiché et la carte dit « You (sample) ».
+- L'attribut `DH_LeaderboardPreview` de `ServerStorage` montre les autres états. Il se change même pendant Play, côté serveur ; rouvrir ensuite le menu.
+
+| Valeur | Ce que montre le menu |
+|---|---|
+| absent | la liste d'exemples |
+| `empty` | classement vide |
+| `error` | erreur et bouton « Retry » |
+| `slow` | chargement long |
+| `unranked` | joueur pas encore classé |
+| `nosave` | sauvegarde du joueur non chargée |
+
+- En jeu publié, cet attribut n'est pas lu et aucun exemple n'existe : un classement vide ou en panne s'affiche comme tel.
+
+**Monument** : construit au démarrage du serveur par `BuildingBuilder.BuildLeaderboard`, donc invisible en Edit. S'il ne peut pas être construit, le jeu tourne sans lui. Son invite « View » est ouverte à tous. Ses trois écrans portent le nom des classements, pas de scores.
+
+**Avant de publier**
+1. Décider si la sauvegarde du développeur peut entrer au classement. Les parties jouées dans Studio (hors sauvegarde de test) et l'XP ajoutée par `DH_Debug` y comptent, et le score part dès la première arrivée en jeu publié.
+2. Décider de l'XP des petites récoltes d'or : `collect` donne au moins 1 XP, même pour 1 pièce, contre 1 XP pour 25 pièces normalement. Récolter sans arrêt rapporte donc plus. Règle laissée telle quelle, à voir avec le réglage de l'économie.
+3. Régler la courbe de niveau et la liste des espèces **avant** les premiers vrais scores (voir `_v2` plus haut).
+4. Sur le jeu publié, vérifier : écriture puis relecture d'un score, ordre, place, vrais noms et portraits, deux serveurs en même temps, fermeture d'un serveur, messages d'erreur dans la console.
+5. Dans le Creator Hub (Data Stores Manager > RTBF Deletion), ajouter le modèle `User_{UserId}` pour la sauvegarde et pour les trois classements, afin que Roblox efface les données d'un joueur qui le demande.
+
 ## Outils de test (Studio uniquement)
 
 `ServerStorage.DH_Debug` (BindableFunction, créée seulement si `RunService:IsStudio()`) :
@@ -279,7 +356,20 @@ Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
 **Sauvegarde de test** : en Studio, Play charge et modifie la vraie sauvegarde du joueur. Pour essayer sans risque, mettre l'attribut `DH_TestSave = true` sur `ServerStorage` avant Play : le jeu travaille sur une copie en mémoire (la vraie est seulement lue) et l'écrit dans la console. L'enlever ensuite, sinon la progression n'est pas gardée.
 
-**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()` (fermes) et `SanctuaryShopTests` (croisement, achats), `VisitTests` (visites), `ProfileTests` (profils). Les vrais services tournent avec un joueur et une horloge factices, sans toucher à la partie en cours.
+**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()`, avec le nom de la suite voulue. Les vrais services tournent avec un joueur, une horloge et des magasins factices (`StubOrderedStore`), sans toucher à la partie en cours ni aux magasins Roblox.
+
+| Suite | Tests | Sujet |
+|---|---|---|
+| `FarmTests` | 19 | fermes, inventaire, nourrissage |
+| `SanctuaryShopTests` | 14 | croisement, achats |
+| `VisitTests` | 9 | visites |
+| `ProfileTests` | 9 | profils |
+| `BattleTests` | 8 | rythme des combats |
+| `BuildingTests` | 7 | XP des améliorations |
+| `LeaderboardTests` | 21 | scores, action du client |
+| `LeaderboardSyncTests` | 29 | écriture des scores |
+| `LeaderboardReadTests` | 49 | lecture, places, noms |
+| `LeaderboardPreviewTests` | 11 | aperçu dans Studio |
 
 **Plusieurs joueurs** : depuis Edit, `StudioTestService:ExecuteMultiplayerTestAsync(2, "")` ouvre un serveur et 2 joueurs simulés, chacun dans sa fenêtre et pilotable par MCP. `EndTest` côté serveur ferme tout.
 
@@ -293,6 +383,7 @@ Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
 ## Limites connues
 
-- **Tests :** seuls les fermes, l'inventaire, le nourrissage, le croisement et les achats ont des tests automatiques. Le reste passe par le playtest MCP.
+- **Tests :** les suites ci-dessus ne couvrent pas les menus, la construction (sauf l'XP des améliorations), les quêtes ni les règles de combat (sauf le rythme). Le reste passe par le playtest MCP.
+- **Classements :** jamais essayés avec les vrais magasins Roblox, qui demandent un jeu publié. Un script qui joue au rythme exact des animations peut encore enchaîner les victoires faciles (environ 1 950 par heure).
 - **Bâtiments fixes :** la couveuse, le sanctuaire et la boutique ne se déplacent pas.
 - **Améliorations instantanées :** pas de minuteur de construction ni d'amélioration.

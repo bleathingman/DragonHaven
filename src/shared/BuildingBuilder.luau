@@ -1,9 +1,10 @@
 -- Dragon Haven : modèles des bâtiments (habitats, couveuse ; fermes : FarmBuilder ;
--- sanctuaire : SanctuaryBuilder ; boutique : ShopBuilder), en pièces simples.
+-- sanctuaire : SanctuaryBuilder ; boutique : ShopBuilder ; monument : LeaderboardBuilder), en pièces simples.
 -- Le modèle est centré sur (0, 0, 0) au niveau du sol ; l'avant (panneau) est du côté -Z.
 -- Partagé : le serveur l'utilise pour l'île, le client pour l'aperçu de placement.
 local Flowers = require(script.Parent:WaitForChild("Flowers"))
 local FarmBuilder = require(script.Parent:WaitForChild("FarmBuilder"))
+local LeaderboardBuilder = require(script.Parent:WaitForChild("LeaderboardBuilder"))
 local SanctuaryBuilder = require(script.Parent:WaitForChild("SanctuaryBuilder"))
 local ShopBuilder = require(script.Parent:WaitForChild("ShopBuilder"))
 
@@ -1055,6 +1056,14 @@ function BuildingBuilder.BuildShop()
 	local model = Instance.new("Model")
 	model.Name = "ShopBuilding"
 	ShopBuilder.Build(KIT, model)
+	return model
+end
+
+-- Monument des classements, sur l'île centrale
+function BuildingBuilder.BuildLeaderboard()
+	local model = Instance.new("Model")
+	model.Name = "LeaderboardMonument"
+	LeaderboardBuilder.Build(KIT, model)
 	return model
 end
 

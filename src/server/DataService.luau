@@ -312,6 +312,10 @@ function DataService.Sanitize(data)
 	end
 	data.nextBuildingId = math.max(int(data.nextBuildingId, 1), maxId + 1)
 	data.maxBuildings = math.max(int(data.maxBuildings, 0), count)
+	-- Champ absent (sauvegarde d'avant ce record) : départ au total actuel, tout vendre ne redonne donc pas d'XP.
+	-- Au plus : autant de bâtiments que le record, tous au niveau maximum.
+	local perBuilding = math.max(Config.MaxBuildingLevel("habitat"), Config.MaxBuildingLevel("farm")) - 1
+	data.maxUpgrades = math.clamp(int(data.maxUpgrades, 0), Config.UpgradeCount(data), data.maxBuildings * perBuilding)
 
 	for zoneId in pairs(data.expansions) do
 		if not Config.ZoneById[zoneId] then

@@ -13,6 +13,7 @@ Ce tableau date des premières phases, sauf les lignes « Fait ». Les dragons e
 | Aliments | `FoodBuilder` : 9 aliments à la silhouette propre, utilisés pour les icônes 3D et l'animation de récolte, et leurs plants en 3 stades (pousse, jeune, prêt). | Fait |
 | Sanctuaire | `SanctuaryBuilder` : plateforme ronde, colonnade, 2 statues, cristaux, œufs exposés, runes, 3 socles (382 pièces, 3 lumières). | Fait |
 | Boutique | `ShopBuilder` : maison au toit turquoise, enseigne, dragon doré, vitrines, étal, tonneaux (339 pièces, 3 lumières). | Fait |
+| Monument des classements | `LeaderboardBuilder` : 3 stèles à cadre doré avec écran, dragon doré au sommet, colonnes à cristaux, runes, dragons de pierre (239 pièces, 2 lumières). Posé sur l'île centrale au démarrage du serveur. | Fait |
 | Îles, ponts, arbres, torches, éclosoir | Pièces Roblox, matériaux natifs | Prototype |
 
 ## Animation

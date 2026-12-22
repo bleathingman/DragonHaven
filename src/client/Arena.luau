@@ -704,7 +704,7 @@ function Arena.Start(opts)
 		tween(rootScale, 0.3, { Scale = fit * 0.8 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 		resultLayer.Visible = false
 		root.Visible = false
-		task.delay(0.32, function()
+		task.delay(Config.BattleTimings.close, function()
 			if conn then
 				conn:Disconnect()
 			end
@@ -920,7 +920,9 @@ function Arena.Start(opts)
 	end
 
 	-- Anime les événements d'un tour, dans l'ordre (cette fonction attend la fin des animations)
+	-- Durées partagées avec le serveur : ne pas ajouter d'attente ici sans l'ajouter à Config.BattleTimings
 	local function play(events, reward, turns)
+		local T = Config.BattleTimings
 		for _, ev in ipairs(events) do
 			if closing then
 				return
@@ -936,11 +938,11 @@ function Arena.Start(opts)
 				end
 				if ev.element then
 					Sfx.Play("breath", 1.15)
-					shoot(ev.side, ev.element, 0.35)
-					task.wait(0.35)
+					shoot(ev.side, ev.element, T.skill)
+					task.wait(T.skill)
 				else
 					Sfx.Play("swing", 0.95 + math.random() * 0.15)
-					task.wait(0.22)
+					task.wait(T.strike)
 				end
 				local targetView = views[targetSide]
 				if targetView then
@@ -957,7 +959,7 @@ function Arena.Start(opts)
 				popDamage(targetSide, ev.damage, ev.effectiveness)
 				setCardHp(targetSide, ev.targetIndex, ev.hp)
 				snap[targetSide].fighters[ev.targetIndex].hp = ev.hp
-				task.wait(0.6)
+				task.wait(T.hit)
 			elseif ev.type == "faint" then
 				local f = snap[ev.side].fighters[ev.index]
 				log((ev.side == "enemy" and "Enemy " or "") .. f.name .. " fainted!", Color3.fromRGB(255, 150, 150))
@@ -966,7 +968,7 @@ function Arena.Start(opts)
 					view.faintAt = os.clock()
 				end
 				Sfx.Play("faint")
-				task.wait(0.8)
+				task.wait(T.faint)
 				removeView(ev.side)
 			elseif ev.type == "enter" then
 				local f = snap[ev.side].fighters[ev.index]
@@ -976,7 +978,7 @@ function Arena.Start(opts)
 				view.enterAt = os.clock()
 				setActiveCard(ev.side, ev.index)
 				log(ev.side == "player" and ("Go, " .. f.name .. "!") or ("Enemy sends out " .. f.name .. "!"))
-				task.wait(0.65)
+				task.wait(T.enter)
 			elseif ev.type == "end" then
 				showResult(ev.winner, reward, turns)
 			end
@@ -994,7 +996,19 @@ function Arena.Start(opts)
 		end
 	end
 
-	local function doMove(moveId)
+	local doMove
+	local refusals = 0 -- coups refusés de suite
+
+	-- Mode Auto : prochain coup dans delay secondes
+	local function autoNext(delay)
+		task.delay(delay, function()
+			if auto and not busy and not closing and not snap.over then
+				doMove(Battle.BestMove(active("player"), active("enemy")).id)
+			end
+		end)
+	end
+
+	doMove = function(moveId)
 		if busy or closing or snap.over then
 			return
 		end
@@ -1011,9 +1025,18 @@ function Arena.Start(opts)
 			end
 			log(res and res.message or "Connection error", Color3.fromRGB(255, 150, 150))
 			busy = false
+			-- Auto réessaie après un refus ; au 3e de suite, il se coupe et rend la main au joueur
+			refusals = auto and refusals + 1 or 0
+			if refusals >= 3 then
+				auto = false
+				refusals = 0
+			elseif auto then
+				autoNext(math.max(0.5, res and type(res.data) == "table" and res.data.wait or 0))
+			end
 			refreshMoves()
 			return
 		end
+		refusals = 0
 		play(res.data.events, res.data.reward, res.data.battle.turn)
 		if closing then
 			return
@@ -1022,12 +1045,7 @@ function Arena.Start(opts)
 		busy = false
 		refreshMoves()
 		if auto and not snap.over then
-			task.delay(0.25, function()
-				if auto and not busy and not closing and not snap.over then
-					local me, foe = active("player"), active("enemy")
-					doMove(Battle.BestMove(me, foe).id)
-				end
-			end)
+			autoNext(0.25)
 		end
 	end
 
