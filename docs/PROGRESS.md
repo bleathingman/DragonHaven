@@ -1,5 +1,25 @@
 # Avancement
 
+## 2026-12-22 : Emberwing V4
+Demande de l'utilisateur : améliorer l'Emberwing avec les nouveaux skills Blender (`.claude/skills`).
+- `make_emberwing.py` retravaillé ; `dragon_common.py` ne change pas. La V3 reste dans `assets/models/Ember_Baby_V3.blend`.
+- Ce qui change :
+  - tête : museau plus court et plus haut, mâchoire épaisse et fermée, crocs visibles, pupilles et reflets plus grands ;
+  - corps : cou et taille plus fins, écailles de magma de la gorge au ventre, crête dorsale en lames ;
+  - pattes : coude, genou et jarret, trois orteils ;
+  - ailes : plus grandes (envergure 2,5 au lieu de 2,0), membrane creusée entre les doigts, petites flammes au bout des doigts ;
+  - armure : moins de plaques, mais plus grandes ;
+  - flamme de queue à deux tons, cœur jaune visible de tous les côtés.
+- 9 922 triangles, 51 pièces : les 49 de la V3, plus `WingL_Flame` et `WingR_Flame` (Neon, 255, 96, 18). Les 10 charnières et la palette de la V3 ne changent pas.
+- **Testé dans Blender** : réimport du FBX (51 pièces, noms corrects, aucune face dégénérée), poses extrêmes de `DragonRig` simulées (ailes, pattes, tête, queue).
+- Mise en place dans Studio : échelle 3 studs par unité, tournée de 180°, Model neuf (`GetScale()` = 1), couleurs et matériaux repris de la V3, charnières placées depuis le nouveau `Emberwing_rig.json`. La V3 est gardée dans `ServerStorage.DH_Backup.Emberwing_V3`.
+- **Testé dans Studio** :
+  - les 10 charnières sont dans leur pièce ; stades 1, 4 et 7 affichés en Edit ;
+  - adulte niveau 10 : 17,3 studs d'envergure, comme Voltwing et Arcanis (17,6) ;
+  - en Play, les 5 Emberwing de l'habitat Feu sont rendus et animés (ailes, tête, queue) ; un habitat plein est chargé visuellement, mais l'adulte ne déborde pas plus que les autres espèces ;
+  - console propre (hors l'asset 203785492 connu).
+- Pas testé : combat et fiches du Livre avec le nouveau modèle.
+
 ## 2026-12-16 : couveuse à niveaux et vente d'œufs
 Demande de l'utilisateur :
 - pouvoir vendre un œuf quand il n'y a pas de place, contre 50 % de son prix d'achat de base ;

@@ -1,49 +1,38 @@
-# Dragon Haven : Emberwing V3 (« Ember Baby »), dragon de feu commun (design original).
+# Dragon Haven : Emberwing V4, dragon de feu commun (design original).
 # Bébé dragon en style low-poly facetté : facettes planes bien visibles, ombrage plat.
-# V3 = raffinement de la V2 (même corps, mêmes proportions d'ailes et de queue), puis passe « tête de dragon » :
-# - Palette volcanique : peau rouge cramoisi, armure anthracite / noir volcanique, poitrail en plaques de
-#   magma orange doré, membranes cramoisi sombre, cornes et griffes en obsidienne, yeux ambre.
-# - Tête de bébé (toujours grosse) mais anatomie de reptile : crâne allongé vers l'arrière, front et
-#   arcades en plans anguleux, museau long à flancs plats et arête nasale (deux petites écailles pointues),
-#   mâchoire supérieure avancée, mâchoire inférieure séparée en retrait, bouche discrète, deux narines,
-#   quatre petites dents à peine visibles, joues et coin de mâchoire en plaques anguleuses.
-# - Yeux en amande (coin arrière relevé), iris ambre doré, pupille de reptile en fente verticale, un seul
-#   petit reflet, paupières de roche sombre (épaisse au-dessus, fine en dessous) : regard vif, un peu
-#   mystérieux, toujours amical.
-# - Cornes de dragon : épaisses, plantées en haut à l'arrière du crâne, base large et pointe effilée,
-#   balayées vers l'arrière et un peu vers l'extérieur ; obsidienne avec un anneau de lave à la base et
-#   deux fissures courtes sur leur longueur. Petites cornes secondaires dessous, collerette d'épines.
-# - Plaques de roche en relief intégrées à l'anatomie : front, arcades, tempes, joues, museau, nuque, cou,
-#   haut du dos, épaules, flancs, cuisses, genoux, flancs de la queue. La lave longe le bord de plusieurs
-#   plaques puis s'en échappe en fissure : elle semble couler sous l'armure.
-# - Fissures de magma larges et ramifiées : front, joues, cou, poitrail, ventre, épaules, pattes, queue.
-# - Poitrail : colonne de plaques de magma orange doré en chevrons, joints lumineux.
-# - Ailes de chauve-souris : os sombres, membrane cramoisi sombre, veines orange discrètes.
-# - Queue qui s'enroule sur le côté, terminée par une grande flamme facettée bien visible (orange autour,
-#   jaune doré au cœur) posée sur une braise.
+# V4 = la V3 (palette volcanique, tête de reptile, magma) avec une silhouette et une anatomie retravaillées :
+# - Museau plus court, plus haut et plus large ; mâchoire inférieure épaisse et fermée (la V3 faisait
+#   « bec de canard » de profil) ; crocs un peu plus lisibles ; yeux plus vifs (pupille et reflet plus grands).
+# - Cou plus fin et ventre plus creusé : tête, poitrail et cuisses se détachent.
+# - Pattes avec de vraies articulations : coude et avant-bras devant, cuisse, genou et jarret derrière,
+#   trois orteils par patte, une griffe par orteil.
+# - Grandes ailes : trois doigts longs, membrane en panneaux creusés entre les doigts (plis à facettes),
+#   veines de lave au creux des panneaux, petites flammes au bout des doigts.
+# - Poitrail : écailles de magma de la gorge au ventre, larges au milieu et effilées aux deux bouts.
+# - Armure hiérarchisée : peu de plaques, mais grandes et qui se chevauchent (épaules, dos, cuisses).
+# - Crête dorsale en lames larges, plus hautes au milieu du dos, qui diminuent vers la queue.
+# - Flamme de queue à deux tons : pétales orange autour, cœur jaune doré visible entre eux.
 #
 # Pièces (<Groupe>_<Matière>, une MeshPart chacune dans Roblox, animées en code par DragonRig) :
-#   Body  : Skin (peau cramoisi, PrimaryPart qui porte les articulations), Plates (facettes et plaques
-#           de roche sombre), Belly (plaques de magma du poitrail), Glow (fissures, joints et coulures de
-#           magma), Horn (crête dorsale)
-#   Head  : Skin (tête et mâchoire inférieure), Plates (facettes, plaques, paupières), Glow, Horn (cornes,
-#           épines, écailles du nez, narines, bouche), Eye, Pupil (fentes), Shine, Tooth (NOUVEAU : dents)
+#   Body  : Skin (peau cramoisi, PrimaryPart qui porte les articulations), Plates (roche sombre),
+#           Belly (écailles de magma du poitrail), Glow (fissures et joints de magma), Horn (crête)
+#   Head  : Skin (tête et mâchoire inférieure), Plates, Glow, Horn (cornes, épines, narines, bouche),
+#           Eye, Pupil, Shine, Tooth
 #   LegFL / LegFR / LegBL / LegBR : Skin, Plates, Glow, Horn (griffes)
-#   WingL / WingR : Skin (attache cramoisi de l'aile), Plates (os sombres), Membrane, Glow (veines),
-#           Horn (griffe du pouce)
+#   WingL / WingR : Skin (attache), Plates (os sombres), Membrane, Glow (veines), Horn (griffe du pouce),
+#           Flame (NOUVEAU : flammes du bout des doigts)
 #   Tail1 : Skin, Plates, Glow, Horn
 #   Tail2 : Skin, Plates, Glow (fissures et braise du bout), Horn, Flame, FlameCore
-# Articulations (Emberwing_rig.json) : Head, LegFL, LegFR, LegBL, LegBR, WingL, WingR, Tail1, Tail2, Flame.
-# 49 pièces : tous les noms de la V2, plus Body_Belly, WingL_Plates, WingR_Plates et Head_Tooth.
-# ATTENTION, inversion par rapport à la V2 : Skin est maintenant le rouge cramoisi, Plates la roche sombre.
-# Couleurs Roblox conseillées (SmoothPlastic sauf mention) :
+# Articulations (Emberwing_rig.json), inchangées depuis la V2 : Head, LegFL, LegFR, LegBL, LegBR, WingL,
+#   WingR, Tail1, Tail2, Flame.
+# 51 pièces : les 49 noms de la V3, plus WingL_Flame et WingR_Flame.
+# Couleurs Roblox conseillées (SmoothPlastic sauf mention), les mêmes que la V3 :
 #   Skin (150, 26, 30), Plates (44, 38, 38), Horn (24, 19, 19), Belly (235, 120, 32), Tooth (232, 214, 186),
 #   Membrane (105, 20, 24), Glow Neon (255, 128, 24), Eye (255, 165, 30), Pupil (14, 10, 10),
 #   Shine Neon (255, 255, 255), Flame Neon (255, 96, 18), FlameCore Neon (255, 214, 90).
-# Le style facetté vient des fonctions lp_* de dragon_common (fusion voxel + réduction, ombrage plat) :
-# importer le FBX tel quel, sans lisser les normales.
-# Sorties : Emberwing.fbx, Emberwing_rig.json, Ember_Baby_V3.blend (et la même chose sous Emberwing.blend),
-#   aperçus _preview, _side, _back, _3q.
+# Importer le FBX tel quel, sans lisser les normales.
+# Sorties : Emberwing.fbx, Emberwing_rig.json, Emberwing.blend, aperçus _preview, _side, _back, _3q.
+#   (la V3 reste disponible dans Ember_Baby_V3.blend)
 # Vues de contrôle facultatives (face, dessus, contre-plongée) : variable EMBERWING_DEBUG=<dossier>.
 # Usage : blender --background --factory-startup --python make_emberwing.py -- <dossier_sortie>
 import sys, os, math, random
@@ -68,19 +57,19 @@ set_palette({
     "Plates": (*lin(44, 38, 38), 0),       # anthracite, roche volcanique
     "Horn": (*lin(24, 19, 19), 0),         # obsidienne
     "Belly": (*lin(235, 120, 32), 0.25),   # plaques de magma du poitrail (SmoothPlastic dans Roblox)
-    "Glow": (*lin(255, 128, 24), 2.2),     # magma orange doré (Neon)
+    "Glow": (*lin(255, 128, 24), 0.9),     # magma orange doré (Neon)
     "Membrane": (*lin(105, 20, 24), 0),    # cramoisi sombre
     "Eye": (*lin(255, 165, 30), 0.45),     # ambre doré
     "Pupil": (*lin(14, 10, 10), 0),
     "Tooth": (*lin(232, 214, 186), 0),     # dents ivoire (SmoothPlastic)
     "Shine": (1.0, 1.0, 1.0, 1.5),
-    "Flame": (*lin(255, 96, 18), 2.6),
-    "FlameCore": (*lin(255, 214, 90), 3.0),
+    "Flame": (*lin(255, 96, 18), 0.8),
+    "FlameCore": (*lin(255, 214, 90), 0.9),
 })
 
 rig = {}
 UP, FWD, BACK = Vector((0, 0, 1)), Vector((0, 1, 0)), Vector((0, -1, 0))
-WIDEN = 1.3   # largeur des fissures de magma (V3 : plus visibles que la V2)
+WIDEN = 1.3   # largeur des fissures de magma
 
 
 def X(side, v):
@@ -154,125 +143,104 @@ def zigzag_line(name, surf, path, n, amp, side_fn, w, rnd):
     return lp_vein(name, surf, pts, ws)
 
 
-# ================================================================ corps (court, poitrail relevé)
-belly = Ell((0, -0.15, 0.56), (0.4, 0.43, 0.38))
-chest = Ell((0, 0.2, 0.74), (0.36, 0.33, 0.42))
-neck = Ell((0, 0.34, 1.0), (0.25, 0.24, 0.26))
+# ================================================================ corps (court, poitrail relevé, taille creusée)
+belly = Ell((0, -0.17, 0.57), (0.36, 0.42, 0.35))
+chest = Ell((0, 0.2, 0.74), (0.36, 0.33, 0.4))
+neck = Ell((0, 0.33, 1.02), (0.215, 0.215, 0.28))
 body = lp_fuse("Body", [belly.mesh("Belly", 24, 14), chest.mesh("Chest", 24, 14), neck.mesh("Neck", 20, 12)],
-               voxel=0.028, tris=400, jitter=0.01, seed=1)
+               voxel=0.028, tris=420, jitter=0.009, seed=1)
 bs = LpSurface(body)
-# facettes de roche : une bande le long de l'échine, des taches sur le dessus et les épaules, des facettes
-# isolées. Body_Skin (cramoisi, dessous du ventre compris) couvre tout le corps :
-# sa boîte englobante sert d'échelle et son centre de pivot, comme pour la V2.
-two_tone("Body", body, lambda c, n: (n.z > 0.55 and abs(c.x) < 0.13 + 0.06 * lp_noise(c, 5, 3))
-         or (n.z > 0.3 and lp_noise(c, 3.0, 1) > 0.22) or (n.z > 0 and rnd.random() < 0.05))
+# roche sombre : une seule bande nette le long de l'échine, qui s'élargit sur le garrot
+two_tone("Body", body, lambda c, n: n.z > 0.25 and abs(c.x) < 0.15 + 0.07 * lp_noise(c, 5, 3)
+         + 0.08 * math.exp(-((c.y - 0.1) / 0.2) ** 2))
 
-# poitrail : colonne de plaques de magma (Belly) en chevrons (pointe vers le bas, comme des écailles
-# empilées), posée sur une sous-couche lumineuse (Glow) un peu plus large : la lave brille dans tous les
-# joints et déborde sur les côtés de la colonne
+
+# poitrail : écailles de magma en chevrons, de la gorge au ventre, chacune posée sur une sous-couche
+# lumineuse un peu plus large (la lave brille dans les joints et sur les bords)
 def chevron(u, t):
     return sphx(u, t + 0.32 * abs(u))
 
 
-bands = [(chest, 10, -14), (chest, -19, -41), (chest, -46, -68), (belly, -72, -94), (belly, -99, -121)]
-for k, (e, t0, t1) in enumerate(bands):
-    w = 30 - 2 * k   # la colonne s'affine vers le ventre
-    add("Body_Belly", lp_patch(f"Belly{k}", bs, e, chevron, -w, w, t0, t1, na=4, nb=1, lift=0.016,
-                               thick=0.045, dome=0.022))
-for e, t0, t1 in ((chest, 14, -71), (belly, -69, -125)):
-    add("Body_Glow", lp_patch("BellyLava", bs, e, chevron, -34, 34, t0, t1, na=6, nb=7, lift=0.006, thick=0.008,
-                              dome=0.0))
+bands = [(neck, 24, 4, 30), (neck, 0, -27, 38), (chest, 36, 13, 28), (chest, 8, -16, 32), (chest, -21, -43, 33), (chest, -48, -69, 29),
+         (belly, -73, -94, 25), (belly, -99, -120, 19)]
+for k, (e, t0, t1, w) in enumerate(bands):
+    add("Body_Belly", lp_patch(f"Belly{k}", bs, e, chevron, -w, w, t0, t1, na=4, nb=2, lift=0.024,
+                               thick=0.045, dome=0.02))
+    add("Body_Glow", lp_patch("BellyLava", bs, e, chevron, -w - 4, w + 4, t0 + 4, t1 - 4, na=4, nb=1, lift=0.01,
+                              thick=0.02, dome=0.0))
 
-
-# crête dorsale : pointes d'obsidienne aplaties, du garrot jusqu'à la queue
-for k, t in enumerate(range(70, 168, 14)):
-    e = chest if t < 85 else belly
+# crête dorsale : lames larges, plus hautes au milieu du dos, tournées vers l'arrière
+for k, t in enumerate(range(66, 170, 17)):
+    e = chest if t < 88 else belly
     p, n = bs.snap(e.point(sphx(0, t))[0])
-    add("Body_Horn", lp_spike("Spike", p - n * 0.03, (n + BACK * 0.5).normalized(), 0.2 - 0.008 * k, 0.07,
-                              along=FWD, thin=0.4, bend=0.3))
+    h = 0.17 + 0.1 * math.sin(math.pi * (k + 0.8) / 7.5)
+    add("Body_Horn", lp_spike("Spike", p - n * 0.035, (n + BACK * 0.55).normalized(), h, h * 0.45,
+                              along=FWD, thin=0.3, bend=0.3))
 
-# armure du corps (symétrique, contours tirés au hasard) : cou, haut du dos, épaules, flancs
+# armure (symétrique, contours tirés au hasard) : trois tailles seulement. Grande épaulière double,
+# rangée de plaques moyennes le long du dos, une plaque de flanc.
 for side in (-1, 1):
     out_x = X(side, (1, 0, 0))
-    # flanc du cou, sous la tête
-    armor("Body", bs, neck.point(sph(side * 80, 8))[0], 0.085, aspect=1.35, along=UP,
-          cracks=[((0, 0.5, -1), 3, 0.032, 2)])
-    # haut du dos : une plaque de chaque côté de la crête, une plus petite derrière
-    armor("Body", bs, chest.point(sphx(side * 30, 106))[0], 0.1, aspect=1.5, along=BACK,
-          cracks=[(out_x + Vector((0, 0, -0.4)), 4, 0.034, 2)])
-    armor("Body", bs, belly.point(sphx(side * 34, 132))[0], 0.085, aspect=1.4, along=BACK)
-    # épaule : grande plaque au-dessus de la patte avant, la lave coule vers le poitrail et vers l'arrière
-    armor("Body", bs, chest.point(sph(side * 84, 22))[0], 0.13, aspect=1.3, along=FWD, height=0.042,
-          cracks=[((0, 0.6, -1), 5, 0.042, 2), ((0, -1, -0.3), 4, 0.034, 1)])
-    # flanc : plaque au-dessus de la cuisse
-    armor("Body", bs, belly.point(sph(side * 112, 28))[0], 0.1, aspect=1.35, along=BACK,
-          cracks=[((0, -0.4, -1), 4, 0.036, 2)])
-
-# fissures de magma du poitrail et des flancs (ramifiées, plus larges que la V2)
-for side in (-1, 1):
-    for o in crack_ell("ChestCrack", bs, chest, sph(side * 50, 24), (side * 0.3, -0.4, -1), 6, step=0.14,
-                       width=0.042, branches=2):
+    armor("Body", bs, chest.point(sph(side * 78, 26))[0], 0.155, aspect=1.25, along=Vector((0, 1, 0.5)), height=0.04,
+          cracks=[((0, 0.6, -1), 5, 0.044, 2)])
+    armor("Body", bs, chest.point(sph(side * 112, 40))[0], 0.12, aspect=1.3, along=Vector((0, 1, 0.3)), height=0.05,
+          cracks=[((0, -1, -0.5), 4, 0.036, 2)])
+    armor("Body", bs, belly.point(sphx(side * 36, 112))[0], 0.105, aspect=1.35, along=BACK, height=0.036)
+    armor("Body", bs, belly.point(sphx(side * 38, 140))[0], 0.09, aspect=1.35, along=BACK, height=0.034,
+          cracks=[(out_x + Vector((0, 0, -0.6)), 4, 0.034, 2)])
+    # flanc du cou : une plaque allongée sous la joue
+    armor("Body", bs, neck.point(sph(side * 105, 5))[0], 0.085, aspect=1.6, along=UP, height=0.03)
+    # une grande fissure ramifiée sur le poitrail, une sur le flanc
+    for o in crack_ell("ChestCrack", bs, chest, sph(side * 58, 8), (side * 0.3, -0.4, -1), 5, step=0.14,
+                       width=0.04, branches=1):
         add("Body_Glow", o)
-    for o in crack_ell("FlankCrack", bs, belly, sph(side * 140, 35), (0, -0.6, 1), 6, width=0.038):
-        add("Body_Glow", o)
-    for o in crack_ell("FlankCrack", bs, belly, sph(side * 100, -5), (0, -1, -0.4), 5, width=0.036):
+    for o in crack_ell("FlankCrack", bs, belly, sph(side * 92, 12), (0, -1, -0.3), 5, width=0.038):
         add("Body_Glow", o)
 
 # ================================================================ tête (grosse tête de bébé, anatomie de dragon)
-# Le générateur aléatoire est resynchronisé après la tête (voir RNG_HEAD plus bas) : pattes, ailes et
-# queue gardent exactement les mêmes fissures et facettes que la version validée.
-_rng_before_head = rnd.getstate()
-RNG_HEAD = 1364   # mots de 32 bits consommés par l'ancienne tête (mesuré), rejoués après la nouvelle
-
-# volumes : crâne allongé vers l'arrière, front et arcades en plans nets (boîtes), museau de reptile avec
-# arête nasale plate, lèvre supérieure qui avance au-dessus de la mâchoire, joues, bosses des narines
-cranium = Ell((0, 0.44, 1.5), (0.41, 0.43, 0.36))
+# crâne allongé vers l'arrière, front et arcades en plans nets (boîtes), museau court et haut à flancs plats
+cranium = Ell((0, 0.44, 1.5), (0.4, 0.42, 0.35))
 occiput = Ell((0, 0.27, 1.57), (0.3, 0.24, 0.25))
-snout = Ell((0, 0.9, 1.36), (0.13, 0.31, 0.1))
-muzzle = Ell((0, 0.84, 1.28), (0.18, 0.32, 0.085))
+snout = Ell((0, 0.84, 1.37), (0.17, 0.27, 0.12))
+muzzle = Ell((0, 0.82, 1.28), (0.212, 0.28, 0.1))
 vols = [cranium.mesh("Cranium", 24, 14), occiput.mesh("Occiput", 16, 10), snout.mesh("Snout", 20, 12),
         muzzle.mesh("Muzzle", 20, 10),
-        lp_box("Forehead", (0, 0.64, 1.69), (0.32, 0.32, 0.15), rot=(-24, 0, 0)),
-        lp_box("Nasal", (0, 0.9, 1.43), (0.12, 0.36, 0.06), rot=(-13, 0, 0)),
-        lp_box("SnoutBox", (0, 0.88, 1.35), (0.22, 0.42, 0.14), rot=(-9, 0, 0))]   # flancs plats du museau
+        lp_box("Forehead", (0, 0.62, 1.69), (0.34, 0.32, 0.15), rot=(-24, 0, 0)),
+        lp_box("Nasal", (0, 0.85, 1.47), (0.14, 0.36, 0.07), rot=(-16, 0, 0)),
+        lp_box("SnoutBox", (0, 0.83, 1.35), (0.31, 0.4, 0.17), rot=(-8, 0, 0))]
 for side in (-1, 1):
-    vols.append(ellipsoid("Cheek", X(side, (0.25, 0.56, 1.32)), (0.18, 0.2, 0.16), 16, 10))
+    vols.append(ellipsoid("Cheek", X(side, (0.26, 0.54, 1.31)), (0.17, 0.2, 0.15), 16, 10))
     # arcade sourcilière anguleuse : le bout extérieur plus haut et plus en arrière (regard en amande)
-    vols.append(lp_box("Brow", X(side, (0.19, 0.73, 1.6)), (0.21, 0.13, 0.07), rot=(-12, -side * 14, -side * 22)))
-    vols.append(ellipsoid("NostrilBump", X(side, (0.05, 1.1, 1.43)), (0.04, 0.045, 0.03), 10, 6))
-head = lp_fuse("Head", vols, voxel=0.022, tris=620, jitter=0.007, seed=2)
+    vols.append(lp_box("Brow", X(side, (0.2, 0.72, 1.62)), (0.23, 0.15, 0.08), rot=(-12, -side * 16, -side * 24)))
+    vols.append(ellipsoid("NostrilBump", X(side, (0.085, 1.03, 1.42)), (0.055, 0.06, 0.045), 10, 6))
+head = lp_fuse("Head", vols, voxel=0.022, tris=640, jitter=0.006, seed=2)
 hs = LpSurface(head)
 rig["Head"] = Vector((0, 0.36, 1.08))
 
-# mâchoire inférieure : volume séparé, plus étroit et en retrait sous la lèvre supérieure ; la jonction
-# des deux forme la ligne de la bouche
-jaw = lp_fuse("Jaw", [ellipsoid("JawFront", (0, 0.76, 1.155), (0.14, 0.25, 0.058), 16, 8),
-                      ellipsoid("JawBack", (0, 0.6, 1.18), (0.19, 0.17, 0.075), 16, 8)],
-              voxel=0.02, tris=140, jitter=0.006, seed=5)
+# mâchoire inférieure : épaisse, un peu en retrait, remontée contre la lèvre supérieure (bouche fermée)
+jaw = lp_fuse("Jaw", [ellipsoid("JawFront", (0, 0.75, 1.165), (0.16, 0.26, 0.075), 16, 8),
+                      ellipsoid("JawBack", (0, 0.56, 1.2), (0.27, 0.22, 0.1), 16, 8)],
+              voxel=0.02, tris=150, jitter=0.005, seed=5)
 add("Head_Skin", jaw)
 
-# yeux en amande : posés sous l'arcade, coin arrière relevé
-eye_at = {side: hs.snap(X(side, (0.27, 0.8, 1.52)))[0] for side in (-1, 1)}
-# facettes de roche : masque autour des yeux, arcades et dessus du front, taches sur le crâne, nuque
-two_tone("Head", head, lambda c, n: any((c - p).length < 0.17 and (c - p).dot(UP) > -0.03 and abs(c.x) > 0.12
+eye_at = {side: hs.snap(X(side, (0.28, 0.79, 1.51)))[0] for side in (-1, 1)}
+# roche sombre : masque autour des yeux, arcades, bande de l'échine sur le crâne
+two_tone("Head", head, lambda c, n: any((c - p).length < 0.18 and (c - p).dot(UP) > -0.04 and abs(c.x) > 0.13
                                             for p in eye_at.values())
-         or (c.z > 1.6 and c.y > 0.6 and abs(c.x) > 0.07 and n.z > 0.2)          # arcades et front
-         or (n.z > 0.5 and c.y < 0.6 and lp_noise(c, 3.0, 4) > 0.1)               # taches sur le crâne
-         or (c.y < 0.3 and abs(c.x) < 0.1 + 0.05 * lp_noise(c, 6, 8))             # bande de l'échine
-         or rnd.random() < 0.03)
-
+         or (c.z > 1.6 and c.y > 0.58 and abs(c.x) > 0.08 and n.z > 0.1)
+         or (c.y < 0.62 and c.z > 1.62 and abs(c.x) < 0.42 * (c.z - 1.3) + 0.05 * lp_noise(c, 6, 8)))
 for side in (-1, 1):
     fwd = Vector((-side * 0.35, 1, -0.08))
-    eye, up_arc, dn_arc, ec, en, ef, eu = lp_almond_eye("Eye", hs, eye_at[side], fwd, 0.14, 0.115, 0.085,
-                                                        depth=0.042, tilt=0.2)
+    eye, up_arc, dn_arc, ec, en, ef, eu = lp_almond_eye("Eye", hs, eye_at[side], fwd, 0.15, 0.108, 0.088,
+                                                        depth=0.042, tilt=0.26)
     add("Head_Eye", eye)
     es = LpSurface(eye)
     apex = ec + en * 0.03
     # pupille de reptile : fente verticale fine
-    add("Head_Pupil", lp_decal("Pupil", es, apex + ef * 0.008, ef, UP - en * UP.dot(en), 0.017, 0.064, seg=10))
+    add("Head_Pupil", lp_decal("Pupil", es, apex + ef * 0.008, ef, UP - en * UP.dot(en), 0.022, 0.074, seg=10))
     # un seul petit reflet, en haut vers l'avant
     sp, sn = es.snap(apex + ef * 0.035 + eu * 0.035, 0.006)
-    add("Head_Shine", ellipsoid("Shine", sp, (0.017, 0.017, 0.008), 8, 5, sn.to_track_quat("Z", "Y")))
+    add("Head_Shine", ellipsoid("Shine", sp, (0.024, 0.024, 0.009), 8, 5, sn.to_track_quat("Z", "Y")))
     # paupières volcaniques : arête épaisse au-dessus (qui pointe vers l'arrière), plus fine en dessous
     lid = [up_arc[0] - ef * 0.05 + eu * 0.03] + [q + eu * 0.012 for q in up_arc] + [up_arc[-1] + ef * 0.02]
     add("Head_Plates", lp_vein("UpperLid", hs, lid, [0.02] + [0.03 + 0.03 * math.sin(math.pi * k / 8)
@@ -287,7 +255,7 @@ for side in (-1, 1):
     b, n = hs.snap(cranium.point(sph(side * 108, 50))[0])
     b -= n * 0.05
     hp = [b, b + X(side, (0.05, -0.04, 0.2)), b + X(side, (0.13, -0.2, 0.33)), b + X(side, (0.2, -0.44, 0.36))]
-    horn, frames = lp_horn("Horn", hp, 0.125, sides=6, segs=7, up=(0, 1, 0), power=1.25)
+    horn, frames = lp_horn("Horn", hp, 0.135, sides=6, segs=7, up=(0, 1, 0), power=1.25)
     add("Head_Horn", horn)
     hsf = LpSurface(horn)
     # anneau de lave en zigzag juste au-dessus du crâne
@@ -313,7 +281,7 @@ for side in (-1, 1):
         add("Head_Horn", lp_spike("CheekSpike", c - n3 * 0.02, X(side, (0.6, -1, 0.1 - 0.15 * k)),
                                   0.15 - 0.025 * k, 0.045, along=FWD, thin=0.45, bend=0.15))
     # narines : deux petites fentes sombres sur le devant des bosses du museau
-    c, n4 = hs.snap(X(side, (0.052, 1.16, 1.44)))
+    c, n4 = hs.snap(X(side, (0.09, 1.12, 1.43)))
     add("Head_Horn", ellipsoid("Nostril", c, (0.024, 0.014, 0.01), 6, 4,
                                n4.to_track_quat("Z", "Y") @ Quaternion(UP, math.radians(side * 30)), smooth=False))
 
@@ -329,12 +297,12 @@ for side in (-1, 1):
                                   along=FWD, thin=0.4, bend=0.3))
 
 # bouche discrète : trait sombre sous la lèvre supérieure, coins à peine relevés (air paisible)
-mouth = [muzzle.point(sph(a, -60 + 0.14 * abs(a)))[0] for a in range(-60, 61, 10)]
+mouth = [muzzle.point(sph(a, -34 + 0.1 * abs(a)))[0] for a in range(-60, 61, 10)]
 add("Head_Horn", lp_ribbon("Mouth", hs, mouth, [0.011] * len(mouth), lift=0.004))
 # petites dents pointues à peine visibles sous la lèvre (2 crocs à l'avant, 2 plus petites derrière)
-for a, ln in ((-12, 0.045), (12, 0.045), (-26, 0.032), (26, 0.032)):
-    c, n = hs.snap(muzzle.point(sph(a, -50 + 0.14 * abs(a)))[0])
-    add("Head_Tooth", lp_spike("Tooth", c - n * 0.012 - UP * 0.006, (-UP + FWD * 0.15 + n * 0.25), ln, 0.013,
+for a, ln in ((-20, 0.06), (20, 0.06), (-40, 0.036), (40, 0.036)):
+    c, n = hs.snap(muzzle.point(sph(a, -24 + 0.1 * abs(a)))[0])
+    add("Head_Tooth", lp_spike("Tooth", c + n * 0.004, (-UP + n * 0.12), ln, 0.02,
                                along=FWD, thin=0.6, bend=0.1))
 
 # armure de la tête : plaque du front (la lave descend sur l'arête du nez), arcades, tempes, joues
@@ -355,96 +323,122 @@ for side in (-1, 1):
     armor("Head", hs, occiput.point(sph(side * 125, 38))[0], 0.08, aspect=1.25, along=BACK, height=0.028)
 armor("Head", hs, (0, 0.84, 1.53), 0.055, aspect=1.5, along=FWD, height=0.022, sides=4)
 # deux petites écailles pointues sur l'arête du nez
-for k, (y, ln) in enumerate(((1.02, 0.06), (0.95, 0.045))):
+for k, (y, ln) in enumerate(((0.98, 0.075), (0.89, 0.06))):
     c, n = hs.snap((0, y, 1.5))
     add("Head_Horn", lp_spike("NoseSpike", c - n * 0.015, (n + BACK * 0.5).normalized(), ln, 0.03, along=FWD,
                               thin=0.45, bend=0.3))
 
-# resynchronisation : le reste du dragon retrouve la même suite aléatoire que la version validée
-rnd.setstate(_rng_before_head)
-for _ in range(RNG_HEAD):
-    rnd.getrandbits(32)
-
-# ================================================================ pattes (courtes et trapues)
+# ================================================================ pattes (courtes, articulées, trois orteils)
 LEGS = {"FL": (-1, True), "FR": (1, True), "BL": (-1, False), "BR": (1, False)}
 for tag, (side, front) in LEGS.items():
     g = "Leg" + tag
     if front:
         hip = X(side, (0.24, 0.28, 0.56))
-        top = Ell(X(side, (0.29, 0.3, 0.42)), (0.17, 0.18, 0.22))
-        ankle = X(side, (0.33, 0.36, 0.11))
-        paw = Ell(X(side, (0.33, 0.43, 0.075)), (0.15, 0.18, 0.085))
+        top = Ell(X(side, (0.29, 0.27, 0.46)), (0.155, 0.185, 0.22))
+        # épaule -> coude (vers l'arrière) -> poignet (vers l'avant)
+        bones = [top.c, X(side, (0.34, 0.2, 0.29)), X(side, (0.34, 0.35, 0.1))]
+        rad = [0.14, 0.12, 0.1]
+        paw = Ell(X(side, (0.34, 0.4, 0.07)), (0.135, 0.15, 0.075))
     else:
         hip = X(side, (0.27, -0.3, 0.52))
-        top = Ell(X(side, (0.33, -0.28, 0.4)), (0.2, 0.28, 0.27))
-        ankle = X(side, (0.38, -0.12, 0.11))
-        paw = Ell(X(side, (0.38, -0.05, 0.075)), (0.16, 0.19, 0.085))
+        top = Ell(X(side, (0.32, -0.27, 0.42)), (0.19, 0.27, 0.26))
+        # cuisse -> genou (vers l'avant) -> jarret (vers l'arrière) -> pied
+        bones = [top.c + Vector((0, 0.1, -0.08)), X(side, (0.38, -0.08, 0.27)), X(side, (0.39, -0.33, 0.15)),
+                 X(side, (0.39, -0.14, 0.07))]
+        rad = [0.15, 0.125, 0.085, 0.085]
+        paw = Ell(X(side, (0.39, -0.06, 0.07)), (0.14, 0.17, 0.075))
     rig[g] = hip
-    shin = tube("Shin", [top.c, (top.c + ankle) / 2, ankle], [0.15, 0.135, 0.12], bevel_res=2, res_u=4)
-    leg = lp_fuse(g, [top.mesh("Top", 18, 10), shin, paw.mesh("Paw", 16, 8)], voxel=0.022, tris=170,
-                  jitter=0.008, seed=3 + len(rig))
+    toes = [(a, paw.c + Vector((math.sin(math.radians(a)) * 0.13, math.cos(math.radians(a)) * 0.14, -0.012)))
+            for a in (-38, 0, 38)]
+    vols = [top.mesh("Top", 18, 10), tube("Shin", bones, rad, bevel_res=2, res_u=4), paw.mesh("Paw", 16, 8)]
+    vols += [ellipsoid("Toe", p, (0.052, 0.085, 0.055), 10, 6, Quaternion(UP, math.radians(-a))) for a, p in toes]
+    leg = lp_fuse(g, vols, voxel=0.018, tris=230, jitter=0.005, seed=3 + len(rig))
     ls = LpSurface(leg)
-    # bas des pattes en roche sombre (avec un bord irrégulier), quelques facettes isolées
-    two_tone(g, leg, lambda c, n: c.z < 0.19 + 0.05 * lp_noise(c, 6, 2) or rnd.random() < 0.06)
-    # griffes d'obsidienne
-    for a in (-32, 0, 32):
-        c, n = ls.snap(paw.point(sph(a, 5))[0])
-        add(g + "_Horn", lp_spike("Claw", c - n * 0.015, sph(a * 0.6, -25), 0.1, 0.035, along=UP, thin=0.8,
-                                  bend=0.35))
-    # plaque de l'épaule / de la cuisse, côté extérieur, d'où la lave coule vers le bas ; plaque du genou
+    # bas des pattes en roche sombre, bord irrégulier
+    two_tone(g, leg, lambda c, n: c.z < 0.17 + 0.05 * lp_noise(c, 6, 2))
+    for a, p in toes:
+        d = Vector((math.sin(math.radians(a)), math.cos(math.radians(a)), -0.3))
+        c, n = ls.snap(p + Vector((d.x, d.y, 0.1)) * 0.1)
+        add(g + "_Horn", lp_spike("Claw", c - n * 0.02, d, 0.1, 0.034, along=UP, thin=0.8, bend=0.25))
+    # une grande plaque sur l'épaule ou la cuisse, d'où la lave coule ; une petite au coude ou au genou
     if front:
-        armor(g, ls, top.point(X(side, (1, 0.15, 0.35)))[0], 0.09, aspect=1.4, along=UP,
-              cracks=[((0, 0.3, -1), 4, 0.034, 2)])
-        armor(g, ls, ankle + X(side, (0.02, 0.12, 0.1)), 0.06, aspect=1.2, along=UP, sides=5)
+        armor(g, ls, top.point(X(side, (1, 0.1, 0.3)))[0], 0.105, aspect=1.35, along=UP, height=0.036,
+              cracks=[((0, 0.3, -1), 4, 0.036, 2)])
+        armor(g, ls, X(side, (0.42, 0.36, 0.24)), 0.06, aspect=1.4, along=UP, sides=5, height=0.026)
     else:
-        armor(g, ls, top.point(X(side, (1, -0.1, 0.45)))[0], 0.115, aspect=1.35, along=FWD, height=0.038,
-              cracks=[((0, 0.5, -1), 4, 0.036, 2), ((0, -1, -0.5), 3, 0.03, 1)])
-        armor(g, ls, top.point(X(side, (0.5, 0.9, -0.1)))[0], 0.065, aspect=1.2, along=UP, sides=5)
-    # fissure sur l'intérieur visible de la cuisse
-    for o in crack_ell("LegCrack", ls, top, sph(side * 60 if front else side * 40, 10),
-                       (0, 0.2 if front else 0.6, -1), 4, step=0.2, width=0.032, branches=0):
-        add(g + "_Glow", o)
+        armor(g, ls, top.point(X(side, (1, -0.1, 0.5)))[0], 0.14, aspect=1.35, along=FWD, height=0.042,
+              cracks=[((0, 0.5, -1), 4, 0.038, 2), ((0, -1, -0.5), 3, 0.032, 1)])
+        armor(g, ls, X(side, (0.46, 0.06, 0.3)), 0.07, aspect=1.2, along=UP, sides=5, height=0.028)
 
-# ================================================================ ailes (petites, chauve-souris)
+# ================================================================ ailes (grandes, chauve-souris, bouts en flammes)
+
+
+def flame_tongue(part, base, axis, h, w, side=1, tilt=(0, 0), curl=0.2, seg=6, rings=6, thick=0.7):
+    """Langue de feu facettée plantée en base, orientée selon axis ; tilt = inclinaison (radians)
+    autour de l'axe avant de l'orienter."""
+    f = tongue(h, w, tilt=0, side=side, curl=curl, thick=thick, seg=seg, rings=rings)
+    f.rotation_euler = (tilt[1], tilt[0], 0)
+    select_only(f)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    f.rotation_mode = "QUATERNION"
+    f.rotation_quaternion = Vector(axis).to_track_quat("Z", "Y")
+    f.location = base
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    add(part, lp_shade_flat(f))
+
+
 for tag, side in (("L", -1), ("R", 1)):
     g = "Wing" + tag
-    S, W = X(side, (0.2, -0.02, 1.0)), X(side, (0.48, -0.06, 1.34))
-    F = [X(side, (0.92, -0.16, 1.52)), X(side, (1.0, -0.38, 1.2)), X(side, (0.78, -0.52, 0.92))]
-    R = X(side, (0.22, -0.28, 0.94))
+    S, W = X(side, (0.2, -0.02, 1.0)), X(side, (0.5, 0.0, 1.45))
+    F = [X(side, (1.05, -0.18, 1.76)), X(side, (1.16, -0.5, 1.36)), X(side, (0.92, -0.72, 0.99))]   # envergure ~2,5 : tient dans les habitats une fois adulte
+    R = X(side, (0.17, -0.4, 0.88))
     rig[g] = S
-    # attache de l'aile : bosse cramoisi enfoncée dans le dos (bouge avec l'aile)
-    add(g + "_Skin", lp_shade_flat(ellipsoid("WingRoot", S + X(side, (-0.04, -0.02, -0.05)), (0.065, 0.075, 0.055),
+    add(g + "_Skin", lp_shade_flat(ellipsoid("WingRoot", S + X(side, (-0.04, -0.02, -0.04)), (0.085, 0.1, 0.075),
                                              7, 5, smooth=False)))
-    # os sombres : bras, poignet et doigts
-    add(g + "_Plates", lp_shade_flat(tube("Arm", [S, (S + W) / 2 + Vector((0, 0.03, 0.04)), W],
-                                          [0.065, 0.05, 0.04], bevel_res=0, res_u=2)))
-    add(g + "_Plates", lp_shade_flat(ellipsoid("Wrist", W, (0.05, 0.05, 0.05), 6, 4, smooth=False)))
+    # os sombres : bras épais, poignet et doigts
+    add(g + "_Plates", lp_shade_flat(tube("Arm", [S, (S + W) / 2 + Vector((0, 0.06, 0.02)), W],
+                                          [0.078, 0.062, 0.05], bevel_res=0, res_u=3)))
+    add(g + "_Plates", lp_shade_flat(ellipsoid("Wrist", W, (0.064, 0.064, 0.064), 6, 4, smooth=False)))
     for f in F:
-        add(g + "_Plates", lp_shade_flat(tube("Finger", [W, (W + f) / 2 + Vector((0, 0, 0.03)), f],
-                                              [0.034, 0.024, 0.008], bevel_res=0, res_u=2)))
-    add(g + "_Horn", lp_spike("Thumb", W, X(side, (0.3, 0.6, 0.7)), 0.12, 0.035, along=UP, thin=0.7))
+        add(g + "_Plates", lp_shade_flat(tube("Finger", [W, W.lerp(f, 0.5), f], [0.042, 0.03, 0.012],
+                                              bevel_res=0, res_u=2)))
+    add(g + "_Horn", lp_spike("Thumb", W, X(side, (0.1, 0.7, 0.7)), 0.17, 0.045, along=UP, thin=0.7))
 
-    def dip(a, b, k=0.3):   # la membrane se creuse entre chaque doigt
-        m = (a + b) / 2
-        return m + (W - m) * k
-    outline = [S, W, F[0]]
-    outline += bezier_pts(F[0], dip(F[0], F[1]), F[1], 3)[1:]
-    outline += bezier_pts(F[1], dip(F[1], F[2]), F[2], 3)[1:]
-    outline += bezier_pts(F[2], dip(F[2], R, 0.2), R, 3)[1:]
-    outline += [S]
-    add(g + "_Membrane", lp_shade_flat(membrane("Membrane", outline, 0.022)))
-    # veines orange discrètes, des deux côtés de la membrane (fines, un peu courbées)
+    # membrane : un panneau par intervalle entre deux doigts, creusé vers l'arrière et le bas, bord festonné
     n = (F[0] - W).cross(F[2] - W).normalized()
     if n.z < 0:
         n = -n
-    for a, b in ((F[0], F[1]), (F[1], F[2]), (F[2], R)):
-        tip = W + (dip(a, b, 0.0) - W) * 0.78
-        mid = (W + tip) / 2 + (b - a).normalized() * 0.03
-        for sgn in (1, -1):
-            add(g + "_Glow", lp_shade_flat(tube("Vein", [W + n * 0.014 * sgn, mid + n * 0.014 * sgn,
-                                                         tip + n * 0.014 * sgn],
-                                                [0.01, 0.007, 0.002], bevel_res=0, res_u=2)))
 
+    def panel(a, b, dip, sag, u, v, W=W, n=n):
+        """Point du panneau : u du poignet (0) au bord (1), v du doigt a (0) au doigt b (1)."""
+        m = a.lerp(b, 0.5)
+        m = m.lerp(W, dip)
+        edge = (1 - v) ** 2 * a + 2 * (1 - v) * v * m + v * v * b
+        return W.lerp(edge, u) - n * sag * math.sin(math.pi * v) * u
+    panels = [(F[0], F[1], 0.34, 0.06), (F[1], F[2], 0.34, 0.07), (F[2], R, 0.3, 0.09), (R, S, 0.0, 0.0)]
+    bm = bmesh.new()
+    for a, b, dip, sag in panels:
+        nv = 4 if sag else 1
+        apex = bm.verts.new(W)
+        rows = [[bm.verts.new(panel(a, b, dip, sag, u, j / nv)) for j in range(nv + 1)] for u in (0.4, 0.72, 1.0)]
+        for j in range(nv):
+            bm.faces.new((apex, rows[0][j], rows[0][j + 1]))
+            for r0, r1 in zip(rows, rows[1:]):
+                bm.faces.new((r0[j], r1[j], r1[j + 1], r0[j + 1]))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.0005)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    add(g + "_Membrane", lp_shade_flat(solid_mesh("Membrane", bm, 0.018, offset=0.0)))
+    # veines de lave au creux des panneaux, visibles des deux côtés
+    for a, b, dip, sag in panels[:3]:
+        for sgn in (1, -1):
+            pts = [panel(a, b, dip, sag, u, 0.5 + 0.05 * (-1) ** i) + n * 0.012 * sgn
+                   for i, u in enumerate((0.12, 0.4, 0.6, 0.86))]
+            add(g + "_Glow", lp_shade_flat(tube("Vein", pts, [0.016, 0.012, 0.009, 0.002], bevel_res=0, poly=True)))
+    # petites flammes de bougie au bout des doigts
+    for f, h in zip(F, (0.3, 0.24, 0.2)):
+        d = (f - W).normalized()
+        flame_tongue(g + "_Flame", f - d * 0.05, d * 0.7 + UP, h, h * 0.27, side=-side, seg=5, rings=5, thick=0.8)
 # ================================================================ queue (s'enroule sur le côté) et flamme
 t1 = [Vector((0, -0.48, 0.52)), Vector((0, -0.82, 0.36)), Vector((0.08, -1.12, 0.3))]
 t2 = [Vector((0.06, -1.08, 0.3)), Vector((0.28, -1.4, 0.28)), Vector((0.6, -1.5, 0.42)), Vector((0.74, -1.34, 0.7))]
@@ -490,31 +484,23 @@ for g, pts, radii, tris in (("Tail1", t1, [0.22, 0.17, 0.14], 200), ("Tail2", t2
                     s0 + (s1 - s0) * s, side) * 0.3 - UP * 0.04 + UP * 0.03 * math.sin(math.pi * s), 4, 0.05,
                 lambda s: UP, 0.042, rnd))
 
-# braise au bout de la queue et grande flamme facettée (pièces Flame / FlameCore, articulation Flame)
+# braise au bout de la queue et grande flamme à deux tons (pièces Flame / FlameCore, articulation Flame)
 tip = t2[-1]
 tipdir = (t2[-1] - t2[-2]).normalized()
 # la flamme se penche un peu vers l'extérieur (+X) : elle dépasse du corps en vue de face
 up = (tipdir + UP * 1.4 + Vector((0.4, 0, 0))).normalized()
 add("Tail2_Glow", lp_shade_flat(ellipsoid("TailEmber", tip, (0.1, 0.1, 0.1), 7, 5, smooth=False)))
-# couronne de langues : une grande au centre, quatre autour (orange) ; trois au cœur (jaune doré)
-# (inclinaison avant / arrière, inclinaison latérale, échelle, sens de la torsion)
-FLAME = {
-    "Flame": [(0, 0, 1.0, 1), (0.55, 0, 0.7, 1), (-0.55, 0, 0.7, -1), (0, 0.6, 0.62, 1), (0, -0.6, 0.62, -1)],
-    "FlameCore": [(0, 0, 0.62, 1), (0.45, 0.2, 0.42, 1), (-0.45, -0.2, 0.42, -1)],
-}
-SIZE = {"Flame": (1.05, 0.27), "FlameCore": (1.05, 0.16)}
-for mat, tongues in FLAME.items():
-    H, Wd = SIZE[mat]
-    for tilt_x, tilt_y, s, sd in tongues:
-        f = tongue(H * s, Wd * s, tilt=0, side=sd, curl=0.2, thick=0.62, seg=7, rings=6)
-        f.rotation_euler = (tilt_y, tilt_x, 0)
-        select_only(f)
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        f.rotation_mode = "QUATERNION"
-        f.rotation_quaternion = up.to_track_quat("Z", "Y")
-        f.location = tip - up * 0.05 + up * (0.02 if mat == "FlameCore" else 0)
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        add("Tail2_" + mat, lp_shade_flat(f))
+base = tip - up * 0.05
+# orange : une grande langue au centre, quatre pétales en couronne ; jaune : quatre langues plus courtes
+# logées entre les pétales, donc visibles sous tous les angles
+flame_tongue("Tail2_Flame", base, up, 1.08, 0.2, side=1)
+for k in range(4):
+    a = math.radians(90 * k)
+    flame_tongue("Tail2_Flame", base, up, (0.74, 0.62)[k % 2], 0.155, side=1 if k < 2 else -1,
+                 tilt=(0.52 * math.cos(a), 0.52 * math.sin(a)))
+    a += math.radians(45)
+    flame_tongue("Tail2_FlameCore", base, up, (0.66, 0.54)[k % 2], 0.15, side=1 if k < 2 else -1,
+                 tilt=(0.36 * math.cos(a), 0.36 * math.sin(a)))
 rig["Flame"] = tip
 
 parts = build_parts()
@@ -526,8 +512,8 @@ print(f"[dragon] total {total} triangles, {len(parts)} pièces")
 export("Emberwing", parts, out, rig)
 # projet Blender (modèle tel qu'exporté, avant la pose des aperçus)
 bpy.context.preferences.filepaths.save_version = 0   # pas de copie .blend1 à chaque génération
-for blend in ("Ember_Baby_V3.blend", "Emberwing.blend"):
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.abspath(out), blend), copy=True)
+
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.abspath(out), "Emberwing.blend"), copy=True)
 
 # aperçus : tête légèrement tournée vers le spectateur (pose du rendu uniquement, pas du FBX)
 for o in parts:
