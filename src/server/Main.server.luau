@@ -16,8 +16,19 @@ local FarmService = require(script.Parent:WaitForChild("FarmService"))
 local InventoryService = require(script.Parent:WaitForChild("InventoryService"))
 local VisitService = require(script.Parent:WaitForChild("VisitService"))
 local ProfileService = require(script.Parent:WaitForChild("ProfileService"))
+local LeaderboardService = require(script.Parent:WaitForChild("LeaderboardService"))
+local Leaderboards = LeaderboardService.Current
+local LeaderboardMonument = require(script.Parent:WaitForChild("LeaderboardMonument"))
 
 local AUTOSAVE_INTERVAL = 120
+
+-- À part : si le monument ne peut pas être construit, le jeu tourne sans lui
+task.spawn(function()
+	local ok, err = pcall(LeaderboardMonument.Place)
+	if not ok then
+		warn("[DragonHaven] Monument des classements :", err)
+	end
+end)
 
 local profiles = {} -- player -> { data, ready, canSave, lastAction, battle }
 
@@ -41,7 +52,7 @@ local Actions = {}
 -- Actions « discrètes » : elles ne touchent pas à la sauvegarde, sauf si leur payload le signale
 -- (payload.dirty) ; sans ça, chaque tour de combat renverrait toutes les données du joueur.
 local Quiet = {}
-for _, service in ipairs({ BuildingService, FarmService, DragonService, BattleService, QuestService, GemService, VisitService, ProfileService }) do
+for _, service in ipairs({ BuildingService, FarmService, DragonService, BattleService, QuestService, GemService, VisitService, ProfileService, LeaderboardService }) do
 	for name, fn in pairs(service.Actions) do
 		assert(Actions[name] == nil, "Action en double : " .. name)
 		Actions[name] = fn
@@ -87,7 +98,10 @@ local function save(player, release)
 		prof.released = true
 	end
 	activeSaves += 1
-	local _, lost = DataService.Save(player.UserId, prof.data, release)
+	local scores = Leaderboards:Capture(prof.data)
+	local saved, lost = DataService.Save(player.UserId, prof.data, release)
+	-- avant activeSaves : à la fermeture, l'attente ne doit pas se terminer entre les deux
+	Leaderboards:AfterSave(player.UserId, scores, saved)
 	activeSaves -= 1
 	if lost then
 		-- Un autre serveur a repris la sauvegarde : on arrête d'écrire pour ne rien écraser
@@ -116,6 +130,7 @@ local function finish(player, prof)
 		DataService.ReleaseLock(userId)
 		activeSaves -= 1
 	end
+	Leaderboards:Release(userId)
 	savingUsers[userId] -= 1
 	if savingUsers[userId] <= 0 then
 		savingUsers[userId] = nil
@@ -263,6 +278,7 @@ local function onPlayerAdded(player)
 	PlotService.RenderAll(player, data, t)
 	Progression.UpdateLeaderstats(player, data)
 	pushState(player)
+	Leaderboards:AfterLoad(player.UserId, data, canSave)
 	if not canSave then
 		Net.Notify(player, "⚠️ Saving is unavailable: your progress will not be saved.", "warn")
 	elseif data.farmRefund then
@@ -302,9 +318,11 @@ game:BindToClose(function()
 			pending -= 1
 		end)
 	end
-	-- On attend aussi les sauvegardes lancées par PlayerRemoving
+	Leaderboards:Close() -- après le lancement des sauvegardes, qui passent avant tout
+	-- On attend aussi les sauvegardes lancées par PlayerRemoving, puis les classements s'il reste du temps
+	-- (une écriture perdue est rattrapée à la prochaine arrivée du joueur)
 	local start = os.clock()
-	while (pending > 0 or activeSaves > 0) and os.clock() - start < 25 do
+	while (pending > 0 or activeSaves > 0 or Leaderboards:Pending() > 0) and os.clock() - start < 25 do
 		task.wait(0.1)
 	end
 end)

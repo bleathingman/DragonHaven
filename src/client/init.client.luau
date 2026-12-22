@@ -24,6 +24,7 @@ local SanctuaryView = require(script:WaitForChild("SanctuaryView")) -- menu du s
 local ShopView = require(script:WaitForChild("ShopView")) -- menu de la boutique
 local ProfileView = require(script:WaitForChild("ProfileView")) -- fiche publique d'un joueur
 local VisitView = require(script:WaitForChild("VisitView")) -- visite des îles des autres joueurs
+local LeaderboardView = require(script:WaitForChild("LeaderboardView")) -- classements mondiaux
 local Arena = require(script:WaitForChild("Arena")) -- arène de combat plein écran
 local Remotes = Shared:WaitForChild("Remotes")
 local ActionRemote = Remotes:WaitForChild("Action")
@@ -247,17 +248,19 @@ new("Frame", {
 	ZIndex = 6,
 	Parent = header,
 })
+-- 30 de haut ; réduit seulement si le titre ne tient pas en largeur (téléphone en portrait)
 local titleLabel = label({
-	Position = UDim2.fromOffset(20, 0),
-	Size = UDim2.new(1, -90, 1, 0),
+	Position = UDim2.fromOffset(20, 13),
+	Size = UDim2.new(1, -90, 0, 36),
 	Font = UI.TITLE_FONT,
-	TextSize = 30,
+	TextScaled = true,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextTruncate = Enum.TextTruncate.AtEnd,
 	Stroke = 3,
 	ZIndex = 7,
 	Parent = header,
 })
+new("UITextSizeConstraint", { MaxTextSize = 30, MinTextSize = 16, Parent = titleLabel })
 local closeButton = new("TextButton", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(1, -12, 0, 12),
@@ -2320,6 +2323,8 @@ local viewKit = {
 		local _, res = act(...)
 		return res
 	end,
+	request = request, -- sans message affiché
+	userId = player.UserId,
 	now = now,
 	getState = getState,
 	playerLevel = playerLevel,
@@ -2351,6 +2356,7 @@ SanctuaryView.Init(viewKit)
 ShopView.Init(viewKit)
 ProfileView.Init(viewKit)
 VisitView.Init(viewKit, travelBar)
+LeaderboardView.Init(viewKit)
 
 -- Ouvrir un menu annule le placement en cours
 local function menuAction(fn)
@@ -2403,10 +2409,17 @@ battleButton.Activated:Connect(menuAction(openBattle))
 ----------------------------------------------------------------------
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
-	if prompt:GetAttribute("DH_Owner") ~= player.UserId or not state or Placement.IsActive() or Arena.IsOpen() then
+	if not state or Placement.IsActive() or Arena.IsOpen() then
 		return
 	end
 	local action = prompt:GetAttribute("DH_Action")
+	if action == "leaderboard" then -- monument de l'île centrale : pour tout le monde
+		LeaderboardView.Open()
+		return
+	end
+	if prompt:GetAttribute("DH_Owner") ~= player.UserId then
+		return
+	end
 	local key = prompt:GetAttribute("DH_Slot")
 	if action == "shop" then
 		openShop()

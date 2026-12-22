@@ -197,6 +197,25 @@ function Battle.Resolve(state, playerMoveId, rng)
 	return events
 end
 
+-- Durée (s) pendant laquelle le client ne peut pas envoyer d'autre coup, d'après les événements d'un tour.
+-- Fin du combat comprise : l'arène doit se fermer avant qu'on puisse en rouvrir une.
+function Battle.PlayTime(events)
+	local T = Config.BattleTimings
+	local total = 0
+	for _, ev in ipairs(events) do
+		if ev.type == "attack" then
+			total += (ev.element and T.skill or T.strike) + T.hit
+		elseif ev.type == "faint" then
+			total += T.faint
+		elseif ev.type == "enter" then
+			total += T.enter
+		elseif ev.type == "end" then
+			total += T.close
+		end
+	end
+	return total
+end
+
 -- Vue envoyée au client : combattants (sans rien de caché : tout est visible en combat)
 function Battle.Snapshot(state)
 	local out = {}

@@ -119,7 +119,13 @@ function Actions.upgrade(player, prof, t, id)
 	BuildingService.Settle(data, id, t)
 	data.gold -= cost
 	b.level += 1
-	Progression.AddXp(player, data, 15 * b.level)
+	-- Même règle que build : XP seulement au-delà du record d'améliorations de l'île. Sinon construire,
+	-- améliorer et vendre le même habitat en boucle achèterait des niveaux avec de l'or.
+	local upgrades = Config.UpgradeCount(data)
+	if upgrades > (data.maxUpgrades or 0) then
+		data.maxUpgrades = upgrades
+		Progression.AddXp(player, data, 15 * b.level)
+	end
 	PlotService.RenderBuilding(player, data, id, t)
 	if b.kind == "farm" then
 		-- les productions en cours (b.jobs) continuent dans le nouveau bâtiment
