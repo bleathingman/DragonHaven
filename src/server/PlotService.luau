@@ -294,6 +294,33 @@ function PlotService.GetSpawn(player)
 	return plot and plot.Spawn.CFrame * CFrame.new(0, 0, 10) * CFrame.Angles(0, math.pi, 0)
 end
 
+-- Joueur qui possède une île sur ce serveur, d'après son identifiant
+function PlotService.FindOwner(userId)
+	for owner in pairs(playerPlot) do
+		if owner.UserId == userId then
+			return owner
+		end
+	end
+	return nil
+end
+
+-- Propriétaire (UserId) de l'île située à cette position, îles bonus comprises ; 0 = île libre,
+-- nil = ni sur une île ni sur ses îles bonus (hub, ponts, vide)
+local ISLAND_RADIUS, BONUS_RADIUS = 116, 70 -- studs : îles de 220 et 128 de diamètre, avec une marge
+function PlotService.OwnerAt(position)
+	for _, plot in ipairs(plotsFolder:GetChildren()) do
+		local p = plot.Origin.CFrame:PointToObjectSpace(position)
+		local inside = Vector2.new(p.X, p.Z).Magnitude < ISLAND_RADIUS
+		for _, isle in pairs(Config.Islands) do
+			inside = inside or Vector2.new(p.X - isle.cx * Config.GridCell, p.Z - isle.cz * Config.GridCell).Magnitude < BONUS_RADIUS
+		end
+		if inside then
+			return plot:GetAttribute("OwnerUserId") or 0
+		end
+	end
+	return nil
+end
+
 ----------------------------------------------------------------------
 -- Rendu
 ----------------------------------------------------------------------

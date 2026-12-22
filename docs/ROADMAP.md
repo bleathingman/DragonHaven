@@ -58,8 +58,9 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - 🟡 Îles bonus Volcanic et Frozen : code récupéré de l'ancien PC, affichées en jeu ; achat d'une parcelle Frozen retesté depuis la boutique
 - ⬜ Achat de gemmes en Robux : phase 8
 
-## Phase 7 : social
-- ⬜ Visite d'îles. Les îles sont déjà visibles par tous, mais il n'y a pas de téléport.
+## Phase 7 : social 🟡
+- ✅ Visite des îles des joueurs du même serveur : liste, voyage, retour chez soi
+- ⬜ Visite des îles de joueurs absents ou d'un autre serveur
 - ⬜ Profils, classements, amis
 
 ## Phase 8 : finition et sortie

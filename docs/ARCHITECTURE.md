@@ -69,6 +69,7 @@ ServerScriptService/DragonHaven/        (src/server)
                    Actions : claimQuest, claimDailyBonus, claimAchievement.
   GemService       Dépenses en gemmes. Actions : skipEgg, skipBreed, buyGemEgg, buyPack,
                    buySlot. Les prix sont toujours recalculés par le serveur.
+  VisitService     Voyages entre îles et position des joueurs. Actions : visit, goHome.
 
 StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   (LocalScript)    HUD, menus, prompts, animation des dragons.
@@ -77,6 +78,7 @@ StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   SanctuaryView    Menu du croisement.
   SanctuaryFx      Runes et parents animés, scène de croisement, révélation de l'œuf.
   ShopView         Menu de la boutique (4 rayons, fiches, achat).
+  VisitView        Barre de voyage et liste des îles à visiter.
   HarvestFx        Aliments qui volent de la ferme au joueur, ou du joueur au dragon.
   Placement        Mode placement : fantôme, quadrillage, commandes.
   EggIdle          Flottement et fissures des œufs posés sur les îles.
@@ -128,7 +130,7 @@ Les îles bonus (`Config.Islands`) ajoutent chacune 4 parcelles, à une autre ha
 3. Le serveur modifie les données, met à jour le rendu de l'île, puis envoie `State` au joueur.
 4. Le client redessine le HUD et le menu ouvert. Les comptes à rebours sont calculés localement avec `workspace:GetServerTimeNow()`, sans échange réseau.
 
-Actions disponibles : `sync`, puis celles de BuildingService, FarmService, DragonService, BattleService, QuestService et GemService (listées plus haut). Main refuse au démarrage deux actions de même nom.
+Actions disponibles : `sync`, puis celles de BuildingService, FarmService, DragonService, BattleService, QuestService, GemService et VisitService (listées plus haut). Main refuse au démarrage deux actions de même nom.
 
 Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message, payload` ; `payload` part dans `data` (ex. l'état du combat). Les actions listées dans `Service.Quiet` (combat) n'envoient pas `State`, sauf si leur payload porte `dirty = true` (victoire récompensée) : sinon chaque tour renverrait toutes les données du joueur.
 
@@ -249,6 +251,13 @@ data = {
 - **Sauvegardes :** au départ du joueur, toutes les 2 minutes (ce qui rafraîchit aussi le verrou) et à la fermeture du serveur. `BindToClose` attend aussi les sauvegardes lancées par le départ des joueurs.
 - **Si le chargement échoue :** le joueur joue avec des données neuves, mais `canSave = false`. Les vraies données ne sont donc jamais écrasées.
 
+## Visite d'îles (phase 7)
+
+- `visit(userId)` et `goHome()` (`VisitService`) : le client n'envoie que l'identifiant, le serveur choisit la destination (`PlotService.GetSpawn`). Refus si le joueur n'est plus là, si le personnage est mort, ou à moins de 2 s du dernier voyage.
+- `RequestStreamAroundAsync` charge l'île avant la téléportation (4 s au plus). Les conditions sont revérifiées ensuite, car l'hôte a pu partir.
+- Attribut `DH_Island` du joueur, mis à jour 4 fois par seconde d'après sa position (`PlotService.OwnerAt`) : `UserId` du propriétaire, 0 sur une île libre, absent ailleurs. `VisitView` s'en sert pour la barre et la liste.
+- Un visiteur ne peut rien faire chez l'hôte : ses invites sont cachées, et les actions ne touchent que les données de celui qui appelle.
+
 ## Outils de test (Studio uniquement)
 
 `ServerStorage.DH_Debug` (BindableFunction, créée seulement si `RunService:IsStudio()`) :
@@ -260,7 +269,9 @@ Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
 **Sauvegarde de test** : en Studio, Play charge et modifie la vraie sauvegarde du joueur. Pour essayer sans risque, mettre l'attribut `DH_TestSave = true` sur `ServerStorage` avant Play : le jeu travaille sur une copie en mémoire (la vraie est seulement lue) et l'écrit dans la console. L'enlever ensuite, sinon la progression n'est pas gardée.
 
-**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()` (fermes) et `SanctuaryShopTests` (croisement, achats). Les vrais services tournent avec un joueur et une horloge factices, sans toucher à la partie en cours.
+**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()` (fermes) et `SanctuaryShopTests` (croisement, achats), `VisitTests` (visites). Les vrais services tournent avec un joueur et une horloge factices, sans toucher à la partie en cours.
+
+**Plusieurs joueurs** : depuis Edit, `StudioTestService:ExecuteMultiplayerTestAsync(2, "")` ouvre un serveur et 2 joueurs simulés, chacun dans sa fenêtre et pilotable par MCP. `EndTest` côté serveur ferme tout.
 
 ## Sécurité
 

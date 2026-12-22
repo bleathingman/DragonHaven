@@ -6,6 +6,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("DragonHaven")
@@ -21,6 +22,7 @@ local Hatch = require(script:WaitForChild("Hatch")) -- animation d'éclosion ple
 local FarmView = require(script:WaitForChild("FarmView")) -- menus de la ferme, des aliments et du nourrissage
 local SanctuaryView = require(script:WaitForChild("SanctuaryView")) -- menu du sanctuaire de croisement
 local ShopView = require(script:WaitForChild("ShopView")) -- menu de la boutique
+local VisitView = require(script:WaitForChild("VisitView")) -- visite des îles des autres joueurs
 local Arena = require(script:WaitForChild("Arena")) -- arène de combat plein écran
 local Remotes = Shared:WaitForChild("Remotes")
 local ActionRemote = Remotes:WaitForChild("Action")
@@ -86,6 +88,14 @@ local star = new("Frame", {
 	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 232, 95), Color3.fromRGB(255, 155, 20)) }),
 })
 local levelNumber = label({ Size = UDim2.fromScale(1, 1), Text = "1", Font = UI.TITLE_FONT, TextSize = 26, Stroke = 2, ZIndex = 4, Parent = star })
+
+-- Barre de voyage, sous le niveau (remplie par VisitView)
+local travelBar = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Size = UDim2.fromOffset(360, 42),
+	BackgroundTransparency = 1,
+	Parent = gui,
+})
 
 -- Colonne de gauche : monnaies + boutons de menu
 local leftStack = new("Frame", {
@@ -287,6 +297,7 @@ local content = new("ScrollingFrame", {
 local leftScale = new("UIScale", { Parent = leftStack })
 local levelScale = new("UIScale", { Parent = levelBox })
 local menuScale = new("UIScale", { Parent = menuGrid })
+local travelScale = new("UIScale", { Parent = travelBar })
 local function fitScreen()
 	local size = gui.AbsoluteSize
 	if size.X <= 0 or size.Y <= 0 then
@@ -299,8 +310,9 @@ local function fitScreen()
 	panelScale.Scale = panelFit
 	local hud = math.clamp(math.min((size.Y - 12) / 440, size.X / 480), 0.5, 1)
 	leftScale.Scale = hud
-	-- téléphone en paysage : le joystick occupe le bas à gauche, les menus passent donc en haut à droite (3 × 2)
-	local corners = small and size.X > size.Y
+	-- téléphone en paysage : le joystick occupe le bas à gauche, les menus passent donc en haut à droite (3 × 2).
+	-- Au doigt seulement : sur PC, même en petite fenêtre, la liste des joueurs de Roblox occupe ce coin.
+	local corners = small and size.X > size.Y and UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	leftStack.AnchorPoint = Vector2.new(0, corners and 0 or 0.5)
 	leftStack.Position = UDim2.new(0, 14, corners and 0 or 0.5, corners and 8 or 0)
 	menuGrid.Parent = corners and gui or leftStack
@@ -309,9 +321,12 @@ local function fitScreen()
 	menuGrid.Size = UDim2.fromOffset(corners and 268 or 180, 0)
 	menuScale.Scale = corners and hud or 1
 	levelScale.Scale = panelFit
+	travelScale.Scale = math.max(panelFit, 0.8) -- boutons encore assez grands pour le doigt
+	travelBar.Position = UDim2.new(0.5, 0, 0, 16 + 50 * panelFit)
 end
 fitScreen()
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fitScreen)
 
 ----------------------------------------------------------------------
 -- Contenu des menus
@@ -1217,6 +1232,10 @@ local function findBuildingModel(id)
 end
 
 local function startBuild(kind, element)
+	-- on construit chez soi : retour automatique depuis le hub ou une visite
+	if not VisitView.EnsureHome() then
+		return
+	end
 	local cost = Config.BuildCost(kind, element, state)
 	local name = kind == "habitat" and (Config.Elements[element].name .. " Habitat") or Config.FarmTiers[1].name
 	closeView()
@@ -1235,7 +1254,7 @@ end
 
 local function startMove(id)
 	local b = state.buildings[id]
-	if not b then
+	if not b or not VisitView.EnsureHome() then
 		return
 	end
 	closeView()
@@ -2267,6 +2286,7 @@ local viewKit = {
 	addRow = addRow,
 	eggModel = eggModel,
 	closeView = closeView,
+	stopPlacement = Placement.Stop,
 	startBuild = startBuild,
 	isOpen = function()
 		return panel.Visible
@@ -2316,6 +2336,7 @@ local viewKit = {
 FarmView.Init(viewKit)
 SanctuaryView.Init(viewKit)
 ShopView.Init(viewKit)
+VisitView.Init(viewKit, travelBar)
 
 -- Ouvrir un menu annule le placement en cours
 local function menuAction(fn)
