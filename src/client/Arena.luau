@@ -31,6 +31,7 @@ local VIEW_ASPECT = 2 -- largeur / hauteur de la scène 3D
 local DRAGON_SIZE = { 5.5, 6.5, 7.5 } -- plus grande dimension d'un dragon, par stade (bébé, jeune, adulte)
 local SLOT_X = 7 -- écart au centre de chaque dragon (studs)
 local HOVER = 1.6 -- hauteur de vol au-dessus des socles
+local PEDESTAL_TOP = 0.8 -- dessus des socles : les dragons à profil qui ne volent pas s'y posent
 local CAM_POS = Vector3.new(0, 7.5, -27)
 local CAM_TARGET = Vector3.new(0, 3.4, 0)
 local DESIGN_HEIGHT = 820 -- hauteur d'écran de référence de la mise en page (mise à l'échelle au-delà)
@@ -515,6 +516,7 @@ function Arena.Start(opts)
 			colors = colors,
 			transparency = transparency,
 			phase = math.random() * math.pi * 2,
+			act = {}, -- avancements des animations de combat (profils), table réutilisée
 		}
 		views[side] = view
 		return view
@@ -536,9 +538,13 @@ function Arena.Start(opts)
 	local function poseView(view, t)
 		local y = HOVER + math.sin(t * 2 + view.phase) * 0.25
 		local offset = Vector3.zero
+		local profile = view.rig and view.rig.profile
+		local act = view.act
+		act.attack, act.hit, act.faint, act.enter = nil, nil, nil, nil
 		if view.lungeAt then
 			local u = (t - view.lungeAt) / 0.45
 			if u < 1 then
+				act.attack = u
 				offset += view.forward * math.sin(u * math.pi) * 2.6
 			else
 				view.lungeAt = nil
@@ -547,7 +553,8 @@ function Arena.Start(opts)
 		if view.hitAt then
 			local u = (t - view.hitAt) / 0.45
 			if u < 1 then
-				offset += right * math.sin(u * 45) * 0.35 * (1 - u)
+				act.hit = u
+				offset += right * math.sin(u * 45) * 0.35 * (1 - u) * (profile and profile.shake or 1)
 				setFlash(view, 0.75 * (1 - u))
 			else
 				view.hitAt = nil
@@ -556,18 +563,33 @@ function Arena.Start(opts)
 		end
 		if view.faintAt then
 			local u = math.clamp((t - view.faintAt) / 0.7, 0, 1)
-			y -= u * u * 3
-			setFade(view, u)
+			if profile then
+				act.faint = u
+				setFade(view, math.clamp((u - 0.45) / 0.55, 0, 1)) -- la chute se voit avant de disparaître
+			else
+				y -= u * u * 3
+				setFade(view, u)
+			end
 		end
+		local fall = 0
 		if view.enterAt then
 			local u = math.clamp((t - view.enterAt) / 0.5, 0, 1)
-			y += (1 - u) ^ 2 * 5
+			act.enter = u
+			fall = (1 - u) ^ 2 * 5
+			y += fall
 			setFade(view, 1 - u)
 			if u >= 1 then
 				view.enterAt = nil
 			end
 		end
 		local pivot = CFrame.new(offset + Vector3.new(0, y, 0)) * view.base
+		if profile and rigWorks then
+			act.win = view.winAt and t - view.winAt
+			if pcall(DragonRig.Battle, view.rig, CFrame.new(offset) * view.base, t, act, PEDESTAL_TOP, HOVER, fall) then
+				return
+			end
+			rigWorks = false
+		end
 		if view.rig and rigWorks then
 			if not pcall(DragonRig.Pose, view.rig, pivot, t, "fly") then
 				rigWorks = false -- repli : modèle entier déplacé, sans animation des ailes
@@ -980,6 +1002,10 @@ function Arena.Start(opts)
 				log(ev.side == "player" and ("Go, " .. f.name .. "!") or ("Enemy sends out " .. f.name .. "!"))
 				task.wait(T.enter)
 			elseif ev.type == "end" then
+				local view = views[ev.winner]
+				if view then
+					view.winAt = os.clock() -- pose de victoire (espèces à profil)
+				end
 				showResult(ev.winner, reward, turns)
 			end
 		end

@@ -2519,11 +2519,17 @@ end)
 local animated = {}
 local function onDragonAdded(model)
 	if model:IsA("Model") then
-		animated[model] = {
+		local info = {
 			base = model:GetPivot(),
 			phase = math.random() * math.pi * 2,
 			rig = DragonRig.Prepare(model), -- modèles Blender : ailes, tête, queue et pattes animées
 		}
+		animated[model] = info
+		-- espèce à profil : posée tout de suite, même hors de la distance d'animation
+		if info.rig and info.rig.profile then
+			info.ground = model:GetAttribute("GroundSpot") or (info.base.Position - Vector3.new(0, info.rig.foot, 0))
+			DragonRig.Island(info.rig, info.base, info.ground, os.clock())
+		end
 	end
 end
 CollectionService:GetInstanceAddedSignal("DH_Dragon"):Connect(onDragonAdded)
@@ -2543,7 +2549,12 @@ RunService.PreRender:Connect(function()
 			animated[model] = nil
 		else
 			local basePos = info.base.Position
-			if not camPos or (basePos - camPos).Magnitude < 250 then
+			if camPos and (basePos - camPos).Magnitude >= 250 then
+				continue
+			end
+			if info.rig and info.rig.profile then
+				DragonRig.Island(info.rig, info.base, info.ground, t)
+			else
 				local a = t * 0.6 + info.phase
 				local pos = basePos + Vector3.new(math.cos(a) * 2.2, math.sin(t * 2 + info.phase) * 0.6, math.sin(a) * 2.2)
 				local tangent = Vector3.new(-math.sin(a), 0, math.cos(a))

@@ -1,5 +1,26 @@
 # Avancement
 
+## 2026-12-22 : animation de Stonehorn et Solarius (S5)
+Demande de l'utilisateur : animer les dragons déjà en S5.
+
+**Fait**
+- **Profils d'animation par espèce** (`DragonProfiles`), en code, sans squelette ni animation publiée. Les autres espèces gardent exactement leur animation.
+- **Stonehorn** ne flotte plus : posé sur ses quatre pattes, respiration lourde, regard, queue, et de temps en temps coup de patte, ébrouement ou grognement tête levée.
+- **Solarius** : vol en boucle à battements amples et lents (16 s), queue en retard sur les ailes, puis posé (10 s) avec un geste de fierté, ailes déployées et tête haute.
+- **Combat** pour les deux : attaque, coup reçu, K.O., arrivée, victoire. Aucune durée changée.
+- Dans les habitats, ces deux dragons se posent et volent un peu plus près du centre.
+
+**Testé**
+- Les 10 suites existantes : 176 réussis, 0 échec. Nouvelle suite `AnimationTests` : 8 réussis, 0 échec.
+- En Play (sauvegarde de test en mémoire) : île, sanctuaire, deux combats gagnés, livre. Âges 1, 4 et 10 comparés côte à côte.
+- Coût dans Studio : 25 à 45 µs par dragon et par image, comme avant.
+
+**Limites**
+- La pose de victoire est presque entièrement cachée par la fenêtre « Victory ».
+- Un grand adulte frôle encore un décor : bout de queue de Solarius contre les colonnes, queue de Stonehorn contre les rochers du fond.
+- Le bond d'arrivée de la scène de croisement n'a pas été regardé en jeu.
+- Mouvements jugés sur des captures d'images, pas en vidéo.
+
 ## 2026-12-22 : bâtiments visibles en mode Edit
 Demande de l'utilisateur : voir les bâtiments dans Studio sans lancer Play. Le serveur les construit par code au démarrage, donc la place enregistrée ne montrait que l'ancien décor.
 
