@@ -40,6 +40,7 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 
 ## Phase 4 : croisement et œufs ✅
 - ✅ Sanctuaire, choix des parents, probabilités, timers serveur
+- ✅ Sanctuaire et boutique refaits : bâtiments, menus, scène de croisement, fiches d'achat
 - ✅ Éclosoir et timers d'incubation
 - ✅ Animation d'éclosion : œuf fissuré, secousses, ouverture, apparition du dragon, sons (craquements, scintillement, jingle)
 - ✅ Historique des 10 derniers croisements (parents, résultat, date, nouvelle espèce) ; coût du croisement : 500 de valeur en aliments
@@ -54,7 +55,7 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Récompenses de niveau : or, 💎, liste des déblocages
 - ✅ 3 quêtes du jour + bonus, 10 succès à paliers
 - ✅ Gemmes 💎 (gagnées en jouant) : finir un minuteur, Œuf mystique, échanges or / nourriture, places en plus (éclosoir 5, équipe 4)
-- 🟡 Îles bonus Volcanic et Frozen : code récupéré de l'ancien PC, affichées en jeu ; achat des parcelles pas retesté depuis
+- 🟡 Îles bonus Volcanic et Frozen : code récupéré de l'ancien PC, affichées en jeu ; achat d'une parcelle Frozen retesté depuis la boutique
 - ⬜ Achat de gemmes en Robux : phase 8
 
 ## Phase 7 : social

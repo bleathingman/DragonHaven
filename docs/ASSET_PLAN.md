@@ -11,7 +11,9 @@ Ce tableau date des premières phases, sauf les lignes « Fait ». Les dragons e
 | Habitats | Socle 22×22, clôture, décor selon l'élément : lave, bassin, rochers ou arbres. | Prototype |
 | Fermes | `FarmBuilder`, 3 modèles distincts de même emprise (20 × 20 studs, pivot au centre du sol). Basic : toit rouge, moulin, remise, potager clôturé (161 pièces). Advanced : pierre et toit bleu, tour, serre en dôme, cristaux, 2 potagers (213). Dragon : donjon violet et or, grand cristal, serre dorée, 3 potagers (environ 280). | Fait |
 | Aliments | `FoodBuilder` : 9 aliments à la silhouette propre, utilisés pour les icônes 3D et l'animation de récolte, et leurs plants en 3 stades (pousse, jeune, prêt). | Fait |
-| Îles, ponts, arbres, torches, éclosoir, sanctuaire, boutique | Pièces Roblox, matériaux natifs | Prototype |
+| Sanctuaire | `SanctuaryBuilder` : plateforme ronde, colonnade, 2 statues, cristaux, œufs exposés, runes, 3 socles (382 pièces, 3 lumières). | Fait |
+| Boutique | `ShopBuilder` : maison au toit turquoise, enseigne, dragon doré, vitrines, étal, tonneaux (339 pièces, 3 lumières). | Fait |
+| Îles, ponts, arbres, torches, éclosoir | Pièces Roblox, matériaux natifs | Prototype |
 
 ## Animation
 

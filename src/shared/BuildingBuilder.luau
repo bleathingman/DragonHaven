@@ -1,8 +1,11 @@
--- Dragon Haven : modèles des bâtiments (habitats, couveuse ; fermes : FarmBuilder), en pièces simples.
+-- Dragon Haven : modèles des bâtiments (habitats, couveuse ; fermes : FarmBuilder ;
+-- sanctuaire : SanctuaryBuilder ; boutique : ShopBuilder), en pièces simples.
 -- Le modèle est centré sur (0, 0, 0) au niveau du sol ; l'avant (panneau) est du côté -Z.
 -- Partagé : le serveur l'utilise pour l'île, le client pour l'aperçu de placement.
 local Flowers = require(script.Parent:WaitForChild("Flowers"))
 local FarmBuilder = require(script.Parent:WaitForChild("FarmBuilder"))
+local SanctuaryBuilder = require(script.Parent:WaitForChild("SanctuaryBuilder"))
+local ShopBuilder = require(script.Parent:WaitForChild("ShopBuilder"))
 
 local BuildingBuilder = {}
 
@@ -768,7 +771,7 @@ end
 
 -- Briques de construction prêtées à FarmBuilder
 local KIT = {
-	block = block, disc = disc, roof = roof, crystal = crystal, glow = glow,
+	block = block, disc = disc, ball = ball, roof = roof, crystal = crystal, glow = glow,
 	particles = particles, emitterArea = emitterArea, spinner = spinner,
 }
 
@@ -1035,6 +1038,24 @@ function BuildingBuilder.BuildHatchery(level)
 
 	model.WorldPivot = CFrame.identity
 	return model, spots
+end
+
+----------------------------------------------------------------------
+-- Bâtiments fixes de l'île : sanctuaire de croisement et boutique (pivot au sol, avant côté -Z)
+----------------------------------------------------------------------
+
+function BuildingBuilder.BuildSanctuary()
+	local model = Instance.new("Model")
+	model.Name = "SanctuaryBuilding"
+	SanctuaryBuilder.Build(KIT, model)
+	return model
+end
+
+function BuildingBuilder.BuildShop()
+	local model = Instance.new("Model")
+	model.Name = "ShopBuilding"
+	ShopBuilder.Build(KIT, model)
+	return model
 end
 
 return BuildingBuilder

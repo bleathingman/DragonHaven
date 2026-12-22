@@ -19,6 +19,8 @@ require(script:WaitForChild("IslandLabels")) -- textes et comptes à rebours des
 require(script:WaitForChild("DecorSpin")) -- moulin, moulinets et cubes arcanes qui tournent (tag DH_Spin)
 local Hatch = require(script:WaitForChild("Hatch")) -- animation d'éclosion plein écran
 local FarmView = require(script:WaitForChild("FarmView")) -- menus de la ferme, des aliments et du nourrissage
+local SanctuaryView = require(script:WaitForChild("SanctuaryView")) -- menu du sanctuaire de croisement
+local ShopView = require(script:WaitForChild("ShopView")) -- menu de la boutique
 local Arena = require(script:WaitForChild("Arena")) -- arène de combat plein écran
 local Remotes = Shared:WaitForChild("Remotes")
 local ActionRemote = Remotes:WaitForChild("Action")
@@ -167,7 +169,7 @@ local function menuButton(order, emoji, text, color)
 	return button
 end
 
-local shopButton = menuButton(1, "🥚", "Shop", C.gold)
+local shopButton = menuButton(1, "🛒", "Shop", C.gold)
 local dragonsButton = menuButton(2, "🐉", "Dragons", C.blue)
 local buildButton = menuButton(3, "🔨", "Build", C.orange)
 local bookButton = menuButton(4, "📖", "Book", C.purple)
@@ -315,6 +317,23 @@ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
 -- Contenu des menus
 ----------------------------------------------------------------------
 
+-- Barre fixe facultative entre l'en-tête et le contenu (soldes et rayons de la boutique) : la vue la
+-- demande à chaque affichage avec useTopBar(hauteur) ; sinon le contenu reprend toute la place.
+local topBar = new("Frame", {
+	Position = UDim2.fromOffset(12, 74),
+	Size = UDim2.new(1, -24, 0, 0),
+	BackgroundTransparency = 1,
+	ZIndex = 6,
+	Parent = panel,
+})
+local function useTopBar(height)
+	topBar.Size = UDim2.new(1, -24, 0, height)
+	local top = height > 0 and height + 6 or 0
+	content.Position = UDim2.fromOffset(12, 74 + top)
+	content.Size = UDim2.new(1, -24, 1, -86 - top)
+	return topBar
+end
+
 local rowOrder = 0
 local dynamicTexts = {}
 local currentView = nil
@@ -335,6 +354,8 @@ local function clearContent()
 			c:Destroy()
 		end
 	end
+	topBar:ClearAllChildren()
+	useTopBar(0)
 	rowOrder = 0
 	dynamicTexts = {}
 end
@@ -832,7 +853,6 @@ local function dragonRow(id)
 end
 
 local GEM_COLOR = Color3.fromRGB(60, 170, 240)
-local shopTab = "eggs" -- onglet de la boutique : "eggs" ou "gems"
 
 -- Bouton « 💎 N » qui finit tout de suite un minuteur (prix mis à jour avec le temps restant) ;
 -- nil si c'est déjà prêt. Ajouté en tête des boutons d'une ligne.
@@ -854,238 +874,6 @@ local function withSkip(buttons, readyAt, action, ...)
 		end,
 	})
 	return buttons
-end
-
--- Onglets en haut d'un menu : gros boutons, celui de l'onglet ouvert en vert
-local function addTabs(tabs, current, onPick)
-	local row = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 54),
-		BackgroundTransparency = 1,
-		LayoutOrder = nextOrder(),
-		Parent = content,
-	}, {
-		new("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, 10),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	for i, tab in ipairs(tabs) do
-		local selected = tab.id == current
-		UI.bigButton(row, {
-			text = tab.text,
-			size = UDim2.new(1 / #tabs, -10, 0, 48),
-			textSize = 22,
-			order = i,
-			top = not selected and Color3.fromRGB(95, 100, 140) or nil,
-			bottom = not selected and Color3.fromRGB(60, 63, 95) or nil,
-			onClick = function()
-				if not selected then
-					onPick(tab.id)
-				end
-			end,
-		})
-	end
-end
-
--- Boutique en gemmes : œuf exclusif, échanges, places en plus
-local function gemShopView()
-	local gems = state.gems or 0
-	local level = playerLevel()
-	local full = #state.eggs >= Config.HatcheryCapacityFor(state)
-
-	-- œuf exclusif : carte vedette à rayons
-	sectionTitle("Exclusive Egg")
-	local egg = Config.GemEgg
-	local card = new("CanvasGroup", {
-		Size = UDim2.new(1, 0, 0, 210),
-		BackgroundTransparency = 1,
-		LayoutOrder = nextOrder(),
-		Parent = content,
-	}, { corner(18) })
-	new("UIStroke", { Color = D.gold, Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
-	new("Frame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = C.white,
-		BorderSizePixel = 0,
-		Parent = card,
-	}, { corner(18), UI.gradient(Color3.fromRGB(120, 110, 255), Color3.fromRGB(70, 30, 170)) })
-	local rays = UI.rays(card, Color3.fromRGB(220, 240, 255), 10, 0.55)
-	rays.Position = UDim2.new(0, 100, 0.5, 0)
-	rays.Size = UDim2.fromScale(1.1, 1.1)
-	table.insert(spinners, rays)
-	local preview = new("Frame", {
-		Position = UDim2.fromOffset(10, 14),
-		Size = UDim2.fromOffset(180, 182),
-		BackgroundTransparency = 1,
-		Parent = card,
-	})
-	viewport(preview, eggModel(nil)())
-	local tag = UI.badge(card, "EXCLUSIVE", UI.RAINBOW, UDim2.fromOffset(130, 28))
-	tag.AnchorPoint = Vector2.zero
-	tag.Position = UDim2.fromOffset(200, 12)
-	label({
-		Position = UDim2.fromOffset(200, 44),
-		Size = UDim2.new(1, -212, 0, 40),
-		Text = egg.name,
-		TextColor3 = D.gold,
-		Font = UI.TITLE_FONT,
-		TextScaled = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Stroke = 3,
-		Parent = card,
-	})
-	label({
-		Position = UDim2.fromOffset(200, 84),
-		Size = UDim2.new(1, -212, 0, 20),
-		Text = "A random hybrid dragon, only from gems!",
-		TextSize = 15,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Stroke = 2,
-		Parent = card,
-	})
-	-- chances de chaque espèce, en petites pastilles
-	local odds = new("Frame", {
-		Position = UDim2.fromOffset(200, 108),
-		Size = UDim2.new(1, -212, 0, 50),
-		BackgroundTransparency = 1,
-		Parent = card,
-	}, {
-		new("UIGridLayout", {
-			CellSize = UDim2.fromOffset(74, 22),
-			CellPadding = UDim2.fromOffset(4, 4),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	for i, o in ipairs(egg.odds) do
-		UI.pill({
-			Text = Config.ElementEmojis(o.species) .. " " .. math.floor(o.chance * 100 + 0.5) .. "%",
-			TextSize = 13,
-			TextColor3 = Config.Dragons[o.species].rarity == "Legendary" and D.gold or C.white,
-			Color = D.edge,
-			Transparency = 0.35,
-			StrokeThickness = 2,
-			LayoutOrder = i,
-			Parent = odds,
-		})
-	end
-	UI.bigButton(card, {
-		text = full and "Hatchery full" or ("💎 " .. egg.cost),
-		anchor = Vector2.new(1, 1),
-		position = UDim2.new(1, -12, 1, -12),
-		size = UDim2.fromOffset(170, 44),
-		font = UI.TITLE_FONT,
-		textSize = full and 18 or 24,
-		top = Color3.fromRGB(120, 215, 255),
-		bottom = Color3.fromRGB(40, 140, 230),
-		enabled = not full and gems >= egg.cost,
-		onClick = function()
-			act("buyGemEgg")
-		end,
-	})
-
-	-- échanges contre or ou nourriture (montant selon le niveau)
-	sectionTitle("Trade")
-	for _, pack in ipairs(Config.GemPacks) do
-		local amount = Config.PackAmount(pack, level)
-		addRow({
-			title = pack.name,
-			subtitle = "+" .. fmtNum(amount) .. " " .. (pack.gold and "💰 gold" or (Config.FoodById[pack.foodId].icon .. " berries")) .. " (grows with your level)",
-			color = pack.gold and C.gold or C.orange,
-			icon = pack.icon,
-			buttons = {
-				{
-					text = "💎 " .. pack.gems,
-					color = GEM_COLOR,
-					width = 100,
-					enabled = gems >= pack.gems,
-					onClick = function()
-						act("buyPack", pack.id)
-					end,
-				},
-			},
-		})
-	end
-
-	-- places en plus
-	sectionTitle("More Space")
-	for _, kind in ipairs({ "eggs", "team" }) do
-		local upgrade = Config.SlotUpgrades[kind]
-		local owned = state.slots and state.slots[kind] or 0
-		local cost = upgrade.costs[owned + 1]
-		local now_, max_
-		if kind == "eggs" then
-			now_, max_ = Config.HatcheryCapacityFor(state), Config.HatcheryCapacity + #upgrade.costs
-		else
-			now_, max_ = Config.TeamSizeFor(state), Config.TeamSize + #upgrade.costs
-		end
-		addRow({
-			title = upgrade.name,
-			subtitle = (kind == "eggs" and "Nests in your hatchery: " or "Dragons in your battle team: ") .. now_ .. " / " .. max_,
-			color = kind == "eggs" and C.pink or C.red,
-			icon = upgrade.icon,
-			buttons = {
-				{
-					text = cost and ("💎 " .. cost) or "MAX",
-					color = GEM_COLOR,
-					width = 100,
-					enabled = cost ~= nil and gems >= cost,
-					onClick = function()
-						act("buySlot", kind)
-					end,
-				},
-			},
-		})
-	end
-	hint("💡 Earn gems 💎 from daily quests 📜, achievements and level-ups.")
-end
-
-local shopView -- défini plus bas (onglets)
-
-local function eggShopView()
-	addText(string.format("Eggs go to your hatchery (%d/%d slots used).", #state.eggs, Config.HatcheryCapacityFor(state)))
-	local level = playerLevel()
-	for _, species in ipairs(Config.DragonOrder) do
-		local def = Config.Dragons[species]
-		if def.eggCost then
-			local minLevel = Config.SpeciesMinLevel(species)
-			local unlocked = level >= minLevel
-			addRow({
-				title = def.name .. " Egg",
-				subtitle = string.format("%s %s · hatches in %s · %s 💰/min", Config.ElementEmojis(species), Config.Rarities[def.rarity].name,
-					Config.FormatTime(def.hatchTime), fmtNum(Config.GoldPerMinute(species, 1))),
-				color = (Config.DragonColors(species)),
-				model = eggModel(species),
-				buttons = {
-					{
-						text = unlocked and ("💰 " .. def.eggCost) or ("⭐ Lv " .. minLevel),
-						color = C.gold,
-						width = 110,
-						enabled = unlocked and state.gold >= def.eggCost and #state.eggs < Config.HatcheryCapacityFor(state),
-						onClick = function()
-							act("buyEgg", species)
-						end,
-					},
-				},
-			})
-		end
-	end
-	addText("💡 Hybrid and legendary dragons come from breeding at the sanctuary 💞, or from the 💎 Mystic Egg.")
-end
-
-shopView = function()
-	addTabs({ { id = "eggs", text = "🥚 Eggs" }, { id = "gems", text = "💎 Gems" } }, shopTab, function(id)
-		shopTab = id
-		content.CanvasPosition = Vector2.zero
-		render()
-	end)
-	if shopTab == "gems" then
-		gemShopView()
-	else
-		eggShopView()
-	end
 end
 
 local function dragonsView()
@@ -1823,151 +1611,6 @@ hatcheryView = function()
 	end
 end
 
-local breedSelection = {}
-
--- Derniers croisements (les plus récents d'abord) : parents, résultat, date
-local function breedHistorySection()
-	local history = state.breedHistory
-	if type(history) ~= "table" or #history == 0 then
-		return
-	end
-	sectionTitle("📜 Recent Breedings", 220)
-	for i = #history, 1, -1 do
-		local h = history[i]
-		local def = Config.Dragons[h.result]
-		local a, b = Config.Dragons[h.a], Config.Dragons[h.b]
-		if def and a and b then
-			addRow({
-				title = def.name .. (h.new and "  ✨ New!" or ""),
-				subtitle = a.name .. " + " .. b.name .. " · " .. os.date("%b %d, %H:%M", math.floor(h.at)),
-				color = (Config.DragonColors(h.result)),
-				model = dragonModel(h.result, 1),
-			})
-		end
-	end
-end
-
-local function breedView()
-	local br = state.breeding
-	if br then
-		local readyAt = br.readyAt
-		-- parents affichés avant le compte à rebours (le résultat, lui, reste secret)
-		local parents = (br.a and br.b and Config.Dragons[br.a] and Config.Dragons[br.b])
-			and (Config.Dragons[br.a].name .. " + " .. Config.Dragons[br.b].name .. " · ") or ""
-		addRow({
-			title = "Mystery egg",
-			subtitle = function()
-				local left = readyAt - now()
-				return parents .. (left > 0 and ("Ready in " .. Config.FormatTime(left)) or "Ready! Collect it.")
-			end,
-			color = C.purple,
-			model = eggModel(nil),
-			buttons = withSkip({
-				{
-					text = "Collect",
-					color = C.purple,
-					width = 110,
-					onClick = function()
-						act("collectBreed")
-					end,
-				},
-			}, readyAt, "skipBreed"),
-		})
-		addText("One breeding at a time. The egg will go to your hatchery.")
-		breedHistorySection()
-		return
-	end
-
-	local minLevel = Config.BreedMinLevel
-	for i = #breedSelection, 1, -1 do
-		local dragon = state.dragons[breedSelection[i]]
-		if not dragon or dragon.level < minLevel then
-			table.remove(breedSelection, i)
-		end
-	end
-	local a, b = breedSelection[1], breedSelection[2]
-	local function nameOf(id)
-		local dragon = state.dragons[id]
-		return Config.DragonDisplayName(dragon) .. " (Lv " .. dragon.level .. ")"
-	end
-	if a then
-		addText(nameOf(a) .. "  +  " .. (b and nameOf(b) or "?"), TEXT, 20)
-	else
-		addText("Pick 2 dragons of level " .. minLevel .. " or higher.", TEXT, 20)
-	end
-	if a and b then
-		local parts = {}
-		for _, o in ipairs(Config.BreedOdds(state.dragons[a].species, state.dragons[b].species)) do
-			local pct = o.chance * 100
-			table.insert(parts, Config.Dragons[o.species].name .. " " .. (pct < 1 and string.format("%.1f", pct) or tostring(math.floor(pct + 0.5))) .. "%")
-		end
-		addText("Possible results: " .. table.concat(parts, ", "))
-		-- aliments pris dans l'inventaire : les moins nourrissants d'abord (même calcul que le serveur)
-		local plan = Config.PlanFood(state, Config.BreedFoodCost)
-		addButtons({
-			{
-				text = "💞 Start breeding · " .. Config.BreedFoodCost .. " 🍖",
-				color = C.purple,
-				enabled = plan ~= nil,
-				onClick = function()
-					if act("breed", a, b) then
-						table.clear(breedSelection)
-					end
-				end,
-			},
-		})
-		if plan then
-			local uses = {}
-			for _, food in ipairs(Config.Foods) do
-				if plan[food.id] then
-					table.insert(uses, plan[food.id] .. " " .. food.icon .. " " .. food.name)
-				end
-			end
-			hint("Uses " .. table.concat(uses, " + "))
-		else
-			hint("Not enough food: grow more at your farm 🌾", C.orange)
-		end
-	end
-
-	local ids = sortedDragonIds(function(dragon)
-		return dragon.level >= minLevel
-	end)
-	if #ids < 2 then
-		addText("You need at least 2 dragons of level " .. minLevel .. "+. Feed them 🍖 from the Dragons menu!", C.orange)
-	end
-	for _, id in ipairs(ids) do
-		local dragon = state.dragons[id]
-		local def = Config.Dragons[dragon.species]
-		local selected = table.find(breedSelection, id) ~= nil
-		addRow({
-			title = Config.DragonDisplayName(dragon) .. " · Lv " .. dragon.level,
-			subtitle = Config.ElementEmojis(dragon.species) .. " " .. Config.Rarities[def.rarity].name,
-			color = (Config.DragonColors(dragon.species)),
-			model = dragonModel(dragon.species, dragon.level),
-			selected = selected,
-			buttons = {
-				{
-					text = selected and "Remove" or "Choose",
-					color = selected and C.red or C.purple,
-					onClick = function()
-						local idx = table.find(breedSelection, id)
-						if idx then
-							table.remove(breedSelection, idx)
-						else
-							table.insert(breedSelection, id)
-							if #breedSelection > 2 then
-								table.remove(breedSelection, 1)
-							end
-						end
-						rerenderKeepScroll()
-					end,
-				},
-			},
-		})
-	end
-	breedHistorySection()
-end
-
 ----------------------------------------------------------------------
 -- Combat : équipe et campagne (le combat lui-même se joue dans Arena)
 ----------------------------------------------------------------------
@@ -2606,11 +2249,7 @@ local function openQuests()
 	openView("📜 Quests", C.green, questsView)
 end
 
--- La boutique s'ouvre sur l'onglet donné (œufs par défaut)
-local function openShop(tab)
-	shopTab = tab or "eggs"
-	openView("🥚 Shop", C.gold, shopView)
-end
+local openShop = ShopView.Open
 
 openDragons = function()
 	openView("🐉 My Dragons", C.blue, dragonsView)
@@ -2620,7 +2259,21 @@ local function openBuild()
 	openView("🔨 Build", C.orange, buildView)
 end
 
-FarmView.Init({
+-- Briques données aux menus qui ont leur propre module (FarmView, SanctuaryView, ShopView)
+local viewKit = {
+	panel = panel,
+	topBar = useTopBar,
+	render = render,
+	addRow = addRow,
+	eggModel = eggModel,
+	closeView = closeView,
+	startBuild = startBuild,
+	isOpen = function()
+		return panel.Visible
+	end,
+	openHatchery = function()
+		openView("🥚 Hatchery", C.pink, hatcheryView)
+	end,
 	content = content,
 	nextOrder = nextOrder,
 	pooledModel = pooledModel,
@@ -2659,7 +2312,10 @@ FarmView.Init({
 			end
 		end)
 	end,
-})
+}
+FarmView.Init(viewKit)
+SanctuaryView.Init(viewKit)
+ShopView.Init(viewKit)
 
 -- Ouvrir un menu annule le placement en cours
 local function menuAction(fn)
@@ -2674,7 +2330,7 @@ shopButton.Activated:Connect(menuAction(function()
 	openShop()
 end))
 questsButton.Activated:Connect(menuAction(openQuests))
--- un clic sur le compteur de gemmes ouvre l'onglet 💎 de la boutique
+-- un clic sur le compteur de gemmes ouvre le rayon des échanges en gemmes
 new("TextButton", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
@@ -2682,7 +2338,7 @@ new("TextButton", {
 	ZIndex = 5,
 	Parent = gemsLabel.Parent,
 }).Activated:Connect(menuAction(function()
-	openShop("gems")
+	openShop("resources")
 end))
 -- un clic sur le compteur de nourriture ouvre l'inventaire
 new("TextButton", {
@@ -2712,7 +2368,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	elseif action == "hatchery" then
 		openView("🥚 Hatchery", C.pink, hatcheryView)
 	elseif action == "sanctuary" then
-		openView("💞 Breeding", C.purple, breedView)
+		SanctuaryView.Open()
 	elseif action == "collect" then
 		act("collect", key)
 	elseif action == "expand" then

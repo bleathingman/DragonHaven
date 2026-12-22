@@ -154,8 +154,8 @@ function UI.makeButton(parent, spec)
 	return button, text
 end
 
--- Aperçu 3D d'un modèle (dragon, œuf) dans un ViewportFrame
-function UI.viewport(parent, model)
+-- Aperçu 3D d'un modèle dans un ViewportFrame ; wide : bâtiment large et plat, vu de plus haut et de plus loin
+function UI.viewport(parent, model, wide)
 	local vf = new("ViewportFrame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -169,8 +169,8 @@ function UI.viewport(parent, model)
 	local cf, size = model:GetBoundingBox()
 	model.Parent = vf
 	-- Vue de 3/4 avant, cadrée serrée sur la plus grande dimension du modèle
-	local dist = math.max(size.X, size.Y, size.Z) * 1.05 + 1
-	camera.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0.75, 0.4, -1).Unit * dist, cf.Position)
+	local dist = math.max(size.X, size.Y, size.Z) * (wide and 1.75 or 1.05) + 1
+	camera.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0.75, wide and 0.75 or 0.4, -1).Unit * dist, cf.Position)
 	return vf
 end
 

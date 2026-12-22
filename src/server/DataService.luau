@@ -364,6 +364,17 @@ function DataService.Sanitize(data)
 		if not (Config.Dragons[data.breeding.a] and Config.Dragons[data.breeding.b]) then
 			data.breeding.a, data.breeding.b = nil, nil
 		end
+		-- heure de début, parents et leurs niveaux (barre de progression, plateforme) : facultatifs,
+		-- absents des croisements lancés avant leur ajout
+		local br = data.breeding
+		if type(br.startedAt) ~= "number" or br.startedAt ~= br.startedAt or br.startedAt > br.readyAt then
+			br.startedAt = nil
+		end
+		for _, side in ipairs({ "A", "B" }) do
+			local id, level = br["id" .. side], br["level" .. side]
+			br["id" .. side] = type(id) == "string" and data.dragons[id] and id or nil
+			br["level" .. side] = type(level) == "number" and level == level and math.clamp(math.floor(level), 1, Config.MaxLevel) or nil
+		end
 	else
 		data.breeding = nil
 	end
