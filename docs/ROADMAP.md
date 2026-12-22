@@ -61,7 +61,9 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 ## Phase 7 : social 🟡
 - ✅ Visite des îles des joueurs du même serveur : liste, voyage, retour chez soi
 - ⬜ Visite des îles de joueurs absents ou d'un autre serveur
-- ⬜ Profils, classements, amis
+- ✅ Profils : fiche publique, dragon favori, succès
+- 🟡 Amis : en tête de la liste des îles. Rejoindre ou inviter un ami : à faire
+- ⬜ Classements (la version mondiale de Roblox demande un jeu publié)
 
 ## Phase 8 : finition et sortie
 - ⬜ Sons, tutoriel, optimisation mobile (l'interface s'adapte déjà aux téléphones), audit sécurité, tests de persistance en jeu publié

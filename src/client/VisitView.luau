@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 
 local UI = require(script.Parent:WaitForChild("UI"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local ProfileView = require(script.Parent:WaitForChild("ProfileView"))
 
 local VisitView = {}
 
@@ -136,17 +137,14 @@ local function playerRow(other)
 	local here = player:GetAttribute("DH_Island") == other.UserId
 	local row = new("Frame", { Size = UDim2.new(1, 0, 0, 84), BackgroundColor3 = D.tile, LayoutOrder = kit.nextOrder(), Parent = kit.content },
 		{ corner(16), outline(here and 4 or 3, here and D.gold or D.edge) })
-	new("ImageLabel", {
-		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = HEADER,
-		Image = "rbxthumb://type=AvatarHeadShot&id=" .. math.max(1, other.UserId) .. "&w=150&h=150", Parent = row,
-	}, { corner(32), outline(3, D.edge) })
+	ProfileView.Avatar(row, other.UserId, 64, UDim2.new(0, 10, 0.5, 0), Vector2.new(0, 0.5))
 	label({
-		Position = UDim2.fromOffset(86, 12), Size = UDim2.new(1, -222, 0, 28), Text = other.DisplayName .. (friends[other.UserId] and " 💙" or ""),
+		Position = UDim2.fromOffset(86, 12), Size = UDim2.new(1, -282, 0, 28), Text = other.DisplayName .. (friends[other.UserId] and " 💙" or ""),
 		TextSize = 20, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, Stroke = 2, Parent = row,
 	})
 	local level, dragons = stat(other, "Level"), stat(other, "Dragons")
 	label({
-		Position = UDim2.fromOffset(86, 44), Size = UDim2.new(1, -222, 0, 24), Text = string.format("⭐ Level %d  ·  🐉 %d", level, dragons),
+		Position = UDim2.fromOffset(86, 44), Size = UDim2.new(1, -282, 0, 24), Text = string.format("⭐ Level %d  ·  🐉 %d", level, dragons),
 		TextSize = 16, TextColor3 = MUTED, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 	})
 	local button = UI.makeButton(row, {
@@ -162,6 +160,14 @@ local function playerRow(other)
 	})
 	button.AnchorPoint = Vector2.new(1, 0.5)
 	button.Position = UDim2.new(1, -12, 0.5, 0)
+	local profile = UI.makeButton(row, {
+		text = "👤", color = C.orange, size = UDim2.fromOffset(52, 50), textSize = 24,
+		onClick = function()
+			ProfileView.Open(other, { text = "Islands", onClick = VisitView.Open })
+		end,
+	})
+	profile.AnchorPoint = Vector2.new(1, 0.5)
+	profile.Position = UDim2.new(1, -136, 0.5, 0)
 end
 
 local function render()
@@ -223,6 +229,14 @@ local function buildBar(bar)
 	local place, placeText = UI.pill({ Text = "", Size = UDim2.fromOffset(156, 42), TextSize = 17, Color = D.edge, LayoutOrder = 2, Parent = bar })
 	placeText.TextTruncate = Enum.TextTruncate.AtEnd
 	placeText.Position, placeText.Size = UDim2.fromOffset(10, 0), UDim2.new(1, -20, 1, 0)
+	-- un clic sur le nom de l'île ouvre la fiche de son propriétaire
+	new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 5, Parent = place }).Activated:Connect(function()
+		local owner = Players:GetPlayerByUserId(player:GetAttribute("DH_Island") or 0)
+		if owner and kit.getState() and not travelling then
+			kit.stopPlacement()
+			ProfileView.Open(owner)
+		end
+	end)
 	local home = UI.makeButton(bar, {
 		text = "🏠 Home", color = C.green, size = UDim2.fromOffset(110, 42), textSize = 18, order = 3,
 		onClick = function()
@@ -247,6 +261,9 @@ end
 
 function VisitView.Init(k, bar)
 	kit = k
+	kit.visit = function(userId)
+		return travel("visit", userId)
+	end
 	buildBar(bar)
 	Players.PlayerRemoving:Connect(function(other)
 		friends[other.UserId] = nil

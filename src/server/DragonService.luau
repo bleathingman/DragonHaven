@@ -201,6 +201,9 @@ function Actions.sellDragon(player, prof, t, dragonId)
 	if slot then
 		table.remove(data.team, slot)
 	end
+	if data.favorite == dragonId then
+		data.favorite = nil
+	end
 	data.gold += value
 	renderHabitat(player, data, dragon.habitat, t)
 	return true, Config.DragonDisplayName(dragon) .. " released: +" .. value .. " 💰"

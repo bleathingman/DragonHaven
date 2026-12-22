@@ -15,6 +15,7 @@ local GemService = require(script.Parent:WaitForChild("GemService"))
 local FarmService = require(script.Parent:WaitForChild("FarmService"))
 local InventoryService = require(script.Parent:WaitForChild("InventoryService"))
 local VisitService = require(script.Parent:WaitForChild("VisitService"))
+local ProfileService = require(script.Parent:WaitForChild("ProfileService"))
 
 local AUTOSAVE_INTERVAL = 120
 
@@ -24,13 +25,23 @@ local function now()
 	return workspace:GetServerTimeNow()
 end
 
+-- Fiches publiques : données d'un joueur présent et chargé
+ProfileService.FindData = function(userId)
+	for player, prof in pairs(profiles) do
+		if player.UserId == userId and prof.ready then
+			return prof.data
+		end
+	end
+	return nil
+end
+
 -- Toutes les actions que le client peut demander. Une action renvoie ok, message, et parfois des
 -- données pour le client (payload).
 local Actions = {}
 -- Actions « discrètes » : elles ne touchent pas à la sauvegarde, sauf si leur payload le signale
 -- (payload.dirty) ; sans ça, chaque tour de combat renverrait toutes les données du joueur.
 local Quiet = {}
-for _, service in ipairs({ BuildingService, FarmService, DragonService, BattleService, QuestService, GemService, VisitService }) do
+for _, service in ipairs({ BuildingService, FarmService, DragonService, BattleService, QuestService, GemService, VisitService, ProfileService }) do
 	for name, fn in pairs(service.Actions) do
 		assert(Actions[name] == nil, "Action en double : " .. name)
 		Actions[name] = fn

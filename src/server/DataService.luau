@@ -342,6 +342,10 @@ function DataService.Sanitize(data)
 			dragon.source = type(dragon.source) == "string" and dragon.source or "legacy"
 		end
 	end
+	-- Dragon favori (facultatif) : seulement s'il existe encore
+	if type(data.favorite) ~= "string" or not data.dragons[data.favorite] then
+		data.favorite = nil
+	end
 	-- Sinon placeEgg réutiliserait l'identifiant d'un dragon existant et l'écraserait
 	data.nextId = math.max(int(data.nextId, 1), maxDragonId + 1)
 	-- Livre des dragons : espèces inconnues retirées, espèces possédées toujours présentes

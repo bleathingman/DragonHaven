@@ -887,6 +887,15 @@ function Config.TeamSizeFor(data)
 	return Config.TeamSize + (data.slots and data.slots.team or 0)
 end
 
+-- Dragon mis en avant sur la fiche du joueur : le favori choisi, sinon le plus fort.
+-- Renvoie son identifiant (nil sans dragon) et true s'il a été choisi.
+function Config.FavoriteDragon(data)
+	if data.favorite and data.dragons[data.favorite] then
+		return data.favorite, true
+	end
+	return Config.BattleTeam({ dragons = data.dragons })[1], false
+end
+
 -- Œuf exclusif en gemmes : une espèce hybride au hasard (sinon obtenue seulement par croisement)
 Config.GemEgg = {
 	name = "Mystic Egg",
@@ -997,6 +1006,17 @@ function Config.AchievementValue(data, ach)
 		return ach.value(data)
 	end
 	return data.stats and data.stats[ach.stat] or 0
+end
+
+-- Nombre de paliers atteints d'un succès (récompense réclamée ou non)
+function Config.AchievementTier(data, ach)
+	local value, tier = Config.AchievementValue(data, ach), 0
+	for i, target in ipairs(ach.tiers) do
+		if value >= target then
+			tier = i
+		end
+	end
+	return tier
 end
 
 -- Palier suivant d'un succès : index, objectif (nil si tous réclamés)
