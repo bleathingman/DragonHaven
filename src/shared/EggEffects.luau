@@ -24,30 +24,34 @@ type Style = { look: Look, light: { any }?, fx: { Fx }, spin: number? }
 -- Tailles des particules données pour un œuf de ~2 studs ; mises à l'échelle selon la taille réelle.
 local STYLES: { [string]: Style } = {
 	Ember = {
-		-- v2 : coque volcanique cramoisie, magma, pointes d'obsidienne, deux ornements en flamme dorés
-		look = { Shell = { M.Basalt, rgb(85, 18, 20) }, Glow = { M.Neon, rgb(255, 185, 50) }, LavaEdge = { M.Neon, rgb(255, 80, 10) },
-			Spikes = { M.Glass, rgb(20, 15, 22) }, Flames = { M.Neon, rgb(255, 175, 45) } },
-		light = { "Glow", rgb(255, 110, 30) },
+		-- coque de basalte percée de fissures où se voit le cœur Glow, grande flamme au sommet
+		look = { Shell = { M.Basalt, rgb(62, 52, 58) }, Glow = { M.Neon, rgb(255, 100, 24) },
+			Flame = { M.Neon, rgb(255, 128, 36) }, FlameCore = { M.Neon, rgb(255, 214, 80) } },
+		light = { "Flame", rgb(255, 140, 50) },
 		fx = {
-			{ part = "Shell", tex = TEX.sparkle, color = { rgb(255, 210, 90), rgb(255, 70, 20) }, size = { 0.13, 0 },
-				rate = 10, life = { 1, 1.8 }, speed = { 0.6, 1.2 }, accel = Vector3.new(0, 0.7, 0), shape = "Sphere", light = 1 },
-			{ part = "Flames", tex = TEX.fire, color = { rgb(255, 220, 90), rgb(255, 90, 20) }, size = { 0.18, 0.04 },
+			{ part = "Flame", tex = TEX.sparkle, color = { rgb(255, 210, 90), rgb(255, 70, 20) }, size = { 0.13, 0 },
+				rate = 10, life = { 1, 1.8 }, speed = { 0.6, 1.2 }, accel = Vector3.new(0, 0.7, 0), dir = "Top", spread = 40, light = 1 },
+			{ part = "Flame", tex = TEX.fire, color = { rgb(255, 220, 90), rgb(255, 90, 20) }, size = { 0.2, 0.04 },
 				transp = { 0.4, 1 }, rate = 8, life = { 0.35, 0.6 }, speed = { 0.3, 0.6 }, dir = "Top", light = 1 },
 		},
 	},
-	-- Les 9 autres : V2 au niveau de l'Ember (tools/blender/make_<nom>_egg.py), noms de pièces identiques.
+	-- Style V3 (« simulateur » : œuf lisse + un gros élément 3D lisible, tools/blender/make_<nom>_egg_v3.py).
+	-- Le cœur Glow est caché dans la coque (sauf œufs fissurés) ; il sert d'échelle au kit de fissures.
 	Aqua = {
-		look = { Shell = { M.SmoothPlastic, rgb(20, 70, 170) }, Glow = { M.Neon, rgb(90, 235, 255) },
-			Crests = { M.SmoothPlastic, rgb(200, 240, 255) }, Pearls = { M.SmoothPlastic, rgb(240, 245, 255) } },
-		light = { "Glow", rgb(110, 220, 255) },
+		-- moitié basse = œuf, moitié haute = vague qui garde la forme de l'œuf
+		look = { Shell = { M.SmoothPlastic, rgb(62, 150, 228) }, Glow = { M.Neon, rgb(140, 235, 255) },
+			Wave = { M.SmoothPlastic, rgb(96, 214, 236) }, Foam = { M.SmoothPlastic, rgb(236, 250, 255) },
+			Seashell = { M.SmoothPlastic, rgb(255, 160, 150) } },
+		light = { "Wave", rgb(110, 220, 255) },
 		fx = {
-			{ part = "Shell", tex = TEX.glow, color = { rgb(200, 245, 255) }, size = { 0.1, 0.14 }, transp = { 0.2, 0.7 },
+			{ part = "Wave", tex = TEX.glow, color = { rgb(200, 245, 255) }, size = { 0.1, 0.14 }, transp = { 0.2, 0.7 },
 				rate = 5, life = { 1.6, 2.4 }, speed = { 0.3, 0.6 }, accel = Vector3.new(0, 0.4, 0), shape = "Sphere", light = 0.4 },
 		},
 	},
 	Verdant = {
-		look = { Shell = { M.SmoothPlastic, rgb(60, 140, 45) }, Glow = { M.Neon, rgb(200, 255, 80) },
-			Leaves = { M.SmoothPlastic, rgb(70, 170, 50) }, Flowers = { M.SmoothPlastic, rgb(255, 140, 190) } },
+		look = { Shell = { M.SmoothPlastic, rgb(168, 222, 140) }, Glow = { M.Neon, rgb(200, 255, 140) },
+			Moss = { M.SmoothPlastic, rgb(86, 168, 72) }, Stem = { M.SmoothPlastic, rgb(205, 160, 100) },
+			Leaves = { M.SmoothPlastic, rgb(132, 214, 88) }, Flower = { M.SmoothPlastic, rgb(255, 150, 190) } },
 		light = { "Glow", rgb(190, 255, 110) },
 		fx = {
 			{ part = "Shell", tex = TEX.sparkle, color = { rgb(250, 240, 120), rgb(170, 240, 110) }, size = { 0.09, 0.03 },
@@ -55,8 +59,8 @@ local STYLES: { [string]: Style } = {
 		},
 	},
 	Terra = {
-		look = { Shell = { M.Sandstone, rgb(175, 130, 80) }, Core = { M.Slate, rgb(55, 35, 22) },
-			Crystals = { M.Glass, rgb(255, 170, 40), 0.1 }, Pebbles = { M.Slate, rgb(125, 118, 110) } },
+		look = { Shell = { M.SmoothPlastic, rgb(212, 178, 124) }, Glow = { M.Neon, rgb(255, 190, 90) },
+			Crystals = { M.Glass, rgb(240, 132, 32), 0.1 }, Pebbles = { M.Slate, rgb(150, 118, 86) } },
 		light = { "Crystals", rgb(255, 170, 60) },
 		fx = {
 			{ part = "Pebbles", tex = TEX.smoke, color = { rgb(150, 120, 90) }, size = { 0.3, 0.6 }, transp = { 0.7, 1 },
@@ -66,28 +70,28 @@ local STYLES: { [string]: Style } = {
 		},
 	},
 	Volt = {
-		look = { Shell = { M.SmoothPlastic, rgb(25, 25, 80) }, Glow = { M.Neon, rgb(255, 225, 40) },
-			Bolts = { M.Neon, rgb(255, 240, 120) }, Rivets = { M.Metal, rgb(205, 115, 55) } },
-		light = { "Glow", rgb(255, 230, 90) },
+		look = { Shell = { M.SmoothPlastic, rgb(54, 60, 132) }, Glow = { M.Neon, rgb(255, 236, 120) },
+			Bolt = { M.Neon, rgb(255, 214, 60) }, Cloud = { M.SmoothPlastic, rgb(132, 124, 168) } },
+		light = { "Bolt", rgb(255, 230, 90) },
 		fx = {
-			{ part = "Shell", tex = TEX.sparkle, color = { rgb(255, 250, 170) }, size = { 0.12, 0 },
+			{ part = "Bolt", tex = TEX.sparkle, color = { rgb(255, 250, 170) }, size = { 0.12, 0 },
 				rate = 16, life = { 0.15, 0.3 }, speed = { 1.5, 3 }, drag = 5, shape = "Sphere", light = 1 },
 		},
 	},
 	Frost = {
-		look = { Shell = { M.Ice, rgb(150, 205, 240) }, Glow = { M.Neon, rgb(200, 245, 255) },
-			Snowflakes = { M.SmoothPlastic, rgb(245, 250, 255) }, Shards = { M.Glass, rgb(170, 235, 255), 0.15 } },
-		light = { "Glow", rgb(170, 230, 255) },
+		look = { Shell = { M.SmoothPlastic, rgb(176, 222, 248) }, Glow = { M.Neon, rgb(200, 245, 255) },
+			Snow = { M.SmoothPlastic, rgb(236, 244, 255) }, Icicles = { M.Glass, rgb(160, 222, 255), 0.15 },
+			Crystal = { M.Neon, rgb(130, 210, 255) } },
+		light = { "Crystal", rgb(170, 230, 255) },
 		fx = {
-			{ part = "Shell", tex = TEX.sparkle, color = { rgb(255, 255, 255) }, size = { 0.07, 0.05 },
+			{ part = "Snow", tex = TEX.sparkle, color = { rgb(255, 255, 255) }, size = { 0.07, 0.05 },
 				rate = 6, life = { 2, 3 }, speed = { 0.1, 0.3 }, accel = Vector3.new(0, -0.4, 0), spread = 180, light = 0.3 },
-			{ part = "Shards", tex = TEX.smoke, color = { rgb(215, 240, 255) }, size = { 0.4, 0.8 }, transp = { 0.75, 1 },
-				rate = 3, life = { 2, 2.5 }, speed = { 0.1, 0.2 }, dir = "Top", light = 0 },
 		},
 	},
 	Zephyr = {
-		look = { Shell = { M.SmoothPlastic, rgb(110, 210, 180) }, Glow = { M.Neon, rgb(220, 255, 250) },
-			Wisps = { M.Neon, rgb(235, 255, 255) }, Feathers = { M.SmoothPlastic, rgb(248, 250, 252) } },
+		look = { Shell = { M.SmoothPlastic, rgb(140, 224, 196) }, Glow = { M.Neon, rgb(190, 255, 240) },
+			Wings = { M.SmoothPlastic, rgb(236, 255, 248) }, Gust = { M.Neon, rgb(190, 242, 255), 0.25 } },
+		light = { "Glow", rgb(190, 255, 240) },
 		spin = 50,
 		fx = {
 			{ part = "Shell", tex = TEX.sparkle, color = { rgb(235, 255, 250) }, size = { 0.08, 0 },
@@ -95,32 +99,106 @@ local STYLES: { [string]: Style } = {
 		},
 	},
 	Solstice = {
-		look = { Shell = { M.SmoothPlastic, rgb(245, 235, 210) }, Glow = { M.Neon, rgb(255, 200, 70) },
-			Rays = { M.Foil, rgb(255, 195, 70) }, Halo = { M.Neon, rgb(255, 225, 120) }, Gems = { M.Glass, rgb(255, 210, 100) } },
-		light = { "Glow", rgb(255, 225, 140) },
+		look = { Shell = { M.SmoothPlastic, rgb(248, 226, 184) }, Glow = { M.Neon, rgb(255, 236, 160) },
+			Rays = { M.SmoothPlastic, rgb(255, 196, 64) }, Halo = { M.Neon, rgb(255, 232, 150) } },
+		light = { "Glow", rgb(255, 220, 130) },
 		fx = {
-			{ part = "Shell", tex = TEX.sparkle, color = { rgb(255, 225, 120) }, size = { 0, 0.14, 0 },
-				rate = 8, life = { 1.5, 2.5 }, speed = { 0.2, 0.5 }, accel = Vector3.new(0, 0.2, 0), shape = "Sphere", light = 1 },
+			{ part = "Halo", tex = TEX.sparkle, color = { rgb(255, 225, 120) }, size = { 0, 0.14, 0 },
+				rate = 6, life = { 1.2, 2 }, speed = { 0.1, 0.3 }, accel = Vector3.new(0, 0.2, 0), light = 1 },
 		},
 	},
 	Umbral = {
-		look = { Shell = { M.SmoothPlastic, rgb(28, 14, 40) }, Glow = { M.Neon, rgb(150, 40, 255) },
-			Crescents = { M.SmoothPlastic, rgb(80, 35, 120) }, Spikes = { M.Glass, rgb(25, 15, 35) } },
-		light = { "Glow", rgb(150, 60, 255) },
+		-- la fissure est découpée dans la coque : le cœur Glow s'y voit
+		look = { Shell = { M.SmoothPlastic, rgb(66, 46, 116) }, Glow = { M.Neon, rgb(176, 96, 255) },
+			Horns = { M.SmoothPlastic, rgb(52, 30, 78) } },
+		light = { "Glow", rgb(170, 90, 255) },
 		fx = {
-			{ part = "Shell", tex = TEX.smoke, color = { rgb(45, 15, 70) }, size = { 0.3, 0.7 }, transp = { 0.4, 1 },
-				rate = 5, life = { 1.5, 2 }, speed = { 0.3, 0.6 }, dir = "Top", light = 0 },
-			{ part = "Glow", tex = TEX.sparkle, color = { rgb(190, 110, 255) }, size = { 0, 0.12, 0 },
-				rate = 5, life = { 0.8, 1.2 }, speed = { 0.2, 0.4 }, light = 1 },
+			{ part = "Shell", tex = TEX.smoke, color = { rgb(60, 25, 95) }, size = { 0.3, 0.7 }, transp = { 0.5, 1 },
+				rate = 4, life = { 1.5, 2 }, speed = { 0.3, 0.6 }, dir = "Top", light = 0 },
+			{ part = "Shell", tex = TEX.sparkle, color = { rgb(190, 110, 255) }, size = { 0, 0.12, 0 },
+				rate = 5, life = { 0.8, 1.2 }, speed = { 0.2, 0.4 }, shape = "Sphere", light = 1 },
 		},
 	},
 	Astral = {
-		look = { Shell = { M.SmoothPlastic, rgb(35, 28, 100) }, Glow = { M.Neon, rgb(110, 240, 255) },
-			Ring = { M.Neon, rgb(150, 225, 255) }, Crystals = { M.Glass, rgb(255, 110, 220) }, Stars = { M.Neon, rgb(255, 240, 170) } },
-		light = { "Glow", rgb(170, 120, 255) },
+		look = { Shell = { M.SmoothPlastic, rgb(72, 62, 168) }, Glow = { M.Neon, rgb(150, 190, 255) },
+			Ring = { M.Neon, rgb(110, 236, 240), 0.2 }, Star = { M.SmoothPlastic, rgb(255, 226, 130) } },
+		light = { "Glow", rgb(140, 200, 255) },
 		fx = {
-			{ part = "Shell", tex = TEX.sparkle, color = { rgb(130, 240, 255), rgb(255, 130, 230) }, size = { 0, 0.16, 0 },
-				rate = 10, life = { 1, 1.6 }, speed = { 0.05, 0.15 }, shape = "Sphere", light = 1 },
+			{ part = "Ring", tex = TEX.sparkle, color = { rgb(130, 240, 255), rgb(255, 230, 150) }, size = { 0, 0.14, 0 },
+				rate = 8, life = { 1, 1.6 }, speed = { 0.05, 0.15 }, light = 1 },
+		},
+	},
+	-- Œufs des hybrides (champ egg de Config.Dragons), même style V3
+	Vaporis = {
+		look = { Shell = { M.SmoothPlastic, rgb(72, 86, 108) }, Glow = { M.Neon, rgb(150, 240, 236) },
+			Fins = { M.SmoothPlastic, rgb(70, 204, 200) }, Band = { M.SmoothPlastic, rgb(250, 172, 140) },
+			Horns = { M.SmoothPlastic, rgb(232, 214, 192) }, Steam = { M.SmoothPlastic, rgb(245, 248, 252) } },
+		light = { "Glow", rgb(150, 240, 236) },
+		fx = {
+			{ part = "Steam", tex = TEX.smoke, color = { rgb(250, 252, 255) }, size = { 0.25, 0.6 }, transp = { 0.4, 1 },
+				rate = 4, life = { 1.2, 1.8 }, speed = { 0.4, 0.7 }, dir = "Top", light = 0 },
+		},
+	},
+	Magmor = {
+		look = { Shell = { M.SmoothPlastic, rgb(150, 72, 52) }, Glow = { M.Neon, rgb(255, 150, 50) },
+			Plates = { M.Slate, rgb(122, 120, 128) }, Magma = { M.Neon, rgb(255, 136, 36) }, Spikes = { M.Slate, rgb(92, 88, 98) } },
+		light = { "Magma", rgb(255, 120, 30) },
+		fx = {
+			{ part = "Magma", tex = TEX.sparkle, color = { rgb(255, 210, 90), rgb(255, 70, 20) }, size = { 0.12, 0 },
+				rate = 8, life = { 1, 1.6 }, speed = { 0.3, 0.6 }, accel = Vector3.new(0, 0.7, 0), light = 1 },
+		},
+	},
+	Cinderbloom = {
+		-- fissures creusées dans l'écorce : le cœur Glow s'y voit
+		look = { Shell = { M.SmoothPlastic, rgb(132, 84, 56) }, Glow = { M.Neon, rgb(255, 196, 70) },
+			Petals = { M.SmoothPlastic, rgb(255, 128, 48) }, Hearts = { M.Neon, rgb(255, 214, 80) },
+			Leaves = { M.SmoothPlastic, rgb(100, 182, 66) } },
+		light = { "Glow", rgb(255, 190, 90) },
+		fx = {
+			{ part = "Hearts", tex = TEX.fire, color = { rgb(255, 220, 90), rgb(255, 90, 20) }, size = { 0.14, 0.03 },
+				transp = { 0.4, 1 }, rate = 6, life = { 0.4, 0.7 }, speed = { 0.3, 0.6 }, dir = "Top", light = 1 },
+		},
+	},
+	Mirescale = {
+		look = { Shell = { M.SmoothPlastic, rgb(116, 132, 64) }, Glow = { M.Neon, rgb(240, 240, 150) },
+			Mud = { M.SmoothPlastic, rgb(112, 76, 50) }, Scales = { M.SmoothPlastic, rgb(238, 128, 62) },
+			Antennae = { M.SmoothPlastic, rgb(92, 112, 54) }, Bulbs = { M.Neon, rgb(250, 236, 130) } },
+		light = { "Bulbs", rgb(250, 236, 130) },
+		fx = {
+			{ part = "Bulbs", tex = TEX.sparkle, color = { rgb(250, 240, 140) }, size = { 0, 0.1, 0 },
+				rate = 4, life = { 1.5, 2.5 }, speed = { 0.1, 0.3 }, spread = 180, light = 0.8 },
+		},
+	},
+	Lilyfin = {
+		look = { Shell = { M.SmoothPlastic, rgb(66, 174, 170) }, Glow = { M.Neon, rgb(170, 255, 235) },
+			Pad = { M.SmoothPlastic, rgb(118, 198, 88) }, Lotus = { M.SmoothPlastic, rgb(255, 160, 198) },
+			Heart = { M.Neon, rgb(255, 228, 140) }, Fin = { M.SmoothPlastic, rgb(255, 182, 212) } },
+		light = { "Heart", rgb(255, 230, 200) },
+		fx = {
+			{ part = "Lotus", tex = TEX.glow, color = { rgb(220, 250, 255) }, size = { 0.08, 0.12 }, transp = { 0.2, 0.8 },
+				rate = 4, life = { 1.6, 2.4 }, speed = { 0.2, 0.4 }, accel = Vector3.new(0, 0.3, 0), dir = "Top", spread = 40, light = 0.4 },
+		},
+	},
+	Mossboulder = {
+		look = { Shell = { M.SmoothPlastic, rgb(140, 142, 152) }, Glow = { M.Neon, rgb(190, 255, 150) },
+			Moss = { M.SmoothPlastic, rgb(76, 136, 60) }, Mushrooms = { M.SmoothPlastic, rgb(232, 98, 58) },
+			Fern = { M.SmoothPlastic, rgb(150, 212, 92) }, Flower = { M.SmoothPlastic, rgb(176, 120, 226) } },
+		fx = {
+			{ part = "Moss", tex = TEX.sparkle, color = { rgb(220, 250, 140) }, size = { 0.08, 0.03 },
+				rate = 4, life = { 2, 3 }, speed = { 0.1, 0.3 }, accel = Vector3.new(0, 0.15, 0), dir = "Top", spread = 60, light = 0.5 },
+		},
+	},
+	Prismora = {
+		look = { Shell = { M.SmoothPlastic, rgb(200, 178, 240) }, Glow = { M.Neon, rgb(255, 235, 255) },
+			CrystalsWarm = { M.Glass, rgb(255, 168, 206), 0.15 }, CrystalsCool = { M.Glass, rgb(140, 208, 255), 0.15 },
+			Band = { M.Foil, rgb(255, 206, 92) }, Gems = { M.Neon, rgb(132, 236, 196) } },
+		light = { "CrystalsCool", rgb(235, 220, 255) },
+		spin = 30,
+		fx = {
+			{ part = "CrystalsCool", tex = TEX.sparkle, color = { rgb(140, 220, 255), rgb(255, 170, 220) }, size = { 0, 0.16, 0 },
+				rate = 8, life = { 1, 1.6 }, speed = { 0.2, 0.5 }, spread = 180, light = 1 },
+			{ part = "CrystalsWarm", tex = TEX.sparkle, color = { rgb(255, 200, 120), rgb(255, 150, 210) }, size = { 0, 0.12, 0 },
+				rate = 6, life = { 1, 1.6 }, speed = { 0.2, 0.5 }, spread = 180, light = 1 },
 		},
 	},
 }
@@ -228,8 +306,7 @@ end
 local function bodyScale(model: Model): number
 	local core = model:FindFirstChild("Glow") or model:FindFirstChild("Core")
 	if core and core:IsA("BasePart") then
-		local ref = model:GetAttribute("EggKind") == "Terra" and BODY_HEIGHT * 0.98 or BODY_HEIGHT
-		return core.Size.Y / ref
+		return core.Size.Y / BODY_HEIGHT
 	end
 	return 1
 end

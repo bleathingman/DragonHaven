@@ -9,6 +9,7 @@
 | `src/server/*.luau` (autres) | `ServerScriptService.DragonHaven.*` (ModuleScripts) |
 | `src/client/init.client.luau` | `StarterPlayer.StarterPlayerScripts.DragonHavenClient` (LocalScript) |
 | `src/client/*.luau` (autres) | ModuleScripts enfants de `DragonHavenClient` |
+| `tests/*.luau` | `ServerStorage.DH_Tests.*` (ModuleScripts, jamais lancés tout seuls) |
 
 Le monde (`Workspace.DragonHaven`) n'est pas géré par Rojo : il reste dans la place. Il faut donc enregistrer la place après l'avoir modifié.
 
@@ -24,19 +25,24 @@ C'est le style « simulateur » qu'on voit le plus sur Roblox :
 
 Toute nouvelle interface doit suivre ces règles. Les briques sont dans `src/client/UI.luau` : `makeButton`, `label`, `outline`, `shade`, `bounce`, `viewport`, `showToast`. `addRow`, `addButtons` et `confirmButton` sont dans le script principal du client.
 
+**Petits écrans** (`fitScreen`, script principal) : le HUD et la fenêtre sont dessinés pour 600 px de haut et 480 px de large. En dessous, une échelle (`UIScale`, 0,5 au moins) les réduit et la fenêtre prend presque tout l'écran. Téléphone en paysage : le menu passe en haut à droite (3 × 2) pour laisser la place au joystick. `showToast` réduit un message trop large.
+
 Les glyphes ✕, ✔, ↻, 🪨 et 🫐 s'affichent mal avec la police du jeu. Utiliser des lettres ou des emojis courants (X, ✅, 🔄, ⛰️, 🍇).
 
 ## Emplacement du code
 
 ```
 ReplicatedStorage/DragonHaven/          (src/shared)
-  Config           Données de jeu : éléments, raretés, dragons, cultures, coûts, timers,
+  Config           Données de jeu : éléments, raretés, dragons, aliments, fermes, coûts, timers,
                    niveaux des bâtiments, zones d'extension, formules.
   Grid             Grille de construction : emprise, rotation, zones, vérification de placement.
                    Utilisé par le client (aperçu) ET le serveur (validation).
-  BuildingBuilder  Modèles des habitats (petite île ronde, décor propre à chaque élément), des fermes
+  BuildingBuilder  Modèles des habitats (petite île ronde, décor propre à chaque élément)
                    et de la tour de la couveuse (BuildHatchery : un nid par niveau),
                    apparence selon le niveau.
+  FarmBuilder      Modèles des 3 fermes (même emprise, 20 × 20 studs), appelés par BuildingBuilder.
+  FoodBuilder      Modèles des 9 aliments (icônes, récolte) et de leurs plants en 3 stades.
+  Flowers          Fleurs du décor.
   DragonBuilder    Modèles des dragons et des œufs.
   Battle           Moteur de combat (tour par tour, 3 contre 3) : coups, efficacité, dégâts, IA.
                    Joué par le serveur ; le client s'en sert pour afficher les coups et le mode Auto.
@@ -50,18 +56,22 @@ ServerScriptService/DragonHaven/        (src/server)
   Progression      XP, récompenses de niveau, leaderstats.
   PlotService      Attribution des îles et rendu (bâtiments, dragons, œufs, zones verrouillées).
                    Panneaux d'île : attributs seulement (DH_LiveLabel), le texte est fait par le client.
-  BuildingService  Actions : build, move, upgrade, sellBuilding, expand, collect, plant, harvest.
+  BuildingService  Actions : build, move, upgrade, sellBuilding, expand, collect.
+  FarmService      Productions des fermes. Actions : startFood, collectFood, harvest, skipFood.
+  InventoryService Seul module qui modifie l'inventaire d'aliments : Add, Take, PayValue.
   DragonService    Actions : buyEgg, placeEgg, feed, sellDragon, breed, collectBreed.
   BattleService    Actions : setTeam, startBattle, battleMove, forfeitBattle. Le combat en cours
                    reste en mémoire (prof.battle), il n'est pas sauvegardé.
   QuestService     Quêtes du jour (Refresh, tirage à minuit UTC), compteurs (Track), succès.
                    Actions : claimQuest, claimDailyBonus, claimAchievement.
-  GemService       Dépenses en gemmes. Actions : skipEgg, skipBreed, skipCrop, buyGemEgg, buyPack,
+  GemService       Dépenses en gemmes. Actions : skipEgg, skipBreed, buyGemEgg, buyPack,
                    buySlot. Les prix sont toujours recalculés par le serveur.
 
 StarterPlayer/StarterPlayerScripts/DragonHavenClient/   (src/client)
   (LocalScript)    HUD, menus, prompts, animation des dragons.
   UI               Thème et briques d'interface, ScreenGui, notifications.
+  FarmView         Menus de la ferme, de l'inventaire et du nourrissage (briques fournies par le script principal).
+  HarvestFx        Aliments qui volent de la ferme au joueur, ou du joueur au dragon.
   Placement        Mode placement : fantôme, quadrillage, commandes.
   EggIdle          Flottement et fissures des œufs posés sur les îles.
   IslandLabels     Textes et comptes à rebours des panneaux d'île, d'après leurs attributs.
@@ -93,6 +103,8 @@ Les 6 îles font 220 studs de diamètre, à 300 studs du centre du hub (110 stud
 | Côte Ouest (gauche vu de l'entrée) | 12 × 18 | 2000 | 5 |
 | Côte Est (droite) | 12 × 18 | 2000 | 5 |
 
+Les îles bonus (`Config.Islands`) ajoutent chacune 4 parcelles, à une autre hauteur (`Grid.HeightAt`) : Volcanic Isle (niveau 6) et Frozen Isle (niveau 9), +25 % d'or pour les habitats Feu et Glace qui y sont posés.
+
 - **Placement valide** (`Grid.CanPlace`) : coordonnées entières dans les bornes, toutes les cases dans des zones débloquées, aucun chevauchement. Le client l'utilise pour colorer le fantôme en vert ou en rouge. Le serveur refait la même vérification avant d'accepter.
 
 ## Mode placement (client)
@@ -110,9 +122,48 @@ Les 6 îles font 220 studs de diamètre, à 300 studs du centre du hub (110 stud
 3. Le serveur modifie les données, met à jour le rendu de l'île, puis envoie `State` au joueur.
 4. Le client redessine le HUD et le menu ouvert. Les comptes à rebours sont calculés localement avec `workspace:GetServerTimeNow()`, sans échange réseau.
 
-Actions disponibles : `sync`, puis celles de BuildingService, DragonService, BattleService, QuestService et GemService (listées plus haut). Main refuse au démarrage deux actions de même nom.
+Actions disponibles : `sync`, puis celles de BuildingService, FarmService, DragonService, BattleService, QuestService et GemService (listées plus haut). Main refuse au démarrage deux actions de même nom.
 
 Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message, payload` ; `payload` part dans `data` (ex. l'état du combat). Les actions listées dans `Service.Quiet` (combat) n'envoient pas `State`, sauf si leur payload porte `dirty = true` (victoire récompensée) : sinon chaque tour renverrait toutes les données du joueur.
+
+## Fermes à aliments
+
+**Paliers** (`Config.FarmTiers`) : le niveau du bâtiment est son palier.
+
+| Palier | Ferme | Niveau joueur | Emplacements | Prix |
+|---|---|---|---|---|
+| 1 | Basic Food Farm | 1 | 1 | 1re gratuite, puis 60 💰 |
+| 2 | Advanced Food Farm | 10 | 2 | 10 000 💰 |
+| 3 | Dragon Food Farm | 20 | 3 | 50 000 💰 |
+
+**Aliments** (`Config.Foods`) : une ferme produit les aliments de son palier et des paliers inférieurs.
+
+| Aliment | Palier | Valeur | Coût | Temps | Récolte | XP joueur |
+|---|---|---|---|---|---|---|
+| Ember Berries | 1 | 10 | 50 | 1 min | 50 | 2 |
+| Sun Apples | 1 | 15 | 85 | 2 min | 60 | 3 |
+| Sweet Roots | 1 | 20 | 120 | 3 min | 65 | 5 |
+| Solar Melons | 2 | 30 | 400 | 5 min | 150 | 10 |
+| Mystic Nectar | 2 | 40 | 650 | 10 min | 190 | 20 |
+| Dragon Roots | 2 | 50 | 900 | 15 min | 220 | 30 |
+| Dragon Fruits | 3 | 75 | 2 000 | 30 min | 320 | 60 |
+| Astral Fruits | 3 | 100 | 3 500 | 1 h | 440 | 120 |
+| Ancient Truffles | 3 | 125 | 5 000 | 2 h | 520 | 220 |
+
+**Production**
+- `startFood(ferme, emplacement, aliment)` : le serveur vérifie l'appartenance, le palier, le niveau, l'emplacement libre et l'or, puis retire le coût et note `startedAt` et `readyAt` (horloge serveur). Le client n'envoie jamais de prix, de quantité ni de date.
+- Aucune boucle : une production est prête quand `readyAt` est passé, joueur connecté ou non.
+- `collectFood(ferme, emplacement)` et `harvest(ferme)` retirent la production **avant** d'ajouter les aliments : impossible de récolter deux fois. La quantité est celle notée au lancement.
+- `skipFood` finit une production en 💎, au même tarif que les autres minuteurs.
+- L'amélioration change le palier et le modèle, sans toucher aux productions. Une vente les perd, le bouton le dit avant de confirmer.
+
+**Nourrissage**
+- Il faut `Config.FeedCost[niveau]` points de croissance pour passer au niveau suivant (100 au niveau 1, 7 500 au niveau 9). La jauge est gardée dans `dragon.growth`.
+- Un aliment donne sa valeur, +20 % (`FavoriteFoodBonus`) s'il est du palier préféré du stade : bébé 1, juvénile 2, adulte 3.
+- `Config.FeedResult` calcule l'effet des deux côtés ; seul le résultat du serveur compte. Rien n'est consommé au-delà du niveau maximum.
+- Le croisement coûte 500 de valeur, payés avec les aliments les moins chers d'abord (`Config.PlanFood`).
+
+**Affichage** : le serveur pose les aliments et leurs heures en attributs sur l'étiquette de la ferme (`Slots`, `Food<n>`, `ReadyAt<n>`), le client écrit le texte. Les plants changent d'aspect en 3 stades.
 
 ## Combat (phase 5)
 
@@ -125,7 +176,7 @@ Réponse d'une action : `{ ok, message, data }`. Une action renvoie `ok, message
 ## Progression (phase 6)
 
 - **Gemmes 💎** : gagnées seulement en jouant : quêtes du jour (10 à 15), bonus des 3 quêtes (20), paliers de succès (15, 30, 60, 100), montée de niveau (10 par niveau, avec 100 💰 × niveau). Pas de Robux pour l'instant (phase 8).
-- **Dépenses** : finir un minuteur (œuf, croisement, culture) pour 1 💎 par tranche de 30 s restantes (20 💎 au plus) ; Œuf mystique (120 💎, hybride au hasard, chances affichées : `Config.GemEgg`) ; échanges contre or ou nourriture, montant × niveau (`Config.GemPacks`) ; places en plus : éclosoir 3 → 4 → 5 (100, 250 💎), équipe 3 → 4 (300 💎).
+- **Dépenses** : finir un minuteur (œuf, croisement, production de ferme) pour 1 💎 par tranche de 30 s restantes (20 💎 au plus) ; Œuf mystique (120 💎, hybride au hasard, chances affichées : `Config.GemEgg`) ; échanges contre or ou nourriture, montant × niveau (`Config.GemPacks`) ; places en plus : éclosoir 3 → 4 → 5 (100, 250 💎), équipe 3 → 4 (300 💎).
 - **Quêtes du jour** : 3 tirées dans `Config.QuestPool` à minuit UTC (`Config.Today`). Chaque quête retient la valeur du compteur au tirage (`base`) : la progression est `stats[stat] - base`. Main les renouvelle chaque seconde si le jour a changé, puis prévient le joueur.
 - **Succès** (`Config.Achievements`) : paliers permanents, d'après un compteur ou une valeur calculée (nombre de dragons, espèces, niveau, combats de campagne). On réclame un palier à la fois.
 - **Compteurs** (`data.stats`, `QuestService.Track`) : appelés par les actions après leur réussite (nourrir, récolter, planter, éclore, acheter un œuf, croiser, gagner un combat, or collecté).
@@ -136,11 +187,13 @@ Enregistrement : `{ data = <données>, lock = { session, time } | nil }` (la v1 
 
 ```lua
 data = {
-  version = 4,
-  gold, food, xp, nextId, nextBuildingId, nextEggId, maxBuildings,
+  version = 5,
+  gold, xp, nextId, nextBuildingId, nextEggId, maxBuildings,
+  inventory = { ["<aliment>"] = n },               -- entiers positifs, aliments de Config.Foods seulement
   buildings = { ["<id>"] = { kind = "habitat", element, x, z, rot, level, stored, since }
-                         | { kind = "farm", x, z, rot, level, crop?, readyAt? } },
-  dragons   = { ["<id>"] = { species, level, habitat = "<id de bâtiment>" | nil,
+                         | { kind = "farm", x, z, rot, level, free?,
+                             jobs = { ["<emplacement>"] = { food, qty, startedAt, readyAt } } } },
+  dragons   = { ["<id>"] = { species, level, growth?, habitat = "<id de bâtiment>" | nil,
                            nickname?,            -- surnom déjà filtré par TextService (visible par tous)
                            source, born } },     -- starter | shop | breeding | legacy ; heure serveur d'éclosion
   eggs      = { { id, species, readyAt, source } },  -- éclosoir, 3 max + places achetées (Config.HatcheryCapacityFor) ; id stable (le client désigne l'œuf par lui)
@@ -165,6 +218,8 @@ data = {
 - **Migrations :** `DataService` applique `Migrations[n]` jusqu'à `Config.DataVersion`. Une sauvegarde plus récente que le serveur est chargée sans être réécrite.
   - v1 → v2 : les 8 emplacements deviennent des positions de grille, sans changer les identifiants (les dragons gardent leur habitat).
   - v2 → v3 (phase 3, passage à l'anglais) : espèces et éléments renommés (`Config.LegacySpecies`, `Config.LegacyElements`), livre des dragons rempli avec les espèces possédées.
+  - v3 → v4 : couveuse à niveaux, `slots.eggs += 2` (les anciens joueurs gardent leurs places).
+  - v4 → v5 (fermes à aliments) : `food` devient des Ember Berries (1 pour 1, les coûts étant ×10) ; culture en cours gardée ; anciennes fermes de niveau 2 et 3 ramenées au palier 1 et remboursées (300 ou 1 300 💰, `farmRefund`).
 - **Stade de croissance et statistiques :** jamais enregistrés, ils se déduisent du niveau (`Config.Stage`, `Config.DragonStats`). Ajouter un stade = ajouter une ligne à `Config.Stages`.
 - **Nettoyage (`DataService.Sanitize`) :** supprime ce qui ne correspond plus à la config (espèce ou élément inconnu, zone inconnue). Un dragon dont l'habitat a disparu, ne lui convient pas ou déborde de sa capacité est relogé dans un habitat compatible s'il y a de la place ; l'or de cet habitat est d'abord figé à l'heure du chargement.
 - **Production hors ligne :** chaque habitat garde `stored` et `since`. L'or courant vaut `stored + débit × (maintenant − since)`, plafonné selon le niveau. On le fige (`Settle`) avant tout changement des dragons de l'habitat et avant une amélioration.
@@ -176,13 +231,18 @@ data = {
 
 `ServerStorage.DH_Debug` (BindableFunction, créée seulement si `RunService:IsStudio()`) :
 - `Invoke(userId, "get")` renvoie une copie des données du joueur ;
-- `Invoke(userId, "grant", or, xp, nourriture, gemmes)` lui en ajoute.
+- `Invoke(userId, "grant", or, xp, baies, gemmes)` lui en ajoute ;
+- `Invoke(userId, "advanceFarms", secondes)` avance les productions des fermes.
 
 Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
+**Sauvegarde de test** : en Studio, Play charge et modifie la vraie sauvegarde du joueur. Pour essayer sans risque, mettre l'attribut `DH_TestSave = true` sur `ServerStorage` avant Play : le jeu travaille sur une copie en mémoire (la vraie est seulement lue) et l'écrit dans la console. L'enlever ensuite, sinon la progression n'est pas gardée.
+
+**Tests automatiques** : en Play, côté serveur, `return require(game.ServerStorage.DH_Tests.FarmTests)()`. Les vrais services tournent avec un joueur et une horloge factices, sans toucher à la partie en cours.
+
 ## Sécurité
 
-- Le serveur fait foi pour l'or, la nourriture, les dragons, les niveaux, les résultats de croisement, les timers, les constructions et les positions.
+- Le serveur fait foi pour l'or, les aliments, les productions, les dragons, les niveaux, les résultats de croisement, les timers, les constructions et les positions.
 - Toutes les entrées des remotes sont validées : type, entier dans les bornes, existence, appartenance.
 - Le client cache les prompts des îles des autres joueurs. De toute façon, le serveur n'agit que sur les données du joueur qui appelle.
 - Le client ne reçoit que ses propres données.
@@ -190,6 +250,6 @@ Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 
 ## Limites connues
 
-- **Tests manuels :** les tests passent par le playtest MCP. Pas encore de tests unitaires automatisés (Grid et Config s'y prêteraient bien).
-- **Bâtiments fixes :** l'éclosoir, le sanctuaire et la boutique ne se déplacent pas et ne s'améliorent pas.
+- **Tests :** seules les fermes, l'inventaire et le nourrissage ont des tests automatiques. Le reste passe par le playtest MCP.
+- **Bâtiments fixes :** la couveuse, le sanctuaire et la boutique ne se déplacent pas.
 - **Améliorations instantanées :** pas de minuteur de construction ni d'amélioration.

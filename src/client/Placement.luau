@@ -137,11 +137,12 @@ local function buildGridLines(origin, data)
 		if Config.ZoneUnlocked(data, zone) then
 			local w, d = (zone.x1 - zone.x0) * cell, (zone.z1 - zone.z0) * cell
 			local cx, cz = (zone.x0 + zone.x1) / 2 * cell, (zone.z0 + zone.z1) / 2 * cell
+			local y = (zone.y or 0) + 0.08
 			for z = zone.z0, zone.z1 do
-				line(folder, origin * CFrame.new(cx, 0.08, z * cell), Vector3.new(w, 0.05, 0.15))
+				line(folder, origin * CFrame.new(cx, y, z * cell), Vector3.new(w, 0.05, 0.15))
 			end
 			for x = zone.x0, zone.x1 do
-				line(folder, origin * CFrame.new(x * cell, 0.08, cz), Vector3.new(0.15, 0.05, d))
+				line(folder, origin * CFrame.new(x * cell, y, cz), Vector3.new(0.15, 0.05, d))
 			end
 		end
 	end
@@ -236,6 +237,17 @@ local function evaluate(s)
 	s.highlight.FillColor = ok and VALID_COLOR or INVALID_COLOR
 end
 
+-- Point visé sur le plan horizontal à la hauteur h de l'île (repère de l'île), ou nil
+local function planeHit(origin: CFrame, ray: Ray, h: number): Vector3?
+	local up = origin.UpVector
+	local denom = ray.Direction:Dot(up)
+	if denom >= -1e-3 then
+		return nil
+	end
+	local dist = (origin.Position + up * h - ray.Origin):Dot(up) / denom
+	return origin:PointToObjectSpace(ray.Origin + ray.Direction * dist)
+end
+
 local function step(dt)
 	local s = session
 	if not s then
@@ -244,11 +256,17 @@ local function step(dt)
 	local camera = workspace.CurrentCamera
 	local pos = screenTarget()
 	local ray = camera:ViewportPointToRay(pos.X, pos.Y)
-	local up = s.origin.UpVector
-	local denom = ray.Direction:Dot(up)
-	if denom < -1e-3 then
-		local dist = (s.origin.Position - ray.Origin):Dot(up) / denom
-		local localPoint = s.origin:PointToObjectSpace(ray.Origin + ray.Direction * dist)
+	local localPoint = planeHit(s.origin, ray, 0)
+	-- îles bonus plus hautes ou plus basses : on vise leur sol si le rayon y tombe
+	for _, key in ipairs(Config.IslandOrder) do
+		local h = Config.Islands[key].height or 0
+		local p = h ~= 0 and planeHit(s.origin, ray, h)
+		if p and Grid.HeightAt(math.floor(p.X / Config.GridCell), math.floor(p.Z / Config.GridCell)) == h then
+			localPoint = p
+			break
+		end
+	end
+	if localPoint then
 		local gx, gz = Grid.SnapPoint(s.kind, s.rot, localPoint)
 		local limit = Config.GridLimit
 		gx, gz = math.clamp(gx, -limit, limit), math.clamp(gz, -limit, limit)

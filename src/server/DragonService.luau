@@ -8,6 +8,7 @@ local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local Progression = require(script.Parent:WaitForChild("Progression"))
 local BuildingService = require(script.Parent:WaitForChild("BuildingService"))
 local QuestService = require(script.Parent:WaitForChild("QuestService"))
+local InventoryService = require(script.Parent:WaitForChild("InventoryService"))
 
 local DragonService = {}
 local Actions = {}
@@ -143,31 +144,47 @@ function Actions.placeEgg(player, prof, t, eggId, habitatId)
 	return true, def.name .. " hatched! 🐉"
 end
 
-function Actions.feed(player, prof, t, dragonId)
+-- Donner count unités d'un aliment à un dragon. Le client choisit l'aliment et la quantité voulue ; la
+-- croissance gagnée et la quantité vraiment mangée (jamais plus que ce qu'il possède, ni au-delà du
+-- niveau maximum) sont calculées ici (Config.FeedResult).
+function Actions.feed(player, prof, t, dragonId, foodId, count)
 	local data = prof.data
 	local dragon = data.dragons[tostring(dragonId)]
-	if not dragon then
+	local food = type(foodId) == "string" and Config.FoodById[foodId]
+	if not dragon or not food or type(count) ~= "number" or count % 1 ~= 0 or count < 1 then
 		return false
 	end
 	if dragon.level >= Config.MaxLevel then
 		return false, "Max level reached."
 	end
-	local cost = Config.FeedCost[dragon.level]
-	if data.food < cost then
-		return false, "Not enough food 🍖."
+	count = math.min(count, Config.FoodCount(data, food.id))
+	if count < 1 then
+		return false, "You have no " .. food.name .. " left. Grow some at your farm!"
 	end
-	settle(data, dragon.habitat, t)
-	local stageBefore = Config.StageIndex(dragon.level)
-	data.food -= cost
-	dragon.level += 1
-	Progression.AddXp(player, data, 3 * dragon.level)
-	QuestService.Track(player, data, "fed")
-	renderHabitat(player, data, dragon.habitat, t)
+	local before = dragon.level
+	local level, growth, used = Config.FeedResult(before, dragon.growth or 0, food, count)
+	if not InventoryService.Take(data, food.id, used) then
+		return false
+	end
+	dragon.growth = growth > 0 and growth or nil
+	local payload = { food = food.id, used = used, from = before, to = level }
 	local name = Config.DragonDisplayName(dragon)
-	if Config.StageIndex(dragon.level) > stageBefore then
-		return true, name .. " grew into " .. Config.WithArticle(Config.Stage(dragon.level).name) .. "! ✨"
+	if level == before then
+		return true, string.format("%s ate %d %s", name, used, food.icon), payload
 	end
-	return true, name .. " reached level " .. dragon.level .. "!"
+	settle(data, dragon.habitat, t) -- l'or produit jusqu'ici, avant le changement de niveau
+	dragon.level = level
+	local xp = 0
+	for l = before + 1, level do
+		xp += 3 * l
+	end
+	Progression.AddXp(player, data, xp)
+	QuestService.Track(player, data, "fed", level - before)
+	renderHabitat(player, data, dragon.habitat, t)
+	if Config.StageIndex(level) > Config.StageIndex(before) then
+		return true, name .. " grew into " .. Config.WithArticle(Config.Stage(level).name) .. "! ✨", payload
+	end
+	return true, name .. " reached level " .. level .. "!", payload
 end
 
 function Actions.sellDragon(player, prof, t, dragonId)
@@ -269,10 +286,9 @@ function Actions.breed(player, prof, t, idA, idB)
 	if a.level < Config.BreedMinLevel or b.level < Config.BreedMinLevel then
 		return false, "Both dragons must be level " .. Config.BreedMinLevel .. " or higher."
 	end
-	if data.food < Config.BreedFoodCost then
-		return false, "Breeding costs " .. Config.BreedFoodCost .. " 🍖."
+	if not InventoryService.PayValue(data, Config.BreedFoodCost) then
+		return false, "Breeding costs " .. Config.BreedFoodCost .. " 🍖 of food."
 	end
-	data.food -= Config.BreedFoodCost
 	local odds = Config.BreedOdds(a.species, b.species)
 	local roll, acc = rng:NextNumber(), 0
 	local result = odds[#odds].species

@@ -2,6 +2,12 @@
   "name": "DragonHaven",
   "tree": {
     "$className": "DataModel",
+    "ServerStorage": {
+      "$ignoreUnknownInstances": true,
+      "DH_Tests": {
+        "$path": "tests"
+      }
+    },
     "ReplicatedStorage": {
       "$ignoreUnknownInstances": true,
       "DragonHaven": {

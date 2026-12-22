@@ -1,6 +1,9 @@
--- Dragon Haven : modèles des bâtiments (habitats, fermes), construits en pièces simples.
+-- Dragon Haven : modèles des bâtiments (habitats, couveuse ; fermes : FarmBuilder), en pièces simples.
 -- Le modèle est centré sur (0, 0, 0) au niveau du sol ; l'avant (panneau) est du côté -Z.
 -- Partagé : le serveur l'utilise pour l'île, le client pour l'aperçu de placement.
+local Flowers = require(script.Parent:WaitForChild("Flowers"))
+local FarmBuilder = require(script.Parent:WaitForChild("FarmBuilder"))
+
 local BuildingBuilder = {}
 
 local WOOD = Color3.fromRGB(150, 105, 65)
@@ -9,8 +12,6 @@ local WHITE = Color3.fromRGB(250, 250, 255)
 local HALF = 10 -- demi-taille du socle (5 cases de 4 studs = 20)
 local FENCE = HALF - 0.25
 
-BuildingBuilder.CropX = { -7.5, -2.5, 2.5, 7.5 }
-BuildingBuilder.CropZ = { -6, -2, 2, 6 }
 -- Places des dragons dans un habitat (une par place de capacité)
 BuildingBuilder.DragonSpots = {
 	Vector3.new(-5, 6.7, 2.6),
@@ -41,46 +42,6 @@ local function newPart(parent, cf, props)
 	return p
 end
 BuildingBuilder.NewPart = newPart
-
-----------------------------------------------------------------------
--- Fermes : socle carré et clôture
-----------------------------------------------------------------------
-
--- Socle + clôture ; renvoie le socle et le poteau du panneau
-local function buildEnclosure(model, color, material, level)
-	local base = newPart(model, CFrame.new(0, 0.5, 0), { Name = "Base", Size = Vector3.new(HALF * 2, 1, HALF * 2), Color = color, Material = material })
-	for _, s in ipairs({ -1, 1 }) do
-		newPart(model, CFrame.new(0, 1.7, s * FENCE), { Name = "Fence", Size = Vector3.new(HALF * 2, 0.5, 0.5), Color = WOOD, Material = Enum.Material.Wood })
-		newPart(model, CFrame.new(s * FENCE, 1.7, 0), { Name = "Fence", Size = Vector3.new(0.5, 0.5, HALF * 2), Color = WOOD, Material = Enum.Material.Wood })
-		for _, t in ipairs({ -1, 1 }) do
-			newPart(model, CFrame.new(s * FENCE, 1.6, t * FENCE), { Name = "Post", Size = Vector3.new(0.9, 2.2, 0.9), Color = WOOD, Material = Enum.Material.Wood })
-			if level >= 2 then
-				-- Niveau 2+ : boules dorées sur les poteaux
-				newPart(model, CFrame.new(s * FENCE, 3, t * FENCE), {
-					Name = "PostCap", Shape = Enum.PartType.Ball, Size = Vector3.new(1.2, 1.2, 1.2),
-					Color = GOLD, Material = Enum.Material.SmoothPlastic, Reflectance = 0.25,
-				})
-			end
-		end
-	end
-	local sign = newPart(model, CFrame.new(-HALF + 2, 2.9, -FENCE), { Name = "Sign", Size = Vector3.new(0.5, 3.6, 0.5), Color = WOOD, Material = Enum.Material.Wood })
-	return base, sign
-end
-
--- Niveau 3 : mât avec bannière et gemme
-local function addBanner(model, color)
-	local x, z = HALF - 2, HALF - 2
-	newPart(model, CFrame.new(x, 5.5, z), { Name = "BannerPole", Size = Vector3.new(0.5, 10, 0.5), Color = WOOD, Material = Enum.Material.Wood })
-	newPart(model, CFrame.new(x - 1.6, 8.6, z), { Name = "Banner", Size = Vector3.new(3, 2.6, 0.15), Color = color, Material = Enum.Material.Fabric })
-	local gem = newPart(model, CFrame.new(x, 11, z) * CFrame.Angles(0, math.pi / 4, math.pi / 4), {
-		Name = "Gem", Size = Vector3.new(1, 1, 1), Color = color, Material = Enum.Material.Neon,
-	})
-	local light = Instance.new("PointLight")
-	light.Color = color
-	light.Range = 10
-	light.Brightness = 1.5
-	light.Parent = gem
-end
 
 ----------------------------------------------------------------------
 -- Habitats : petite île ronde dans les matières de l'élément, grand décor au fond (+Z),
@@ -296,8 +257,8 @@ local function tree(model, pos, scale, leaf, leaf2)
 end
 
 local function flower(model, pos, color)
-	block(model, "Stem", CFrame.new(pos + Vector3.new(0, 0.4, 0)), Vector3.new(0.15, 0.8, 0.15), rgb(70, 150, 60), M.SmoothPlastic)
-	ball(model, "Flower", pos + Vector3.new(0, 0.9, 0), Vector3.new(0.75, 0.45, 0.75), color, M.SmoothPlastic)
+	-- même graine pour une même position : le fantôme du mode placement ressemble au vrai bâtiment
+	Flowers.Place(model, CFrame.new(pos), nil, color, 0.9, Random.new(math.floor(pos.X * 31 + pos.Z * 17)))
 end
 
 local function mushroom(model, pos, scale)
@@ -805,8 +766,14 @@ local function buildHabitat(model, element, level)
 	return base, signPost(model, style)
 end
 
+-- Briques de construction prêtées à FarmBuilder
+local KIT = {
+	block = block, disc = disc, roof = roof, crystal = crystal, glow = glow,
+	particles = particles, emitterArea = emitterArea, spinner = spinner,
+}
+
 -- Construit un bâtiment. Renvoie le modèle et une table de références :
--- { base, sign, crops (fermes seulement) }
+-- { base, sign } et, pour les fermes, beds (positions des plants par emplacement) et crops (leur dossier)
 function BuildingBuilder.Build(kind, element, level)
 	level = level or 1
 	local model = Instance.new("Model")
@@ -815,13 +782,7 @@ function BuildingBuilder.Build(kind, element, level)
 	if kind == "habitat" then
 		refs.base, refs.sign = buildHabitat(model, element, level)
 	else
-		refs.base, refs.sign = buildEnclosure(model, Color3.fromRGB(110, 78, 50), Enum.Material.Ground, level)
-		for _, z in ipairs(BuildingBuilder.CropZ) do
-			newPart(model, CFrame.new(0, 1.1, z), { Name = "Furrow", Size = Vector3.new(18, 0.25, 1.6), Color = Color3.fromRGB(85, 58, 38), Material = Enum.Material.Ground })
-		end
-		if level >= 3 then
-			addBanner(model, Color3.fromRGB(240, 200, 70))
-		end
+		refs = FarmBuilder.Build(KIT, model, level)
 		local crops = Instance.new("Folder")
 		crops.Name = "Crops"
 		crops.Parent = model
@@ -830,6 +791,91 @@ function BuildingBuilder.Build(kind, element, level)
 	model.PrimaryPart = refs.base
 	model.WorldPivot = CFrame.identity
 	return model, refs
+end
+
+----------------------------------------------------------------------
+-- Terrain sauvage : décor des zones pas encore achetées (disparaît avec la zone)
+----------------------------------------------------------------------
+-- Pièces sans collision ni requête (le placement et les invites passent au travers).
+-- style : "meadow" (île principale), "volcanic" ou "frozen" (îles bonus).
+
+local WILD = { CanCollide = false, CanQuery = false, CanTouch = false }
+
+local WILD_ITEMS = {
+	meadow = function(model, rng, p)
+		local r = rng:NextNumber()
+		if r < 0.3 then -- touffe d'herbes hautes
+			for k = -1, 1 do
+				block(model, "Grass", CFrame.new(p + Vector3.new(k * 0.35, 0.8, rng:NextNumber(-0.2, 0.2))) * CFrame.Angles(0, rng:NextNumber(0, 3), k * 0.25),
+					Vector3.new(0.25, rng:NextNumber(1.2, 2), 0.25), rgb(98, 170, 82), M.Grass, WILD)
+			end
+		elseif r < 0.6 then -- petit bouquet de fleurs
+			Flowers.Patch(model, CFrame.new(p), 3, 0.9, rng)
+		elseif r < 0.75 then -- rocher
+			local s = rng:NextNumber(1, 2.2)
+			block(model, "Rock", CFrame.new(p + Vector3.new(0, s * 0.3, 0)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)),
+				Vector3.new(s * 1.3, s * 0.8, s), rgb(150, 150, 145), M.Slate, WILD)
+		elseif r < 0.9 then -- buisson
+			ball(model, "Bush", p + Vector3.new(0, 0.7, 0), Vector3.new(2.4, 1.6, 2.1), rgb(86, 160, 70), M.Grass, WILD)
+		else -- champignons
+			for k = 1, 2 do
+				local q = p + Vector3.new(k * 0.7 - 1, 0, rng:NextNumber(-0.5, 0.5))
+				block(model, "MushroomStem", CFrame.new(q + Vector3.new(0, 0.35, 0)), Vector3.new(0.3, 0.7, 0.3), rgb(245, 235, 215), M.SmoothPlastic, WILD)
+				ball(model, "MushroomCap", q + Vector3.new(0, 0.75, 0), Vector3.new(0.9, 0.45, 0.9), rgb(220, 70, 60), M.SmoothPlastic, WILD)
+			end
+		end
+	end,
+	volcanic = function(model, rng, p)
+		local r = rng:NextNumber()
+		if r < 0.4 then -- roche sombre
+			local s = rng:NextNumber(1, 2.6)
+			block(model, "Rock", CFrame.new(p + Vector3.new(0, s * 0.3, 0)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)),
+				Vector3.new(s * 1.3, s * 0.8, s), rgb(58, 46, 44), M.Basalt, WILD)
+		elseif r < 0.7 then -- fissure de lave
+			block(model, "Lava", CFrame.new(p + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6), 0),
+				Vector3.new(rng:NextNumber(2, 4), 0.1, 0.35), rgb(255, 110, 30), M.Neon, WILD)
+		else -- éclat d'obsidienne
+			local h = rng:NextNumber(1.5, 3)
+			block(model, "Obsidian", CFrame.new(p + Vector3.new(0, h / 2 - 0.2, 0)) * CFrame.Angles(rng:NextNumber(-0.25, 0.25), rng:NextNumber(0, 6), rng:NextNumber(-0.25, 0.25)),
+				Vector3.new(0.8, h, 0.8), rgb(40, 30, 45), M.Glass, WILD)
+		end
+	end,
+	frozen = function(model, rng, p)
+		local r = rng:NextNumber()
+		if r < 0.4 then -- congère
+			ball(model, "Snow", p + Vector3.new(0, 0.3, 0), Vector3.new(rng:NextNumber(2, 3.5), 1.2, rng:NextNumber(2, 3)), rgb(245, 250, 255), M.Snow, WILD)
+		elseif r < 0.7 then -- éclat de glace
+			local h = rng:NextNumber(1.5, 3.2)
+			block(model, "Ice", CFrame.new(p + Vector3.new(0, h / 2 - 0.2, 0)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)),
+				Vector3.new(0.8, h, 0.8), rgb(170, 225, 255), M.Glass, merge({ Transparency = 0.2 }, WILD))
+		else -- petit sapin enneigé
+			for k, d in ipairs({ 2.4, 1.7, 1 }) do
+				disc(model, "Pine", CFrame.new(p + Vector3.new(0, 0.6 + k * 0.8, 0)), 0.9, d, k % 2 == 1 and rgb(60, 120, 90) or rgb(240, 248, 255), M.SmoothPlastic, WILD)
+			end
+		end
+	end,
+}
+
+-- Remplit le rectangle w × d centré sur cf (au niveau du sol) ; même tirage pour la même graine.
+function BuildingBuilder.BuildWildLand(model, cf, w, d, style, seedText)
+	local seed = 7
+	for i = 1, #seedText do
+		seed = (seed * 31 + string.byte(seedText, i)) % 2147483647
+	end
+	local rng = Random.new(seed)
+	local item = WILD_ITEMS[style] or WILD_ITEMS.meadow
+	local count = math.floor(w * d / 85)
+	local folder = Instance.new("Model")
+	folder.Name = "Wild"
+	for _ = 1, count do
+		local lp = Vector3.new(rng:NextNumber(-w / 2 + 2, w / 2 - 2), 0, rng:NextNumber(-d / 2 + 2, d / 2 - 2))
+		item(folder, rng, lp)
+	end
+	-- construit au repère local puis posé sur cf
+	folder.WorldPivot = CFrame.identity
+	folder:PivotTo(cf)
+	folder.Parent = model
+	return folder
 end
 
 ----------------------------------------------------------------------

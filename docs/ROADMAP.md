@@ -24,6 +24,7 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Production hors ligne
 - ✅ Verrou de session DataStore et migrations de version
 - ✅ Découpage en services, Rojo + Git
+- ✅ Fermes à aliments : 3 paliers, 9 aliments, productions en parallèle et hors ligne, inventaire, nourrissage avec aliments préférés
 - ⬜ Minuteurs de construction et d'amélioration (reporté)
 
 ## Phase 3 : collection ✅
@@ -41,7 +42,7 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Sanctuaire, choix des parents, probabilités, timers serveur
 - ✅ Éclosoir et timers d'incubation
 - ✅ Animation d'éclosion : œuf fissuré, secousses, ouverture, apparition du dragon, sons (craquements, scintillement, jingle)
-- ✅ Historique des 10 derniers croisements (parents, résultat, date, nouvelle espèce) ; coût du croisement : 50 🍖
+- ✅ Historique des 10 derniers croisements (parents, résultat, date, nouvelle espèce) ; coût du croisement : 500 de valeur en aliments
 
 ## Phase 5 : combat ✅ (contre l'ordinateur)
 - ✅ Équipes de 3 (choisies ou automatiques), tour par tour, table d'efficacité des éléments, une capacité par élément avec recharge
@@ -53,7 +54,7 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Récompenses de niveau : or, 💎, liste des déblocages
 - ✅ 3 quêtes du jour + bonus, 10 succès à paliers
 - ✅ Gemmes 💎 (gagnées en jouant) : finir un minuteur, Œuf mystique, échanges or / nourriture, places en plus (éclosoir 5, équipe 4)
-- ⬜ Nouvelles îles : volcanique, glacée… (plus tard, choix de l'utilisateur)
+- 🟡 Îles bonus Volcanic et Frozen : code récupéré de l'ancien PC, affichées en jeu ; achat des parcelles pas retesté depuis
 - ⬜ Achat de gemmes en Robux : phase 8
 
 ## Phase 7 : social
@@ -61,7 +62,7 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ⬜ Profils, classements, amis
 
 ## Phase 8 : finition et sortie
-- ⬜ Sons, tutoriel, optimisation mobile, audit sécurité, tests de persistance en jeu publié
+- ⬜ Sons, tutoriel, optimisation mobile (l'interface s'adapte déjà aux téléphones), audit sécurité, tests de persistance en jeu publié
 
 ## Prochaine étape recommandée
-1. Équilibrage de l'économie des gemmes après quelques jours de jeu, puis phase 7 (social) ou nouvelles îles.
+1. Jouer quelques jours pour régler l'économie des fermes et des gemmes (tout est dans `Config`), puis phase 7 (social).

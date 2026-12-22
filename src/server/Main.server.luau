@@ -12,6 +12,8 @@ local DragonService = require(script.Parent:WaitForChild("DragonService"))
 local BattleService = require(script.Parent:WaitForChild("BattleService"))
 local QuestService = require(script.Parent:WaitForChild("QuestService"))
 local GemService = require(script.Parent:WaitForChild("GemService"))
+local FarmService = require(script.Parent:WaitForChild("FarmService"))
+local InventoryService = require(script.Parent:WaitForChild("InventoryService"))
 
 local AUTOSAVE_INTERVAL = 120
 
@@ -27,7 +29,7 @@ local Actions = {}
 -- Actions « discrètes » : elles ne touchent pas à la sauvegarde, sauf si leur payload le signale
 -- (payload.dirty) ; sans ça, chaque tour de combat renverrait toutes les données du joueur.
 local Quiet = {}
-for _, service in ipairs({ BuildingService, DragonService, BattleService, QuestService, GemService }) do
+for _, service in ipairs({ BuildingService, FarmService, DragonService, BattleService, QuestService, GemService }) do
 	for name, fn in pairs(service.Actions) do
 		assert(Actions[name] == nil, "Action en double : " .. name)
 		Actions[name] = fn
@@ -144,7 +146,8 @@ end
 
 -- Studio uniquement : outil de test appelé depuis la barre de commande (ServerStorage.DH_Debug).
 -- N'existe pas en jeu publié, et aucun remote n'y donne accès.
--- Invoke(userId, "get") renvoie une copie des données ; Invoke(userId, "grant", or, xp, nourriture, gemmes) en ajoute.
+-- Invoke(userId, "get") renvoie une copie des données ; Invoke(userId, "grant", or, xp, baies, gemmes) en ajoute ;
+-- Invoke(userId, "advanceFarms", secondes) avance les productions des fermes.
 if game:GetService("RunService"):IsStudio() then
 	local debugFn = Instance.new("BindableFunction")
 	debugFn.Name = "DH_Debug"
@@ -154,9 +157,17 @@ if game:GetService("RunService"):IsStudio() then
 				if op == "grant" then
 					prof.data.gold += tonumber(gold) or 0
 					prof.data.xp += tonumber(xp) or 0
-					prof.data.food += tonumber(food) or 0
+					InventoryService.Add(prof.data, "EmberBerries", tonumber(food) or 0)
 					prof.data.gems = math.max(0, prof.data.gems + (tonumber(gems) or 0))
 					Progression.UpdateLeaderstats(player, prof.data)
+					pushState(player)
+				elseif op == "advanceFarms" then
+					for _, b in pairs(prof.data.buildings) do
+						for _, job in pairs(b.jobs or {}) do
+							job.startedAt -= gold
+							job.readyAt -= gold
+						end
+					end
 					pushState(player)
 				end
 				return prof.data
@@ -231,7 +242,15 @@ local function onPlayerAdded(player)
 	pushState(player)
 	if not canSave then
 		Net.Notify(player, "⚠️ Saving is unavailable: your progress will not be saved.", "warn")
+	elseif data.farmRefund then
+		Net.Notify(player, "🌾 Farms are new! Your old upgrades were refunded: +" .. data.farmRefund .. " 💰", "level")
+	else
+		local ready = FarmService.ReadyCount(data, t)
+		if ready > 0 then
+			Net.Notify(player, "🌾 " .. ready .. (ready > 1 and " harvests are" or " harvest is") .. " ready at your farm!", "ok")
+		end
 	end
+	data.farmRefund = nil
 end
 
 local function onPlayerRemoving(player)

@@ -6,18 +6,19 @@ Le jeu s'inspire des mécaniques du genre (élevage, habitats par élément, cro
 
 ## État actuel
 
-Les phases 0 et 1 sont terminées et testées en Studio. Certains éléments des phases 2 à 4 sont déjà jouables sous une forme simple. Le détail est dans [PROGRESS.md](PROGRESS.md).
+Les phases 0 à 5 sont terminées, la phase 6 (progression et contenu) est bien avancée. Le détail est dans [PROGRESS.md](PROGRESS.md).
 
 Ce qui est jouable aujourd'hui :
 - 6 îles joueurs reliées à une île centrale. Chaque joueur reçoit la sienne à l'arrivée et y apparaît directement.
 - Interface avec l'or, la nourriture, le niveau et une barre d'XP, plus les menus Boutique et Dragons.
-- 8 emplacements constructibles par île, pour des habitats (Feu, Eau, Terre, Plante) ou des fermes.
+- Construction libre sur une grille : habitats des 10 éléments et fermes. Terrains et îles bonus (Volcanic, Frozen) à débloquer.
 - Production d'or par les dragons, y compris hors ligne, plafonnée par habitat.
-- Fermes : 3 cultures qui produisent de la nourriture.
-- Œufs achetables, éclosoir de 3 places, placement du dragon éclos dans un habitat compatible.
-- Nourrissage jusqu'au niveau 10. Le modèle du dragon grandit et la production augmente.
+- Fermes à aliments : 3 paliers, 9 aliments, jusqu'à 3 productions en même temps, y compris hors ligne.
+- Œufs achetables, couveuse de 1 à 5 nids, placement du dragon éclos dans un habitat compatible.
+- Nourrissage jusqu'au niveau 10 avec les aliments de l'inventaire ; chaque stade a ses aliments préférés. Le modèle du dragon grandit et la production augmente.
 - Croisement asynchrone de 2 dragons niveau 3 ou plus, avec des résultats pondérés par rareté et calculés côté serveur.
-- 11 espèces : 4 pures, 6 hybrides et 1 légendaire.
+- 17 espèces : 10 de base et 7 hybrides.
+- Combats contre l'ordinateur, quêtes du jour, succès et gemmes.
 - Niveaux joueur avec récompense en or à chaque passage de niveau.
 - Sauvegarde DataStore. Elle demande un réglage manuel en Studio, voir plus bas.
 
