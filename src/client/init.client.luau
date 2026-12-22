@@ -18,6 +18,7 @@ require(script:WaitForChild("EggIdle")) -- flottement des œufs tagués DH_IdleE
 require(script:WaitForChild("IslandLabels")) -- textes et comptes à rebours des panneaux d'île
 require(script:WaitForChild("DecorSpin")) -- moulin, moulinets et cubes arcanes qui tournent (tag DH_Spin)
 local Hatch = require(script:WaitForChild("Hatch")) -- animation d'éclosion plein écran
+local FarmView = require(script:WaitForChild("FarmView")) -- menus de la ferme, des aliments et du nourrissage
 local Arena = require(script:WaitForChild("Arena")) -- arène de combat plein écran
 local Remotes = Shared:WaitForChild("Remotes")
 local ActionRemote = Remotes:WaitForChild("Action")
@@ -190,6 +191,7 @@ local questsBadgeText = label({ Size = UDim2.fromScale(1, 1), Text = "", Font = 
 ----------------------------------------------------------------------
 
 local panelScale = new("UIScale", {})
+local panelFit = 1 -- échelle du panneau pour cet écran (voir fitScreen)
 local panel = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.55),
@@ -277,6 +279,37 @@ local content = new("ScrollingFrame", {
 		PaddingBottom = UDim.new(0, 8),
 	}),
 })
+
+-- Petits écrans (téléphones) : HUD et panneau, dessinés pour 600 px de haut et 480 px de large, sont réduits
+-- pour rester entiers ; le panneau prend alors presque tout l'écran. Rien ne change sur PC.
+local leftScale = new("UIScale", { Parent = leftStack })
+local levelScale = new("UIScale", { Parent = levelBox })
+local menuScale = new("UIScale", { Parent = menuGrid })
+local function fitScreen()
+	local size = gui.AbsoluteSize
+	if size.X <= 0 or size.Y <= 0 then
+		return
+	end
+	panelFit = math.clamp(math.min(size.Y / 600, size.X / 480), 0.6, 1)
+	local small = panelFit < 1
+	panel.Size = small and UDim2.fromScale(0.94 / panelFit, 0.92 / panelFit) or UDim2.fromScale(0.9, 0.74)
+	panel.Position = UDim2.fromScale(0.5, small and 0.52 or 0.55)
+	panelScale.Scale = panelFit
+	local hud = math.clamp(math.min((size.Y - 12) / 440, size.X / 480), 0.5, 1)
+	leftScale.Scale = hud
+	-- téléphone en paysage : le joystick occupe le bas à gauche, les menus passent donc en haut à droite (3 × 2)
+	local corners = small and size.X > size.Y
+	leftStack.AnchorPoint = Vector2.new(0, corners and 0 or 0.5)
+	leftStack.Position = UDim2.new(0, 14, corners and 0 or 0.5, corners and 8 or 0)
+	menuGrid.Parent = corners and gui or leftStack
+	menuGrid.AnchorPoint = Vector2.new(corners and 1 or 0, 0)
+	menuGrid.Position = corners and UDim2.new(1, -14, 0, 8) or UDim2.new()
+	menuGrid.Size = UDim2.fromOffset(corners and 268 or 180, 0)
+	menuScale.Scale = corners and hud or 1
+	levelScale.Scale = panelFit
+end
+fitScreen()
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
 
 ----------------------------------------------------------------------
 -- Contenu des menus
@@ -659,17 +692,22 @@ local function rerenderKeepScroll()
 end
 
 -- En-tête en dégradé de la couleur du menu (la bande du bas en continue la fin)
-local function openView(title, color, view)
+-- Titre et couleur de l'en-tête du panneau
+local function setHeader(title, color)
 	titleLabel.Text = title
 	local top = color:Lerp(C.white, 0.25)
 	local bottom = color:Lerp(Color3.new(0, 0, 0), 0.2)
 	headerGradient.Color = ColorSequence.new(top, bottom)
 	headerFillGradient.Color = ColorSequence.new(top:Lerp(bottom, 42 / 62), bottom)
+end
+
+local function openView(title, color, view)
+	setHeader(title, color)
 	currentView = view
 	if not panel.Visible then
 		panel.Visible = true
-		panelScale.Scale = 0.6
-		TweenService:Create(panelScale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		panelScale.Scale = panelFit * 0.6
+		TweenService:Create(panelScale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = panelFit }):Play()
 	end
 	content.CanvasPosition = Vector2.zero
 	render()
@@ -691,6 +729,7 @@ local function request(name, ...)
 	return res
 end
 
+-- Demande une action, affiche son message ; renvoie true si elle est acceptée, puis la réponse entière
 local function act(name, ...)
 	local res = request(name, ...)
 	if not res then
@@ -700,7 +739,7 @@ local function act(name, ...)
 	if res.message then
 		showToast(res.message, res.ok and "ok" or "err")
 	end
-	return res.ok
+	return res.ok, res
 end
 
 local function playerLevel()
@@ -758,37 +797,17 @@ local function openDragon(id)
 	end)
 end
 
--- Nourrir : si le dragon change de stade, l'animation d'évolution se lance
-local function feedDragon(id)
-	local dragon = state.dragons[id]
-	if not dragon then
-		return
-	end
-	local species, level, name = dragon.species, dragon.level, Config.DragonDisplayName(dragon)
-	if act("feed", id) and Config.StageIndex(level + 1) > Config.StageIndex(level) then
-		-- le panneau se ferme pendant l'animation, puis la fiche du dragon revient
-		closeView()
-		Hatch.Evolve(species, level + 1, name, function()
-			if not panel.Visible then
-				openDragon(id)
-			end
-		end)
-	end
-end
-
 local function dragonRow(id)
 	local dragon = state.dragons[id]
 	local def = Config.Dragons[dragon.species]
-	local feedCost = Config.FeedCost[dragon.level]
 	local buttons = {}
-	if feedCost then
+	if dragon.level < Config.MaxLevel then
 		table.insert(buttons, {
-			text = "🍖 " .. feedCost,
+			text = "🍖 Feed",
 			width = 90,
 			color = C.green,
-			enabled = state.food >= feedCost,
 			onClick = function()
-				feedDragon(id)
+				FarmView.OpenFeed(id)
 			end,
 		})
 	else
@@ -973,7 +992,7 @@ local function gemShopView()
 		local amount = Config.PackAmount(pack, level)
 		addRow({
 			title = pack.name,
-			subtitle = "+" .. fmtNum(amount) .. " " .. (pack.gold and "💰 gold" or "🍖 food") .. " (grows with your level)",
+			subtitle = "+" .. fmtNum(amount) .. " " .. (pack.gold and "💰 gold" or (Config.FoodById[pack.foodId].icon .. " berries")) .. " (grows with your level)",
 			color = pack.gold and C.gold or C.orange,
 			icon = pack.icon,
 			buttons = {
@@ -1156,14 +1175,13 @@ dragonDetailsView = function(id)
 		addText("Hatched " .. os.date("%b %d, %Y", math.floor(dragon.born)) .. " · from " .. (SOURCE_TEXT[dragon.source] or dragon.source), MUTED, 15)
 	end
 
-	local feedCost = Config.FeedCost[dragon.level]
+	FarmView.GrowthBar(dragon)
 	addButtons({
-		feedCost and {
-			text = "🍖 Feed (" .. feedCost .. ")",
+		dragon.level < Config.MaxLevel and {
+			text = "🍖 Feed",
 			color = C.green,
-			enabled = state.food >= feedCost,
 			onClick = function()
-				feedDragon(id)
+				FarmView.OpenFeed(id)
 			end,
 		} or { text = "Max level", enabled = false },
 		confirmButton({ text = "Release", color = C.red }, "+" .. Config.SellValue(dragon) .. " 💰?", function()
@@ -1411,15 +1429,15 @@ local function findBuildingModel(id)
 end
 
 local function startBuild(kind, element)
-	local cost = Config.BuildCost(kind, element)
-	local name = kind == "habitat" and (Config.Elements[element].name .. " Habitat") or "Farm"
+	local cost = Config.BuildCost(kind, element, state)
+	local name = kind == "habitat" and (Config.Elements[element].name .. " Habitat") or Config.FarmTiers[1].name
 	closeView()
 	Placement.Start({
 		kind = kind,
 		element = element,
 		level = 1,
 		cost = cost,
-		title = "🔨 " .. name .. " · 💰 " .. cost,
+		title = "🔨 " .. name .. " · " .. (cost > 0 and ("💰 " .. cost) or "FREE"),
 		getData = getState,
 		onConfirm = function(gx, gz, rot)
 			return act("build", kind, element or "", gx, gz, rot)
@@ -1472,16 +1490,18 @@ local function buildView()
 			},
 		})
 	end
+	local farmCost = Config.BuildCost("farm", nil, state)
 	addRow({
-		title = "Farm",
+		title = Config.FarmTiers[1].name,
 		subtitle = "Grows food 🍖 for your dragons",
 		color = C.brown,
 		icon = "🌾",
 		buttons = {
 			{
-				text = "💰 " .. Config.FarmCost,
+				text = farmCost > 0 and ("💰 " .. farmCost) or "FREE",
 				color = C.gold,
-				enabled = state.gold >= Config.FarmCost,
+				width = 110,
+				enabled = state.gold >= farmCost,
 				onClick = function()
 					startBuild("farm")
 				end,
@@ -1502,17 +1522,20 @@ local function manageSection(id, b)
 			local row = Config.HabitatLevels[nextLevel]
 			subtitle = string.format("Lv %d: %d slots · holds %d 💰", nextLevel, row.capacity, row.goldCap)
 		else
-			subtitle = string.format("Lv %d: harvests ×%s", nextLevel, fmtNum(Config.FarmLevels[nextLevel].foodMult))
+			subtitle = Config.FarmTiers[nextLevel].slots .. " slots · 3 new foods · crops keep growing"
 		end
 		local levelOk = playerLevel() >= minLevel
 		addRow({
-			title = "Upgrade",
+			title = b.kind == "farm" and Config.FarmTiers[nextLevel].name or "Upgrade",
 			subtitle = subtitle,
-			color = C.purple,
+			color = b.kind == "farm" and Config.FarmTiers[nextLevel].color or C.purple,
 			icon = "⬆️",
+			model = b.kind == "farm" and function()
+				return FarmView.FarmModel(nextLevel)
+			end or nil,
 			buttons = {
 				{
-					text = levelOk and ("💰 " .. cost) or ("⭐ Lv " .. minLevel),
+					text = levelOk and ("💰 " .. fmtBig(cost)) or ("⭐ Lv " .. minLevel),
 					color = C.gold,
 					width = 110,
 					enabled = levelOk and state.gold >= cost,
@@ -1534,7 +1557,7 @@ local function manageSection(id, b)
 			end,
 		},
 		-- ferme plantée : la culture est perdue à la vente, on le dit avant de confirmer
-		confirmButton({ text = "Sell", color = C.red }, "+" .. Config.BuildingSellValue(b) .. " 💰" .. (b.crop and ", crop lost?" or "?"), function()
+		confirmButton({ text = "Sell", color = C.red }, "+" .. Config.BuildingSellValue(b) .. " 💰" .. (b.jobs and next(b.jobs) and ", crops lost?" or "?"), function()
 			if act("sellBuilding", id) then
 				closeView()
 			end
@@ -1582,59 +1605,6 @@ local function habitatView(id)
 	manageSection(id, b)
 end
 
-local function farmView(id)
-	local b = state.buildings[id]
-	if not b or b.kind ~= "farm" then
-		addText("This farm no longer exists.")
-		return
-	end
-	if b.crop then
-		local crop = Config.CropById[b.crop]
-		local readyAt = b.readyAt
-		addRow({
-			title = crop.name,
-			subtitle = function()
-				local left = readyAt - now()
-				return left > 0 and ("Ready in " .. Config.FormatTime(left)) or "Ready to harvest!"
-			end,
-			color = crop.color,
-			icon = crop.icon,
-			buttons = withSkip({
-				{
-					text = "Harvest",
-					width = 100,
-					onClick = function()
-						act("harvest", id)
-					end,
-				},
-			}, readyAt, "skipCrop", id),
-		})
-	else
-		addText("Choose what to plant:")
-		for _, crop in ipairs(Config.Crops) do
-			addRow({
-				title = crop.name,
-				subtitle = "+" .. Config.HarvestFood(b, crop) .. " 🍖 in " .. Config.FormatTime(crop.time),
-				color = crop.color,
-				icon = crop.icon,
-				buttons = {
-					{
-						text = "💰 " .. crop.cost,
-						color = C.gold,
-						enabled = state.gold >= crop.cost,
-						onClick = function()
-							if act("plant", id, crop.id) then
-								closeView()
-							end
-						end,
-					},
-				},
-			})
-		end
-	end
-	manageSection(id, b)
-end
-
 openBuilding = function(id)
 	local b = state.buildings[id]
 	if not b then
@@ -1645,8 +1615,13 @@ openBuilding = function(id)
 			habitatView(id)
 		end)
 	else
-		openView(Config.BuildingTitle(b), C.green, function()
-			farmView(id)
+		-- en-tête repris à chaque affichage : il change quand la ferme est améliorée
+		openView(Config.BuildingTitle(b), Config.FarmTier(b).color, function()
+			local current = state.buildings[id]
+			if current then
+				setHeader(Config.BuildingTitle(current), Config.FarmTier(current).color)
+			end
+			FarmView.Farm(id)
 		end)
 	end
 end
@@ -1927,11 +1902,31 @@ local function breedView()
 			table.insert(parts, Config.Dragons[o.species].name .. " " .. (pct < 1 and string.format("%.1f", pct) or tostring(math.floor(pct + 0.5))) .. "%")
 		end
 		addText("Possible results: " .. table.concat(parts, ", "))
-		addButtonRow("💞 Start breeding · " .. Config.BreedFoodCost .. " 🍖", C.purple, function()
-			if act("breed", a, b) then
-				table.clear(breedSelection)
+		-- aliments pris dans l'inventaire : les moins nourrissants d'abord (même calcul que le serveur)
+		local plan = Config.PlanFood(state, Config.BreedFoodCost)
+		addButtons({
+			{
+				text = "💞 Start breeding · " .. Config.BreedFoodCost .. " 🍖",
+				color = C.purple,
+				enabled = plan ~= nil,
+				onClick = function()
+					if act("breed", a, b) then
+						table.clear(breedSelection)
+					end
+				end,
+			},
+		})
+		if plan then
+			local uses = {}
+			for _, food in ipairs(Config.Foods) do
+				if plan[food.id] then
+					table.insert(uses, plan[food.id] .. " " .. food.icon .. " " .. food.name)
+				end
 			end
-		end)
+			hint("Uses " .. table.concat(uses, " + "))
+		else
+			hint("Not enough food: grow more at your farm 🌾", C.orange)
+		end
 	end
 
 	local ids = sortedDragonIds(function(dragon)
@@ -2625,6 +2620,47 @@ local function openBuild()
 	openView("🔨 Build", C.orange, buildView)
 end
 
+FarmView.Init({
+	content = content,
+	nextOrder = nextOrder,
+	pooledModel = pooledModel,
+	dynamicText = dynamicText,
+	rerender = function()
+		if panel.Visible and currentView then
+			rerenderKeepScroll()
+		end
+	end,
+	act = function(...)
+		local _, res = act(...)
+		return res
+	end,
+	now = now,
+	getState = getState,
+	playerLevel = playerLevel,
+	openView = openView,
+	openDragons = openDragons,
+	openBuilding = openBuilding,
+	findBuildingModel = findBuildingModel,
+	addText = addText,
+	addButtons = addButtons,
+	addButtonRow = addButtonRow,
+	addPreview = addPreview,
+	sectionTitle = sectionTitle,
+	hint = hint,
+	manageSection = manageSection,
+	dragonModel = dragonModel,
+	showToast = showToast,
+	gemColor = GEM_COLOR,
+	evolve = function(species, level, name, onDone)
+		closeView()
+		Hatch.Evolve(species, level, name, function()
+			if not panel.Visible then
+				onDone()
+			end
+		end)
+	end,
+})
+
 -- Ouvrir un menu annule le placement en cours
 local function menuAction(fn)
 	return function()
@@ -2648,6 +2684,14 @@ new("TextButton", {
 }).Activated:Connect(menuAction(function()
 	openShop("gems")
 end))
+-- un clic sur le compteur de nourriture ouvre l'inventaire
+new("TextButton", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "",
+	ZIndex = 5,
+	Parent = foodLabel.Parent,
+}).Activated:Connect(menuAction(FarmView.OpenInventory))
 dragonsButton.Activated:Connect(menuAction(openDragons))
 buildButton.Activated:Connect(menuAction(openBuild))
 bookButton.Activated:Connect(menuAction(openBook))
@@ -2678,11 +2722,13 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		end)
 	elseif action == "building" then
 		local b = state.buildings[key]
-		if b and b.kind == "farm" and b.crop and b.readyAt <= now() then
-			act("harvest", key)
+		if b and b.kind == "farm" and Config.FarmStatus(b, now()) > 0 then
+			FarmView.Harvest(key)
 		else
 			openBuilding(key)
 		end
+	elseif action == "farmMenu" then
+		openBuilding(key)
 	end
 end)
 
@@ -2709,7 +2755,7 @@ local function applyState(data)
 	state = data
 	local level, into, need = Config.LevelFromXp(data.xp)
 	goldLabel.Text = fmtBig(data.gold)
-	foodLabel.Text = fmtBig(data.food)
+	foodLabel.Text = fmtBig(Config.InventoryValue(data))
 	gemsLabel.Text = fmtBig(data.gems or 0)
 	local claimable = Config.ClaimableCount(data, now())
 	questsBadge.Visible = claimable > 0

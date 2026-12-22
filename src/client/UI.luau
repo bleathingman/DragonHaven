@@ -1,5 +1,6 @@
 -- Dragon Haven : thème et briques d'interface (style « simulateur » Roblox), partagés par les scripts client.
 local Players = game:GetService("Players")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
 local UI = {}
@@ -411,9 +412,12 @@ function UI.showToast(message, kind)
 	local id = toastId
 	toastText.Text = message
 	toast.BackgroundColor3 = TOAST_COLORS[kind] or C.green
+	-- message plus large que l'écran (téléphones) : réduit pour tenir en entier
+	local width = TextService:GetTextSize(message, 21, UI.FONT, Vector2.new(4000, 46)).X + 60
+	local fit = math.clamp((UI.gui.AbsoluteSize.X - 16) / width, 0.4, 1)
 	toast.Visible = true
-	toastScale.Scale = 0.6
-	TweenService:Create(toastScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	toastScale.Scale = fit * 0.6
+	TweenService:Create(toastScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit }):Play()
 	task.delay(2.8, function()
 		if toastId == id then
 			toast.Visible = false

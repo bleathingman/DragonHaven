@@ -2,14 +2,15 @@
 
 ## Statut des modèles actuels
 
-**Tous les modèles actuels sont des prototypes.** Ils sont construits en pièces Roblox par script. Aucun mesh importé, aucun asset ID externe.
+Ce tableau date des premières phases, sauf les lignes « Fait ». Les dragons et les œufs ont depuis des modèles Blender : voir [PROGRESS.md](PROGRESS.md). Aucun asset ID externe.
 
 | Asset | Construction | Statut |
 |---|---|---|
 | Dragons | `DragonBuilder.Build` : corps ellipsoïdal, tête, museau, yeux, cornes, ailes, pattes, queue, épines. Couleurs selon l'élément. La taille augmente avec le niveau. Couronne néon et lumière pour les légendaires. | Prototype. Toutes les espèces partagent la même silhouette, seule la couleur change. |
 | Œufs | Ellipsoïde avec taches aux couleurs de l'espèce. Œuf mystère blanc et violet pendant un croisement. | Prototype |
 | Habitats | Socle 22×22, clôture, décor selon l'élément : lave, bassin, rochers ou arbres. | Prototype |
-| Fermes | Sillons et cultures en 3 stades : pousse, tige, fruit. | Prototype |
+| Fermes | `FarmBuilder`, 3 modèles distincts de même emprise (20 × 20 studs, pivot au centre du sol). Basic : toit rouge, moulin, remise, potager clôturé (161 pièces). Advanced : pierre et toit bleu, tour, serre en dôme, cristaux, 2 potagers (213). Dragon : donjon violet et or, grand cristal, serre dorée, 3 potagers (environ 280). | Fait |
+| Aliments | `FoodBuilder` : 9 aliments à la silhouette propre, utilisés pour les icônes 3D et l'animation de récolte, et leurs plants en 3 stades (pousse, jeune, prêt). | Fait |
 | Îles, ponts, arbres, torches, éclosoir, sanctuaire, boutique | Pièces Roblox, matériaux natifs | Prototype |
 
 ## Animation

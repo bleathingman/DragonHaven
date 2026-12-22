@@ -1,5 +1,65 @@
 # Avancement
 
+## 2026-12-22 : fermes à aliments (Food Farm)
+Demande de l'utilisateur : système complet de fermes à 3 paliers, 9 aliments, production, inventaire, nourrissage, interface, modèles, sécurité et tests (image de référence fournie). Règles détaillées : « Fermes à aliments » dans [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Fait**
+- **Configuration** : `Config.FarmTiers` (3 paliers) et `Config.Foods` (9 aliments), seul endroit où changer prix, temps, quantités et niveaux.
+- **Serveur** : `FarmService` (planter, récolter, finir en 💎) et `InventoryService` (ajouter, retirer, payer en valeur). Anciennes actions `plant`, `harvest` de BuildingService et `skipCrop` de GemService retirées : un seul système.
+- **Nourrissage** : `feed(dragon, aliment, quantité)`, jauge de croissance gardée entre deux repas, plafond au niveau 10. Bonus de 20 % quand l'aliment est du palier préféré du stade (bébé : Basic, juvénile : Advanced, adulte : Premium), pour que chaque palier reste utile.
+- **Interface** (`FarmView`) : ferme, inventaire (clic sur le compteur 🍖), nourrissage. Icônes 3D, contenu verrouillé visible, animation des récoltes (`HarvestFx`).
+- **Modèles** en pièces Roblox, sans import ni identifiant d'asset : 3 fermes (`FarmBuilder`), 9 aliments et leurs plants en 3 stades (`FoodBuilder`).
+- **Migration v4 → v5** : 1 ancienne nourriture = 1 Ember Berry (les coûts de croissance sont ×10, la valeur d'une baie) ; culture en cours gardée ; anciennes fermes de niveau 2 et 3 ramenées au palier 1 avec remboursement intégral (300 ou 1 300 💰), annoncé à l'arrivée.
+- **Petits écrans** : l'interface était à taille fixe, prévue pour PC. Sur téléphone, l'or, Battle et Quests sortaient de l'écran. HUD, fenêtre et messages s'adaptent maintenant (`fitScreen`) ; en paysage, le menu passe en haut à droite pour dégager le joystick.
+- **Sauvegarde de test** : attribut `DH_TestSave` (Studio seulement), voir ARCHITECTURE.
+
+**Écarts avec les chiffres du cahier des charges** (ils étaient à valider contre l'économie) :
+- Sun Apples 85 💰 / 60 (au lieu de 100 / 40), Sweet Roots 120 / 65 (au lieu de 150 / 35) ;
+- quantités des paliers 2 et 3 augmentées. Sinon, les aliments chers donnaient environ 4 fois moins de croissance par pièce d'or que les Ember Berries, et personne ne les aurait plantés.
+
+**Testé**
+
+19 tests automatiques, `tests/FarmTests.luau`, lancés en Play côté serveur : **19 réussis, 0 échec**.
+
+| # | Test demandé | Résultat |
+|---|---|---|
+| 1 | Nouveau joueur : palier 1 | ✅ auto |
+| 2 | Palier 2 au bon niveau | ✅ auto + clic en jeu |
+| 3 | Palier 3 au bon niveau | ✅ auto + clic en jeu |
+| 4 | 3 aliments par palier | ✅ auto + vu en jeu |
+| 5 | Coûts retirés exactement | ✅ auto + vu en jeu |
+| 6 | Minuteurs | ✅ auto + vu en jeu |
+| 7 | Emplacements indépendants | ✅ auto + vu en jeu (2 et 3 en parallèle) |
+| 8 | Production hors ligne | ✅ auto (heure simulée) ; cultures de la vraie sauvegarde prêtes après 6 jours |
+| 9 | Récolte unique | ✅ auto |
+| 10 | Inventaire gardé après reconnexion | ✅ auto + `Save` puis `Load` sur magasin en mémoire, données identiques |
+| 11 | Le bon aliment est consommé | ✅ auto + clic en jeu (15 Dragon Roots) |
+| 12 | Croissance du dragon exacte | ✅ auto + en jeu (niveau 4 → 7, animation d'évolution) |
+| 13 | Requêtes invalides refusées | ✅ auto + 18 appels falsifiés depuis le client, tous refusés sans effet |
+| 14 | Interface mobile utilisable | ✅ à la main : Galaxy A06 simulé, paysage et portrait, récolte au doigt |
+| 15 | L'amélioration garde les productions | ✅ auto + vu en jeu |
+
+- Migration essayée sur une copie de la vraie sauvegarde (21 dragons, 4 fermes de niveau 3) : 5 205 Ember Berries, +5 200 💰, cultures et dragons gardés.
+- Boutique, Livre, Quêtes, Construire et Combat s'ouvrent ; croisement payé en aliments (500 de valeur) ; console propre (hors l'asset 203785492 connu).
+
+**Incident pendant les tests** : un premier lancement a chargé la vraie sauvegarde au lieu de la copie prévue. Le serveur a été coupé avant tout enregistrement ; données relues ensuite, inchangées (version 4) : seul le verrou de session habituel a été ajouté. D'où `DH_TestSave`.
+
+**Pas testé**
+- Reconnexion réelle avec le DataStore en ligne pour les nouvelles données (testée en mémoire seulement).
+- Plusieurs joueurs en même temps ; vrai téléphone ; manette.
+- Combat complet et fiches du Livre avec l'Emberwing V4.
+
+**À surveiller** : le niveau 20 demande environ 42 000 XP, la Dragon Food Farm est un objectif long. Une ferme de plus coûte 60 💰, mais chaque amélioration se paie par ferme.
+
+## 2026-12-22 : travail de l'ancien PC récupéré
+Studio contenait du code jamais enregistré dans Git (12 fichiers). Il a été recopié sur le disque et vérifié ligne à ligne avant les fermes :
+- îles bonus Volcanic et Frozen, avec leur hauteur (`Config.Islands`, `Grid.HeightAt`) et +25 % d'or pour leur élément ;
+- style d'œuf choisi par espèce, effets d'œufs V3 (`EggEffects`) ;
+- fleurs et décor des terrains (`Flowers`, `BuildWildLand`), décor tournant hors des bâtiments ;
+- chances de croisement triées.
+
+**Manque encore** : `tools/studio/islands.luau` et les scripts `make_<nom>_egg_v3.py`, cités par ce code, sont absents du dépôt. Ils sont sans doute restés sur l'ancien PC. Le jeu n'en a pas besoin pour tourner.
+
 ## 2026-12-22 : Emberwing V4
 Demande de l'utilisateur : améliorer l'Emberwing avec les nouveaux skills Blender (`.claude/skills`).
 - `make_emberwing.py` retravaillé ; `dragon_common.py` ne change pas. La V3 reste dans `assets/models/Ember_Baby_V3.blend`.

@@ -1,5 +1,5 @@
 -- Dragon Haven : actions sur les bâtiments et le terrain (construction, déplacement, amélioration,
--- vente, extensions, or des habitats, fermes). Chaque action valide tout côté serveur.
+-- vente, extensions, or des habitats). Productions des fermes : FarmService. Tout est validé ici.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("DragonHaven")
@@ -45,7 +45,7 @@ function Actions.build(player, prof, t, kind, element, gx, gz, rot)
 	if kind == "habitat" and Progression.PlayerLevel(data) < Config.Elements[element].minLevel then
 		return false, "Reach level " .. Config.Elements[element].minLevel .. " to build this habitat."
 	end
-	local cost = Config.BuildCost(kind, element)
+	local cost = Config.BuildCost(kind, element, data)
 	local ok, reason = Grid.CanPlace(data, kind, gx, gz, rot)
 	if not ok then
 		return false, reason
@@ -61,6 +61,9 @@ function Actions.build(player, prof, t, kind, element, gx, gz, rot)
 		b.element = element
 		b.stored = 0
 		b.since = t
+	else
+		b.jobs = {}
+		b.free = cost == 0 or nil -- ferme gratuite : rien à la revente
 	end
 	data.buildings[id] = b
 	-- XP seulement quand l'île dépasse son record de bâtiments : sinon construire/vendre
@@ -74,7 +77,7 @@ function Actions.build(player, prof, t, kind, element, gx, gz, rot)
 		Progression.AddXp(player, data, 10)
 	end
 	PlotService.RenderBuilding(player, data, id, t)
-	return true, kind == "habitat" and (Config.Elements[element].name .. " Habitat built!") or "Farm built!"
+	return true, kind == "habitat" and (Config.Elements[element].name .. " Habitat built!") or (Config.BuildingTitle(b) .. " built!")
 end
 
 function Actions.move(player, prof, t, id, gx, gz, rot)
@@ -118,6 +121,16 @@ function Actions.upgrade(player, prof, t, id)
 	b.level += 1
 	Progression.AddXp(player, data, 15 * b.level)
 	PlotService.RenderBuilding(player, data, id, t)
+	if b.kind == "farm" then
+		-- les productions en cours (b.jobs) continuent dans le nouveau bâtiment
+		local names = {}
+		for _, food in ipairs(Config.Foods) do
+			if food.tier == b.level then
+				table.insert(names, food.icon .. " " .. food.name)
+			end
+		end
+		return true, Config.BuildingTitle(b) .. " unlocked: " .. table.concat(names, ", ") .. "!"
+	end
 	return true, Config.BuildingTitle(b) .. " upgraded to level " .. b.level .. "!"
 end
 
@@ -190,48 +203,6 @@ function Actions.collect(player, prof, t, id)
 	QuestService.Track(player, data, "goldCollected", amount)
 	PlotService.UpdateBuilding(player, data, id, t)
 	return true, "+" .. amount .. " 💰"
-end
-
-function Actions.plant(player, prof, t, id, cropId)
-	local data = prof.data
-	local b
-	b, id = getBuilding(data, id, "farm")
-	local crop = type(cropId) == "string" and Config.CropById[cropId]
-	if not b or not crop then
-		return false
-	end
-	if b.crop then
-		return false, "This farm is already planted."
-	end
-	if data.gold < crop.cost then
-		return false, "Not enough gold."
-	end
-	data.gold -= crop.cost
-	b.crop = crop.id
-	b.readyAt = t + crop.time
-	QuestService.Track(player, data, "planted")
-	PlotService.UpdateBuilding(player, data, id, t)
-	return true, crop.name .. " planted!"
-end
-
-function Actions.harvest(player, prof, t, id)
-	local data = prof.data
-	local b
-	b, id = getBuilding(data, id, "farm")
-	if not b or not b.crop then
-		return false
-	end
-	if b.readyAt > t then
-		return false, "Not ready yet: " .. Config.FormatTime(b.readyAt - t)
-	end
-	local food = Config.HarvestFood(b, Config.CropById[b.crop])
-	data.food += food
-	b.crop = nil
-	b.readyAt = nil
-	Progression.AddXp(player, data, 2)
-	QuestService.Track(player, data, "harvests")
-	PlotService.UpdateBuilding(player, data, id, t)
-	return true, "+" .. food .. " 🍖"
 end
 
 return BuildingService

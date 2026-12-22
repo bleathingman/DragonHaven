@@ -1,5 +1,5 @@
 -- Dragon Haven : dépenses en gemmes 💎 (gagnées par les niveaux, les quêtes et les succès).
--- Finir un minuteur tout de suite (œuf, croisement, culture), œuf exclusif (hybride au hasard),
+-- Finir un minuteur tout de suite (œuf, croisement ; productions des fermes : FarmService), œuf exclusif (hybride au hasard),
 -- échanges contre or ou nourriture, places en plus (couveuse, équipe de combat).
 -- Le prix est toujours recalculé ici, au moment de l'achat : le client ne fait que l'afficher.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage:WaitForChild("DragonHaven"):WaitForChil
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local Progression = require(script.Parent:WaitForChild("Progression"))
 local DragonService = require(script.Parent:WaitForChild("DragonService"))
+local InventoryService = require(script.Parent:WaitForChild("InventoryService"))
 
 local GemService = {}
 local Actions = {}
@@ -65,28 +66,6 @@ function Actions.skipBreed(player, prof, t)
 	return true, "The breeding is finished! Collect your egg 💞"
 end
 
--- Faire pousser tout de suite la culture d'une ferme
-function Actions.skipCrop(player, prof, t, id)
-	local data = prof.data
-	if type(id) ~= "string" and type(id) ~= "number" then
-		return false
-	end
-	id = tostring(id)
-	local b = data.buildings[id]
-	if not b or b.kind ~= "farm" or not b.crop then
-		return false
-	end
-	if b.readyAt <= t then
-		return false, "This crop is already ready."
-	end
-	if not pay(data, Config.SkipCost(b.readyAt - t)) then
-		return false, NOT_ENOUGH
-	end
-	b.readyAt = t
-	PlotService.UpdateBuilding(player, data, id, t)
-	return true, "Ready to harvest! 🌾"
-end
-
 -- Œuf exclusif : une espèce hybride au hasard (Config.GemEgg.odds)
 function Actions.buyGemEgg(player, prof, t)
 	local data = prof.data
@@ -127,8 +106,9 @@ function Actions.buyPack(player, prof, t, packId)
 		data.gold += amount
 		return true, "+" .. amount .. " 💰"
 	end
-	data.food += amount
-	return true, "+" .. amount .. " 🍖"
+	local food = Config.FoodById[pack.foodId]
+	InventoryService.Add(data, food.id, amount)
+	return true, "+" .. amount .. " " .. food.icon .. " " .. food.name
 end
 
 -- Place en plus dans la couveuse ou dans l'équipe de combat

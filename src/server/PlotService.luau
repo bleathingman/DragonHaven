@@ -8,6 +8,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Grid = require(Shared:WaitForChild("Grid"))
 local DragonBuilder = require(Shared:WaitForChild("DragonBuilder"))
 local BuildingBuilder = require(Shared:WaitForChild("BuildingBuilder"))
+local FoodBuilder = require(Shared:WaitForChild("FoodBuilder"))
 
 local PlotService = {}
 
@@ -108,37 +109,35 @@ end
 -- Cultures
 ----------------------------------------------------------------------
 
-local function renderCrops(folder, cf, crop, stage)
-	folder:ClearAllChildren()
-	if stage == 0 or not crop then
+-- Plants d'un emplacement de ferme (bed : BuildingBuilder, refs.beds) ; reconstruits seulement quand la
+-- production ou son stade change. Stade : 0 vide, 1 pousse, 2 jeune plant, 3 prêt (fruits visibles).
+local function renderBed(ref, slot, foodId, stage)
+	local name = "Slot" .. slot
+	local old = ref.crops:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+	local bed = ref.beds[slot]
+	if stage == 0 or not bed then
 		return
 	end
-	local green = Color3.fromRGB(80, 170, 60)
-	for _, x in ipairs(BuildingBuilder.CropX) do
-		for _, z in ipairs(BuildingBuilder.CropZ) do
-			local base = cf * CFrame.new(x, 1.2, z)
-			if stage == 1 then
-				newPart(folder, base * CFrame.new(0, 0.4, 0), { Name = "Sprout", Size = Vector3.new(0.5, 0.8, 0.5), Color = green, CanCollide = false })
-			elseif stage == 2 then
-				newPart(folder, base * CFrame.new(0, 1, 0), { Name = "Stem", Size = Vector3.new(0.7, 2, 0.7), Color = green, CanCollide = false })
-			else
-				newPart(folder, base * CFrame.new(0, 0.8, 0), { Name = "Stem", Size = Vector3.new(0.5, 1.6, 0.5), Color = green, CanCollide = false })
-				newPart(folder, base * CFrame.new(0, 2, 0), { Name = "Fruit", Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.6, 1.6), Color = crop.color, CanCollide = false })
-			end
-		end
+	local folder = Instance.new("Folder")
+	folder.Name = name
+	for i, spot in ipairs(bed) do
+		FoodBuilder.BuildPlant(folder, ref.cf * CFrame.new(spot) * CFrame.Angles(0, i * 1.7, 0), foodId, stage)
 	end
+	folder.Parent = ref.crops
 end
 
-local function farmStage(b, now)
-	if not b.crop then
+local function jobStage(job, now)
+	if not job then
 		return 0
 	end
-	local crop = Config.CropById[b.crop]
-	local left = (b.readyAt or 0) - now
+	local left = job.readyAt - now
 	if left <= 0 then
 		return 3
 	end
-	return left <= crop.time / 2 and 2 or 1
+	return left <= (job.readyAt - job.startedAt) / 2 and 2 or 1
 end
 
 ----------------------------------------------------------------------
@@ -343,7 +342,7 @@ function PlotService.RenderBuilding(player, data, id, now)
 	local ref = { model = model, cf = cf, dragons = {} }
 	local title = Config.BuildingTitle(b)
 	local att = newAttachment(parts.base, Vector3.new(0, 2.5, -11))
-	ref.label = makeLive(billboard(parts.sign, 3.5, 230, 70), b.kind)
+	ref.label = makeLive(billboard(parts.sign, 3.5, b.kind == "farm" and 260 or 230, b.kind == "farm" and 56 or 70), b.kind)
 
 	if b.kind == "habitat" then
 		addPrompt(att, player, "collect", id, "Collect gold", title)
@@ -351,8 +350,11 @@ function PlotService.RenderBuilding(player, data, id, now)
 		renderDragons(data, id, ref)
 	else
 		ref.crops = parts.crops
-		ref.stage = -1
-		ref.prompt = addPrompt(att, player, "building", id, "Plant", title)
+		ref.beds = parts.beds
+		ref.shown = {} -- emplacement -> "aliment:stade" affiché
+		ref.prompt = addPrompt(att, player, "building", id, "Grow food", title)
+		-- à côté de la récolte directe (E), F ouvre toujours le menu de la ferme
+		addPrompt(att, player, "farmMenu", id, "Manage", title, Enum.KeyCode.F, Enum.KeyCode.ButtonY)
 	end
 	model.Parent = dynamicFolder(plot, "Buildings")
 	buildingRefs[player][id] = ref
@@ -483,7 +485,7 @@ function PlotService.UpdateBuilding(player, data, id, now)
 		return
 	end
 	local label = ref.label
-	setAttr(label, "Title", Config.BuildingTitle(b) .. " · Lv " .. b.level)
+	setAttr(label, "Title", b.kind == "farm" and Config.BuildingTitle(b) or (Config.BuildingTitle(b) .. " · Lv " .. b.level))
 	if b.kind == "habitat" then
 		local stats = Config.HabitatStats(b)
 		setAttr(label, "Stored", b.stored or 0)
@@ -493,15 +495,24 @@ function PlotService.UpdateBuilding(player, data, id, now)
 		setAttr(label, "Count", #Config.HabitatDragons(data, id))
 		setAttr(label, "Capacity", stats.capacity)
 	elseif b.kind == "farm" then
-		local stage = farmStage(b, now)
-		local crop = b.crop and Config.CropById[b.crop]
-		setAttr(label, "CropIcon", crop and crop.icon)
-		setAttr(label, "CropName", crop and crop.name)
-		setAttr(label, "ReadyAt", crop and b.readyAt)
-		if ref.stage ~= stage then
-			ref.stage = stage
-			renderCrops(ref.crops, ref.cf, crop, stage)
-			ref.prompt.ActionText = stage == 3 and "Harvest" or (stage == 0 and "Plant" or "View")
+		local slots = Config.FarmTier(b).slots
+		setAttr(label, "Slots", slots)
+		for slot = 1, slots do
+			local job = b.jobs and b.jobs[tostring(slot)]
+			local food = job and Config.FoodById[job.food]
+			setAttr(label, "Food" .. slot, food and food.id)
+			setAttr(label, "ReadyAt" .. slot, food and job.readyAt)
+			local stage = jobStage(job, now)
+			local key = (food and food.id or "") .. ":" .. stage
+			if ref.shown[slot] ~= key then
+				ref.shown[slot] = key
+				renderBed(ref, slot, food and food.id, stage)
+			end
+		end
+		local ready, total = Config.FarmStatus(b, now)
+		local text = ready > 0 and "Harvest" or (total < slots and "Grow food" or "View")
+		if ref.prompt.ActionText ~= text then
+			ref.prompt.ActionText = text
 		end
 	end
 end

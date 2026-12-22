@@ -18,6 +18,25 @@ local SESSION = HttpService:GenerateGUID(false) -- identifiant unique de ce serv
 local LOCK_STALE = 330 -- s : un verrou non rafraîchi depuis ce délai est considéré abandonné (serveur planté)
 local FORCE_AFTER_ATTEMPTS = 3 -- après ces essais (~12 s), on reprend la main sur un verrou encore actif
 
+-- Studio uniquement : si l'attribut DH_TestSave de ServerStorage vaut true, on joue sur une copie en mémoire de la
+-- sauvegarde. Le vrai magasin est seulement lu (GetAsync) et rien n'y est écrit. Ignoré en jeu publié.
+local function memoryStore(real)
+	local records = {} -- clé -> JSON, comme le vrai magasin (les données passent bien par une conversion)
+	return {
+		UpdateAsync = function(_, key, transform)
+			if records[key] == nil then
+				local raw = real:GetAsync(key)
+				records[key] = raw and HttpService:JSONEncode(raw) or false
+			end
+			local new = transform(records[key] and HttpService:JSONDecode(records[key]) or nil)
+			if new ~= nil then
+				records[key] = HttpService:JSONEncode(new)
+			end
+			return new
+		end,
+	}
+end
+
 local store
 do
 	local ok, result = pcall(function()
@@ -25,6 +44,10 @@ do
 	end)
 	if ok then
 		store = result
+		if RunService:IsStudio() and game:GetService("ServerStorage"):GetAttribute("DH_TestSave") == true then
+			store = memoryStore(result)
+			warn("[DragonHaven] Sauvegarde de test en mémoire : la vraie n'est pas modifiée")
+		end
 	else
 		warn("[DragonHaven] DataStore indisponible :", result)
 	end
@@ -120,6 +143,45 @@ Migrations[3] = function(data)
 	data.version = 4
 end
 
+-- v4 → v5 (fermes à aliments) : rien n'est perdu.
+--   * nourriture : 1 ancien 🍖 = 1 Ember Berry (les coûts de croissance ont été multipliés par 10,
+--     la valeur d'une baie) ;
+--   * fermes : les anciennes améliorations (300 et 1000 or) ne correspondent pas aux nouveaux paliers
+--     (10 000 et 50 000) : retour au palier 1 et remboursement intégral, annoncé au joueur (farmRefund) ;
+--   * culture en cours : devient une production d'Ember Berries, même récolte et même heure.
+Migrations[4] = function(data)
+	local oldFood = tonumber(data.food)
+	data.food = nil
+	local berries = 0
+	if oldFood and oldFood == oldFood and oldFood > 0 and oldFood < math.huge then
+		berries = math.floor(oldFood)
+	end
+	data.inventory = { EmberBerries = berries > 0 and berries or nil }
+	local spent = { 0, 300, 1300 }
+	local mult = { 1, 1.5, 2 }
+	local crops = { ble = { 15, 20 }, baies = { 90, 120 }, citrouille = { 450, 600 } } -- { nourriture, durée }
+	local refund = 0
+	for _, b in pairs(type(data.buildings) == "table" and data.buildings or {}) do
+		if type(b) == "table" and b.kind == "farm" then
+			local level = math.clamp(math.floor(tonumber(b.level) or 1), 1, 3)
+			refund += spent[level]
+			b.level = 1
+			b.jobs = {}
+			local crop = crops[b.crop]
+			if crop then
+				local readyAt = tonumber(b.readyAt) or 0
+				b.jobs["1"] = { food = "EmberBerries", qty = math.floor(crop[1] * mult[level]), startedAt = readyAt - crop[2], readyAt = readyAt }
+			end
+			b.crop, b.readyAt = nil, nil
+		end
+	end
+	if refund > 0 then
+		data.gold = (tonumber(data.gold) or 0) + refund
+		data.farmRefund = refund -- message à l'arrivée (Main), puis effacé
+	end
+	data.version = 5
+end
+
 local function migrate(data)
 	data.version = tonumber(data.version) or 1
 	while data.version < Config.DataVersion do
@@ -162,7 +224,15 @@ function DataService.Sanitize(data)
 		end
 	end
 	data.gold = math.max(0, num(data.gold, template.gold))
-	data.food = math.max(0, num(data.food, template.food))
+	-- Inventaire : aliments connus seulement, quantités entières et positives
+	local inventory = {}
+	for _, food in ipairs(Config.Foods) do
+		local n = math.clamp(int(data.inventory[food.id], 0), 0, 1e9)
+		if n > 0 then
+			inventory[food.id] = n
+		end
+	end
+	data.inventory = inventory
 	data.xp = math.max(0, num(data.xp, 0))
 	data.gems = math.max(0, int(data.gems, 0))
 	-- Compteurs : noms connus seulement, entiers positifs
@@ -220,11 +290,23 @@ function DataService.Sanitize(data)
 				b.stored = math.max(0, num(b.stored, 0))
 				b.since = num(b.since, 0)
 			elseif b.kind == "farm" then
-				-- Culture inconnue (renommée, supprimée) : la ferme redevient vide au lieu d'être bloquée
-				if b.crop ~= nil and not Config.CropById[b.crop] then
-					b.crop = nil
+				-- Productions : emplacements du palier et aliments connus seulement
+				local jobs = {}
+				for slot = 1, Config.FarmTier(b).slots do
+					local job = type(b.jobs) == "table" and b.jobs[tostring(slot)]
+					local food = type(job) == "table" and Config.FoodById[job.food]
+					if food then
+						local readyAt = num(job.readyAt, 0)
+						jobs[tostring(slot)] = {
+							food = food.id,
+							qty = math.clamp(int(job.qty, food.qty), 1, 1e6),
+							startedAt = math.min(num(job.startedAt, readyAt - food.time), readyAt),
+							readyAt = readyAt,
+						}
+					end
 				end
-				b.readyAt = b.crop and num(b.readyAt, 0) or nil
+				b.jobs = jobs
+				b.free = b.free == true or nil
 			end
 		end
 	end
@@ -245,6 +327,9 @@ function DataService.Sanitize(data)
 		else
 			maxDragonId = math.max(maxDragonId, n)
 			dragon.level = math.clamp(int(dragon.level, 1), 1, Config.MaxLevel)
+			local growth = math.max(0, num(dragon.growth, 0))
+			local need = Config.FeedCost[dragon.level]
+			dragon.growth = need and growth > 0 and math.min(growth, need - 1) or nil
 			local home = dragon.habitat ~= nil and data.buildings[dragon.habitat]
 			if dragon.habitat ~= nil and not (home and home.kind == "habitat") then
 				dragon.habitat = nil

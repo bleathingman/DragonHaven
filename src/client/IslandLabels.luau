@@ -29,16 +29,17 @@ local function habitatText(label: Instance, now: number): string
 end
 
 local function farmText(label: Instance, now: number): string
-	local name = attr(label, "CropName")
-	local readyAt = attr(label, "ReadyAt")
-	if not name or not readyAt then
-		return (attr(label, "Title") or "") .. "\nReady to plant"
+	local status = {} -- une seule ligne pour tous les emplacements : l'étiquette reste compacte
+	for slot = 1, attr(label, "Slots") or 0 do
+		local food = Config.FoodById[attr(label, "Food" .. slot) or ""]
+		local readyAt = attr(label, "ReadyAt" .. slot)
+		if food and readyAt then
+			local left = readyAt - now
+			table.insert(status, food.icon .. " " .. (if left > 0 then Config.FormatTime(left) else "Ready!"))
+		end
 	end
-	local crop = (attr(label, "CropIcon") or "") .. " " .. name
-	if readyAt <= now then
-		return crop .. "\nReady to harvest!"
-	end
-	return crop .. "\n⏱ " .. Config.FormatTime(readyAt - now)
+	local title = attr(label, "Title") or ""
+	return title .. "\n" .. (if #status > 0 then table.concat(status, "  ") else "Ready to plant")
 end
 
 local function hatcheryText(label: Instance, now: number): string

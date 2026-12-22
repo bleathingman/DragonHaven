@@ -3,15 +3,15 @@
 -- ou un élément = ajouter une entrée, sans script dédié. Textes affichés au joueur : en anglais.
 local Config = {}
 
-Config.DataVersion = 4
+Config.DataVersion = 5
 Config.MaxLevel = 10
 Config.HatcheryCapacity = 1 -- nids de la couveuse au départ (niveau 1) ; plus en gemmes, voir SlotUpgrades
 Config.BreedMinLevel = 3
-Config.BreedFoodCost = 50 -- 🍖 payés au lancement d'un croisement (sinon croiser rapporte plus que produire)
+Config.BreedFoodCost = 500 -- 🍖 (valeur nutritive) payés au lancement d'un croisement (sinon croiser rapporte plus que produire)
 Config.BreedHistoryMax = 10 -- croisements gardés dans l'historique du sanctuaire
-Config.FarmCost = 60
+Config.FarmCost = 60 -- ferme en plus ; la première est gratuite (voir BuildCost)
 Config.StartGold = 300
-Config.StartFood = 30
+Config.StartFood = { EmberBerries = 30 }
 Config.NicknameMaxLength = 20
 Config.NicknameCooldown = 60 -- s entre deux renommages (règle Roblox sur le texte filtré)
 
@@ -23,7 +23,7 @@ Config.GridLimit = 64 -- |coordonnée de case| maximale acceptée par le serveur
 -- Taille des bâtiments en cases (largeur X, profondeur Z, avant rotation)
 Config.Buildings = {
 	habitat = { name = "Habitat", size = { 5, 5 } },
-	farm = { name = "Farm", size = { 5, 5 } },
+	farm = { name = "Food Farm", size = { 5, 5 } },
 }
 
 -- Niveaux des bâtiments. costMult = multiplicateur du prix de l'habitat ; minLevel = niveau joueur requis
@@ -32,10 +32,12 @@ Config.HabitatLevels = {
 	{ capacity = 4, goldCap = 1500, costMult = 4, minLevel = 3 },
 	{ capacity = 5, goldCap = 4000, costMult = 12, minLevel = 6 },
 }
-Config.FarmLevels = {
-	{ foodMult = 1 },
-	{ foodMult = 1.5, cost = 300, minLevel = 2 },
-	{ foodMult = 2, cost = 1000, minLevel = 5 },
+-- Fermes : niveau du bâtiment = palier. slots = productions en même temps ; cost = prix de l'amélioration
+-- vers ce palier. Un palier donne accès aux aliments (Config.Foods) du même palier et des précédents.
+Config.FarmTiers = {
+	{ name = "Basic Food Farm", short = "Basic", slots = 1, cost = 0, minLevel = 1, color = Color3.fromRGB(105, 200, 80) },
+	{ name = "Advanced Food Farm", short = "Advanced", slots = 2, cost = 10000, minLevel = 10, color = Color3.fromRGB(60, 150, 255) },
+	{ name = "Dragon Food Farm", short = "Premium", slots = 3, cost = 50000, minLevel = 20, color = Color3.fromRGB(170, 95, 240) },
 }
 Config.SellRefund = 0.5 -- part de l'or investi rendue quand on vend un bâtiment
 
@@ -114,8 +116,11 @@ function Config.IslandGoldMult(b)
 	return 1
 end
 
--- Nourriture nécessaire pour passer du niveau N au niveau N+1 (index = niveau actuel)
-Config.FeedCost = { 10, 25, 50, 90, 150, 240, 360, 520, 750 }
+-- Croissance (valeur nutritive 🍖 mangée) pour passer du niveau N au niveau N+1 (index = niveau actuel)
+Config.FeedCost = { 100, 250, 500, 900, 1500, 2400, 3600, 5200, 7500 }
+-- Aliment du palier préféré du stade (bébé : Basic, juvénile : Advanced, adulte : Premium) : croissance × 1,2.
+-- Les aliments simples restent donc utiles en fin de partie, pour les bébés.
+Config.FavoriteFoodBonus = 1.2
 
 ----------------------------------------------------------------------
 -- Éléments
@@ -358,14 +363,99 @@ function Config.SpeciesMinLevel(species)
 	return e and e.minLevel or 1
 end
 
-Config.Crops = {
-	{ id = "ble", name = "Golden Wheat", icon = "🌾", cost = 25, time = 20, food = 15, color = Color3.fromRGB(240, 200, 70) },
-	{ id = "baies", name = "Wild Berries", icon = "🍇", cost = 120, time = 120, food = 90, color = Color3.fromRGB(120, 60, 200) },
-	{ id = "citrouille", name = "Giant Pumpkins", icon = "🎃", cost = 500, time = 600, food = 450, color = Color3.fromRGB(240, 130, 30) },
+----------------------------------------------------------------------
+-- Aliments : produits par les fermes, mangés par les dragons (modèles 3D : shared/FoodBuilder)
+----------------------------------------------------------------------
+-- tier : palier de ferme requis ; value : croissance donnée par unité (🍖) ; cost : or au lancement ;
+-- time : secondes ; qty : unités récoltées ; xp : XP joueur à la récolte ; icon : emoji des textes.
+-- Équilibre : à palier égal, un aliment long rapporte un peu moins par minute, mais plus par pièce d'or.
+Config.Foods = {
+	{ id = "EmberBerries", name = "Ember Berries", icon = "🍒", tier = 1, value = 10, cost = 50, time = 60, qty = 50, xp = 2,
+		color = Color3.fromRGB(235, 60, 45), description = "Warm little berries every hatchling loves." },
+	{ id = "SunApples", name = "Sun Apples", icon = "🍎", tier = 1, value = 15, cost = 85, time = 120, qty = 60, xp = 3,
+		color = Color3.fromRGB(255, 190, 40), description = "Golden apples that soak up the morning sun." },
+	{ id = "SweetRoots", name = "Sweet Roots", icon = "🥕", tier = 1, value = 20, cost = 120, time = 180, qty = 65, xp = 5,
+		color = Color3.fromRGB(255, 130, 40), description = "Crunchy roots, sweet as honey." },
+	{ id = "SolarMelons", name = "Solar Melons", icon = "🍈", tier = 2, value = 30, cost = 400, time = 300, qty = 150, xp = 10,
+		color = Color3.fromRGB(255, 165, 45), description = "Striped melons filled with sunshine." },
+	{ id = "MysticNectar", name = "Mystic Nectar", icon = "🍇", tier = 2, value = 40, cost = 650, time = 600, qty = 190, xp = 20,
+		color = Color3.fromRGB(175, 80, 240), description = "A glowing fruit brimming with magic nectar." },
+	{ id = "DragonRoots", name = "Dragon Roots", icon = "🧅", tier = 2, value = 50, cost = 900, time = 900, qty = 220, xp = 30,
+		color = Color3.fromRGB(120, 205, 245), description = "Icy bulbs that make scales grow strong." },
+	{ id = "DragonFruits", name = "Dragon Fruits", icon = "🐲", tier = 3, value = 75, cost = 2000, time = 1800, qty = 320, xp = 60,
+		color = Color3.fromRGB(240, 60, 130), description = "Spiky royal fruits, a feast for adult dragons." },
+	{ id = "AstralFruits", name = "Astral Fruits", icon = "🌟", tier = 3, value = 100, cost = 3500, time = 3600, qty = 440, xp = 120,
+		color = Color3.fromRGB(125, 85, 235), description = "Star-shaped fruits fallen from the night sky." },
+	{ id = "AncientTruffles", name = "Ancient Truffles", icon = "🍄", tier = 3, value = 125, cost = 5000, time = 7200, qty = 520, xp = 220,
+		color = Color3.fromRGB(230, 170, 50), description = "Golden mushrooms older than the islands." },
 }
-Config.CropById = {}
-for _, crop in ipairs(Config.Crops) do
-	Config.CropById[crop.id] = crop
+Config.FoodById = {}
+for i, food in ipairs(Config.Foods) do
+	food.order = i
+	Config.FoodById[food.id] = food
+end
+
+-- Niveau joueur requis pour cultiver un aliment (celui de son palier de ferme)
+function Config.FoodMinLevel(food)
+	return Config.FarmTiers[food.tier].minLevel
+end
+
+function Config.FoodCount(data, foodId)
+	return data.inventory and data.inventory[foodId] or 0
+end
+
+-- Valeur nutritive de tout l'inventaire (compteur 🍖 de l'écran)
+function Config.InventoryValue(data)
+	local total = 0
+	for _, food in ipairs(Config.Foods) do
+		total += Config.FoodCount(data, food.id) * food.value
+	end
+	return total
+end
+
+-- Aliments pris pour payer une valeur nutritive (croisement) : les moins nourrissants d'abord.
+-- Renvoie { [id] = quantité }, ou nil si l'inventaire ne suffit pas.
+function Config.PlanFood(data, value)
+	local plan, left = {}, value
+	for _, food in ipairs(Config.Foods) do
+		if left <= 0 then
+			break
+		end
+		local n = math.min(Config.FoodCount(data, food.id), math.ceil(left / food.value))
+		if n > 0 then
+			plan[food.id] = n
+			left -= n * food.value
+		end
+	end
+	return left <= 0 and plan or nil
+end
+
+function Config.IsFavoriteFood(food, dragonLevel)
+	return food.tier == Config.StageIndex(dragonLevel)
+end
+
+-- Croissance donnée par une unité à un dragon de ce niveau
+function Config.FoodGrowth(food, dragonLevel)
+	return Config.IsFavoriteFood(food, dragonLevel) and math.floor(food.value * Config.FavoriteFoodBonus + 0.5) or food.value
+end
+
+-- Effet de count unités sur un dragon : niveau, croissance, unités vraiment mangées (il s'arrête de
+-- manger au niveau maximum). untilLevel (facultatif) : s'arrête dès que ce niveau est atteint.
+function Config.FeedResult(level, growth, food, count, untilLevel)
+	local used = 0
+	local stop = math.min(untilLevel or Config.MaxLevel, Config.MaxLevel)
+	while used < count and level < stop do
+		used += 1
+		growth += Config.FoodGrowth(food, level)
+		while level < Config.MaxLevel and growth >= Config.FeedCost[level] do
+			growth -= Config.FeedCost[level]
+			level += 1
+		end
+	end
+	if level >= Config.MaxLevel then
+		growth = 0
+	end
+	return level, growth, used
 end
 
 function Config.DragonColors(species)
@@ -448,15 +538,19 @@ function Config.HabitatStats(b)
 end
 
 function Config.MaxBuildingLevel(kind)
-	return kind == "habitat" and #Config.HabitatLevels or #Config.FarmLevels
+	return kind == "habitat" and #Config.HabitatLevels or #Config.FarmTiers
 end
 
--- Prix de construction d'un bâtiment
-function Config.BuildCost(kind, element)
+-- Prix de construction d'un bâtiment. data (facultatif) : un joueur sans ferme construit la première
+-- gratuitement ; elle est marquée free et ne rapporte alors rien à la revente.
+function Config.BuildCost(kind, element, data)
 	if kind == "habitat" then
 		local e = Config.Elements[element]
 		return e and e.habitatCost
 	elseif kind == "farm" then
+		if data and #Config.SortedBuildingIds(data, "farm") == 0 then
+			return 0
+		end
 		return Config.FarmCost
 	end
 	return nil
@@ -471,7 +565,7 @@ function Config.UpgradeInfo(b)
 			return Config.Elements[b.element].habitatCost * row.costMult, row.minLevel
 		end
 	elseif b.kind == "farm" then
-		local row = Config.FarmLevels[nextLevel]
+		local row = Config.FarmTiers[nextLevel]
 		if row then
 			return row.cost, row.minLevel
 		end
@@ -481,7 +575,7 @@ end
 
 -- Or total dépensé dans un bâtiment (construction + améliorations)
 function Config.BuildingInvested(b)
-	local total = Config.BuildCost(b.kind, b.element) or 0
+	local total = b.free and 0 or Config.BuildCost(b.kind, b.element) or 0
 	for lvl = 2, b.level or 1 do
 		local cost = Config.UpgradeInfo({ kind = b.kind, element = b.element, level = lvl - 1 })
 		total += cost or 0
@@ -493,10 +587,21 @@ function Config.BuildingSellValue(b)
 	return math.floor(Config.BuildingInvested(b) * Config.SellRefund)
 end
 
--- Nourriture produite par une récolte, selon le niveau de la ferme
-function Config.HarvestFood(b, crop)
-	local row = Config.FarmLevels[math.clamp(b.level or 1, 1, #Config.FarmLevels)]
-	return math.floor(crop.food * row.foodMult)
+-- Palier d'une ferme : { name, slots, … }
+function Config.FarmTier(b)
+	return Config.FarmTiers[math.clamp(b.level or 1, 1, #Config.FarmTiers)]
+end
+
+-- Productions d'une ferme à l'heure now : nombre prêtes, nombre en tout
+function Config.FarmStatus(b, now)
+	local ready, total = 0, 0
+	for _, job in pairs(b.jobs or {}) do
+		total += 1
+		if job.readyAt <= now then
+			ready += 1
+		end
+	end
+	return ready, total
 end
 
 function Config.BuildingTitle(b)
@@ -504,7 +609,7 @@ function Config.BuildingTitle(b)
 		local e = Config.Elements[b.element]
 		return e.emoji .. " " .. e.name .. " Habitat"
 	end
-	return "🌾 Farm"
+	return "🌾 " .. Config.FarmTier(b).name
 end
 
 -- Liste triée des ids de bâtiments, filtrée par type si besoin
@@ -789,8 +894,8 @@ Config.GemEgg = {
 Config.GemPacks = {
 	{ id = "gold_s", name = "Pouch of Gold", icon = "💰", gems = 10, gold = 150 },
 	{ id = "gold_l", name = "Chest of Gold", icon = "💰", gems = 50, gold = 900 },
-	{ id = "food_s", name = "Basket of Food", icon = "🍖", gems = 10, food = 60 },
-	{ id = "food_l", name = "Crate of Food", icon = "🍖", gems = 50, food = 360 },
+	{ id = "food_s", name = "Basket of Ember Berries", icon = "🍒", gems = 10, food = 60, foodId = "EmberBerries" },
+	{ id = "food_l", name = "Crate of Ember Berries", icon = "🍒", gems = 50, food = 360, foodId = "EmberBerries" },
 }
 Config.GemPackById = {}
 for _, pack in ipairs(Config.GemPacks) do
@@ -808,11 +913,11 @@ Config.StatNames = { "fed", "goldCollected", "harvests", "planted", "hatched", "
 Config.DailyQuestCount = 3
 Config.DailyBonusGems = 20 -- les 3 quêtes du jour réclamées
 Config.QuestPool = {
-	{ id = "feed", stat = "fed", icon = "🍖", text = "Feed your dragons %d times", target = 5, gems = 10 },
+	{ id = "feed", stat = "fed", icon = "🍖", text = "Level up dragons %d times", target = 5, gems = 10 },
 	{ id = "collect", stat = "goldCollected", icon = "💰", text = "Collect %d gold from habitats",
 		target = function(level) return 300 + 100 * level end, gems = 10 },
-	{ id = "harvest", stat = "harvests", icon = "🌾", text = "Harvest %d crops", target = 3, gems = 10 },
-	{ id = "plant", stat = "planted", icon = "🌱", text = "Plant %d crops", target = 3, gems = 10 },
+	{ id = "harvest", stat = "harvests", icon = "🌾", text = "Harvest %d foods", target = 3, gems = 10 },
+	{ id = "plant", stat = "planted", icon = "🌱", text = "Grow %d foods", target = 3, gems = 10 },
 	{ id = "hatch", stat = "hatched", icon = "🐣", text = "Hatch %d eggs", target = 2, gems = 15 },
 	{ id = "buyEgg", stat = "eggsBought", icon = "🥚", text = "Buy %d eggs", target = 2, gems = 10 },
 	{ id = "breed", stat = "breeds", icon = "💞", text = "Start %d breeding", target = 1, gems = 15 },
@@ -860,9 +965,9 @@ Config.Achievements = {
 	{ id = "level", name = "Rising Star", icon = "⭐", text = "Reach level %d", tiers = { 5, 10, 20, 30 },
 		value = function(data) return (Config.LevelFromXp(data.xp)) end },
 	{ id = "hatcher", name = "Hatcher", icon = "🐣", text = "Hatch %d eggs", tiers = { 5, 25, 100 }, stat = "hatched" },
-	{ id = "caretaker", name = "Caretaker", icon = "🍖", text = "Feed dragons %d times", tiers = { 25, 100, 500 }, stat = "fed" },
+	{ id = "caretaker", name = "Caretaker", icon = "🍖", text = "Level up dragons %d times", tiers = { 25, 100, 500 }, stat = "fed" },
 	{ id = "matchmaker", name = "Matchmaker", icon = "💞", text = "Breed %d times", tiers = { 1, 10, 50 }, stat = "breeds" },
-	{ id = "farmer", name = "Farmer", icon = "🌾", text = "Harvest %d crops", tiers = { 10, 50, 250 }, stat = "harvests" },
+	{ id = "farmer", name = "Farmer", icon = "🌾", text = "Harvest %d foods", tiers = { 10, 50, 250 }, stat = "harvests" },
 	{ id = "hoarder", name = "Treasure Hoarder", icon = "💰", text = "Collect %s gold", tiers = { 10000, 100000, 1000000 },
 		stat = "goldCollected" },
 	{ id = "champion", name = "Champion", icon = "⚔️", text = "Win %d battles", tiers = { 5, 25, 100 }, stat = "battlesWon" },
@@ -923,6 +1028,11 @@ function Config.UnlocksAt(level)
 			table.insert(out, e.emoji .. " " .. e.name .. " eggs & habitat")
 		end
 	end
+	for tier, row in ipairs(Config.FarmTiers) do
+		if tier > 1 and row.minLevel == level then
+			table.insert(out, "🌾 " .. row.name .. " upgrade")
+		end
+	end
 	for _, zone in ipairs(Config.Zones) do
 		if zone.minLevel == level then
 			table.insert(out, "🏝️ " .. zone.name)
@@ -932,14 +1042,15 @@ function Config.UnlocksAt(level)
 end
 
 -- x, z = case du coin du bâtiment ; rot = quart de tour (0 à 3)
--- Dragon : species, level, habitat, nickname (filtré, facultatif), source (comment il a été obtenu),
+-- Ferme : jobs["<emplacement>"] = { food, qty, startedAt, readyAt } (heures serveur, quantité fixée au départ)
+-- Dragon : species, level, growth (croissance vers le niveau suivant, absent = 0), habitat, nickname (filtré, facultatif), source (comment il a été obtenu),
 -- born (heure serveur d'éclosion). Le stade et les stats se déduisent du niveau (Config.Stage, DragonStats).
 -- book[species] = { at = heure de découverte, via = source, count = nombre éclos }
 function Config.NewData()
 	return {
 		version = Config.DataVersion,
 		gold = Config.StartGold,
-		food = Config.StartFood,
+		inventory = table.clone(Config.StartFood), -- aliments : [id de Config.Foods] = quantité
 		xp = 0,
 		nextId = 2,
 		nextBuildingId = 3,
@@ -947,7 +1058,7 @@ function Config.NewData()
 		maxBuildings = 2, -- record du nombre de bâtiments (l'XP de construction n'est donnée qu'au-delà)
 		buildings = {
 			["1"] = { kind = "habitat", element = "Fire", x = -7, z = -1, rot = 0, level = 1, stored = 0, since = 0 },
-			["2"] = { kind = "farm", x = 2, z = -1, rot = 0, level = 1 },
+			["2"] = { kind = "farm", x = 2, z = -1, rot = 0, level = 1, free = true, jobs = {} },
 		},
 		dragons = {
 			["1"] = { species = "Emberwing", level = 1, habitat = "1", source = "starter", born = 0 },

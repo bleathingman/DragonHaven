@@ -1,7 +1,8 @@
--- Dragon Haven : modèles des bâtiments (habitats, fermes), construits en pièces simples.
+-- Dragon Haven : modèles des bâtiments (habitats, couveuse ; fermes : FarmBuilder), en pièces simples.
 -- Le modèle est centré sur (0, 0, 0) au niveau du sol ; l'avant (panneau) est du côté -Z.
 -- Partagé : le serveur l'utilise pour l'île, le client pour l'aperçu de placement.
 local Flowers = require(script.Parent:WaitForChild("Flowers"))
+local FarmBuilder = require(script.Parent:WaitForChild("FarmBuilder"))
 
 local BuildingBuilder = {}
 
@@ -11,8 +12,6 @@ local WHITE = Color3.fromRGB(250, 250, 255)
 local HALF = 10 -- demi-taille du socle (5 cases de 4 studs = 20)
 local FENCE = HALF - 0.25
 
-BuildingBuilder.CropX = { -7.5, -2.5, 2.5, 7.5 }
-BuildingBuilder.CropZ = { -6, -2, 2, 6 }
 -- Places des dragons dans un habitat (une par place de capacité)
 BuildingBuilder.DragonSpots = {
 	Vector3.new(-5, 6.7, 2.6),
@@ -43,46 +42,6 @@ local function newPart(parent, cf, props)
 	return p
 end
 BuildingBuilder.NewPart = newPart
-
-----------------------------------------------------------------------
--- Fermes : socle carré et clôture
-----------------------------------------------------------------------
-
--- Socle + clôture ; renvoie le socle et le poteau du panneau
-local function buildEnclosure(model, color, material, level)
-	local base = newPart(model, CFrame.new(0, 0.5, 0), { Name = "Base", Size = Vector3.new(HALF * 2, 1, HALF * 2), Color = color, Material = material })
-	for _, s in ipairs({ -1, 1 }) do
-		newPart(model, CFrame.new(0, 1.7, s * FENCE), { Name = "Fence", Size = Vector3.new(HALF * 2, 0.5, 0.5), Color = WOOD, Material = Enum.Material.Wood })
-		newPart(model, CFrame.new(s * FENCE, 1.7, 0), { Name = "Fence", Size = Vector3.new(0.5, 0.5, HALF * 2), Color = WOOD, Material = Enum.Material.Wood })
-		for _, t in ipairs({ -1, 1 }) do
-			newPart(model, CFrame.new(s * FENCE, 1.6, t * FENCE), { Name = "Post", Size = Vector3.new(0.9, 2.2, 0.9), Color = WOOD, Material = Enum.Material.Wood })
-			if level >= 2 then
-				-- Niveau 2+ : boules dorées sur les poteaux
-				newPart(model, CFrame.new(s * FENCE, 3, t * FENCE), {
-					Name = "PostCap", Shape = Enum.PartType.Ball, Size = Vector3.new(1.2, 1.2, 1.2),
-					Color = GOLD, Material = Enum.Material.SmoothPlastic, Reflectance = 0.25,
-				})
-			end
-		end
-	end
-	local sign = newPart(model, CFrame.new(-HALF + 2, 2.9, -FENCE), { Name = "Sign", Size = Vector3.new(0.5, 3.6, 0.5), Color = WOOD, Material = Enum.Material.Wood })
-	return base, sign
-end
-
--- Niveau 3 : mât avec bannière et gemme
-local function addBanner(model, color)
-	local x, z = HALF - 2, HALF - 2
-	newPart(model, CFrame.new(x, 5.5, z), { Name = "BannerPole", Size = Vector3.new(0.5, 10, 0.5), Color = WOOD, Material = Enum.Material.Wood })
-	newPart(model, CFrame.new(x - 1.6, 8.6, z), { Name = "Banner", Size = Vector3.new(3, 2.6, 0.15), Color = color, Material = Enum.Material.Fabric })
-	local gem = newPart(model, CFrame.new(x, 11, z) * CFrame.Angles(0, math.pi / 4, math.pi / 4), {
-		Name = "Gem", Size = Vector3.new(1, 1, 1), Color = color, Material = Enum.Material.Neon,
-	})
-	local light = Instance.new("PointLight")
-	light.Color = color
-	light.Range = 10
-	light.Brightness = 1.5
-	light.Parent = gem
-end
 
 ----------------------------------------------------------------------
 -- Habitats : petite île ronde dans les matières de l'élément, grand décor au fond (+Z),
@@ -807,8 +766,14 @@ local function buildHabitat(model, element, level)
 	return base, signPost(model, style)
 end
 
+-- Briques de construction prêtées à FarmBuilder
+local KIT = {
+	block = block, disc = disc, roof = roof, crystal = crystal, glow = glow,
+	particles = particles, emitterArea = emitterArea, spinner = spinner,
+}
+
 -- Construit un bâtiment. Renvoie le modèle et une table de références :
--- { base, sign, crops (fermes seulement) }
+-- { base, sign } et, pour les fermes, beds (positions des plants par emplacement) et crops (leur dossier)
 function BuildingBuilder.Build(kind, element, level)
 	level = level or 1
 	local model = Instance.new("Model")
@@ -817,13 +782,7 @@ function BuildingBuilder.Build(kind, element, level)
 	if kind == "habitat" then
 		refs.base, refs.sign = buildHabitat(model, element, level)
 	else
-		refs.base, refs.sign = buildEnclosure(model, Color3.fromRGB(110, 78, 50), Enum.Material.Ground, level)
-		for _, z in ipairs(BuildingBuilder.CropZ) do
-			newPart(model, CFrame.new(0, 1.1, z), { Name = "Furrow", Size = Vector3.new(18, 0.25, 1.6), Color = Color3.fromRGB(85, 58, 38), Material = Enum.Material.Ground })
-		end
-		if level >= 3 then
-			addBanner(model, Color3.fromRGB(240, 200, 70))
-		end
+		refs = FarmBuilder.Build(KIT, model, level)
 		local crops = Instance.new("Folder")
 		crops.Name = "Crops"
 		crops.Parent = model
