@@ -101,6 +101,7 @@ local function buildFromTemplate(template, species, level)
 	end
 	model:SetAttribute("Stage", stage.id)
 	model:SetAttribute("Rig", true)
+	model:SetAttribute("Species", species) -- profil d'animation (DragonProfiles) ; le nom du Model change
 	local scale = stage.scale * (1 + 0.03 * ((level or 1) - 1))
 	local rarityOrder = Config.Rarities[def.rarity].order
 	if rarityOrder >= 5 then

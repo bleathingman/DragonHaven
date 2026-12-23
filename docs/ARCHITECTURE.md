@@ -48,6 +48,8 @@ ReplicatedStorage/DragonHaven/          (src/shared)
   FoodBuilder      Modèles des 9 aliments (icônes, récolte) et de leurs plants en 3 stades.
   Flowers          Fleurs du décor.
   DragonBuilder    Modèles des dragons et des œufs.
+  DragonRig        Animation par code des dragons modélisés (un seul BulkMoveTo par dragon).
+  DragonProfiles   Profils d'animation par espèce (voir « Animation des dragons »).
   Battle           Moteur de combat (tour par tour, 3 contre 3) : coups, efficacité, dégâts, IA.
                    Joué par le serveur ; le client s'en sert pour afficher les coups et le mode Auto.
   Remotes/         Créé par le serveur (Net) : Action, State, Notify.
@@ -109,6 +111,19 @@ Workspace/DragonHaven/
 
 Le monde (îles, ponts, décor) a été généré une fois avec un script lancé via MCP, puis enregistré dans la place. Il n'est pas recréé à chaque partie.
 Les 6 îles font 220 studs de diamètre, à 300 studs du centre du hub (110 studs de diamètre) ; les ponts font 140 studs.
+
+## Animation des dragons
+
+Les dragons n'ont pas de squelette : le client fait tourner les groupes de pièces (`Body`, `Head`, `WingL`, `LegFL`, `Tail1`…) autour des attachments `Hinge_<Groupe>`. Rien n'est publié sur Roblox.
+
+- **Sans profil** : `DragonRig.Pose(rig, pivot, t, mode)`, animation commune (`fly` ou `idle`).
+- **Avec profil** (`DragonProfiles.<Espèce>`, choisi par l'attribut `Species` que pose `DragonBuilder`) : une pose est une table de canaux (tête, ailes, pattes, queue, corps) remplie par de petites fonctions continues du temps. Profils actuels : Stonehorn et Solarius.
+  - `DragonRig.Island(rig, place, placeAuSol, t)` : Stonehorn reste au sol (respiration, regard, coup de patte, ébrouement, grognement) ; Solarius vole 16 s en boucle puis se pose 10 s et parade.
+  - `DragonRig.Battle(...)` : attaque, coup reçu, K.O., arrivée et victoire. Les durées restent celles d'`Arena` et de `Config.BattleTimings`.
+  - `DragonRig.Pose` (sanctuaire) : même appel qu'avant, avec un passage doux entre posé et en l'air.
+- **Place au sol** : `PlotService` pose l'attribut `GroundSpot` sur chaque dragon d'habitat (`BuildingBuilder.GroundSpots`, plus près du centre que les places de vol, à l'écart des décors).
+- **Pattes au sol** : la hauteur vient des pièces réelles du modèle, à tous les âges. Rien ne dépend de la forme des pièces.
+- **Ajouter une espèce** : écrire son profil (`ground`, `air`, `attack`, `hit`, `faint`, `enter`, `win`, `flies`, `shake`, et pour un volant `island` et `bob`), puis lancer `AnimationTests`.
 
 ## Grille de construction
 
@@ -372,6 +387,7 @@ Aucun remote n'y donne accès, et l'outil n'existe pas en jeu publié.
 | `LeaderboardSyncTests` | 29 | écriture des scores |
 | `LeaderboardReadTests` | 49 | lecture, places, noms |
 | `LeaderboardPreviewTests` | 11 | aperçu dans Studio |
+| `AnimationTests` | 8 | profils d'animation : continuité, pattes au sol, espèce sans profil inchangée |
 
 **Plusieurs joueurs** : depuis Edit, `StudioTestService:ExecuteMultiplayerTestAsync(2, "")` ouvre un serveur et 2 joueurs simulés, chacun dans sa fenêtre et pilotable par MCP. `EndTest` côté serveur ferme tout.
 

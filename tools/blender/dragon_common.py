@@ -231,7 +231,9 @@ def export(file_stem, parts, out, rig):
     # boîte englobante de chaque pièce (unités Blender) : sert à retrouver l'échelle après import
     bounds = {}
     for o in parts:
-        ws = [o.matrix_world @ v.co for v in o.data.vertices]
+        # sans les points isolés (aucune face) : Roblox les ignore dans la taille des MeshParts
+        used = {i for p in o.data.polygons for i in p.vertices}
+        ws = [o.matrix_world @ o.data.vertices[i].co for i in used]
         lo = Vector((min(w.x for w in ws), min(w.y for w in ws), min(w.z for w in ws)))
         hi = Vector((max(w.x for w in ws), max(w.y for w in ws), max(w.z for w in ws)))
         bounds[o.name] = {"min": list(lo), "max": list(hi)}

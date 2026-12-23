@@ -364,6 +364,10 @@ renderDragons = function(data, id, ref)
 				dm.Name = "Dragon" .. dragonId
 				dm.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 				dm:PivotTo(ref.cf * CFrame.new(spot))
+				-- place au sol dans l'habitat : le client y pose les dragons à profil (DragonProfiles)
+				local ground = BuildingBuilder.GroundSpots[i]
+				dm:SetAttribute("GroundSpot", ref.cf * Vector3.new(ground.X, BuildingBuilder.FloorHeight, ground.Y))
+				dm:SetAttribute("Spot", i) -- le client décale les atterrissages selon la place
 				local tag = billboard(dm.PrimaryPart, 4.5, 170, 28, 70)
 				tag.TextColor3 = Config.Rarities[def.rarity].color
 				CollectionService:AddTag(dm, "DH_Dragon")

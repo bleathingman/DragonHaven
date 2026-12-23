@@ -25,6 +25,16 @@ BuildingBuilder.DragonSpots = {
 	Vector3.new(5.5, 9.2, -3),
 }
 
+-- Où se posent les dragons à profil (x, z), même ordre que DragonSpots : plus près du centre, loin des
+-- décors du fond et du bord, pour qu'un grand dragon au sol ne les traverse pas
+BuildingBuilder.GroundSpots = {
+	Vector2.new(-3.1, -1.5),
+	Vector2.new(3.1, -1.5),
+	Vector2.new(0, -4.4),
+	Vector2.new(-3, -3.8),
+	Vector2.new(3, -3.8),
+}
+
 local function newPart(parent, cf, props)
 	local p = Instance.new(props.ClassName or "Part")
 	p.Anchored = true
@@ -54,6 +64,7 @@ BuildingBuilder.NewPart = newPart
 ----------------------------------------------------------------------
 
 local TOP = 1.9 -- hauteur du sol de l'habitat (socle épais façon diorama)
+BuildingBuilder.FloorHeight = TOP -- les dragons qui se posent s'en servent
 local RADIUS = 9.6
 local UP = CFrame.Angles(0, 0, math.pi / 2) -- un cylindre Roblox est couché sur X : on le met debout
 

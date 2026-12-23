@@ -283,7 +283,7 @@ Config.Dragons = {
 		name = "Solarius", elements = { "Light" }, rarity = "Rare",
 		eggCost = 1500, hatchTime = 360, breedTime = 360, gold = 13, xp = 90,
 		stats = { hp = 105, attack = 25, defense = 18, speed = 15 },
-		description = "Golden feathers and a soft halo. Gardens grow faster under its warm glow.",
+		description = "Golden wings and a soft halo. Gardens grow faster under its warm glow.",
 	},
 	Nightfang = {
 		name = "Nightfang", elements = { "Shadow" }, rarity = "Rare",

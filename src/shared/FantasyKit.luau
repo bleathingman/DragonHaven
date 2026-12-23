@@ -156,6 +156,12 @@ function FantasyKit.new(K, model)
 	function F.dragonStatue(name, cf, species, level, height, color, material, eyes)
 		local statue = DragonBuilder.Build(species, level)
 		statue.Name = name
+		for _, d in ipairs(statue:GetDescendants()) do
+			-- crinière de feu : son dégradé rouge est peint dans le maillage et resterait visible sous la couleur unie
+			if d:IsA("MeshPart") and string.find(d.Name, "_Flame$") then
+				d:Destroy()
+			end
+		end
 		local _, size = statue:GetBoundingBox()
 		statue:ScaleTo(statue:GetScale() * height / size.Y)
 		local box, scaled = statue:GetBoundingBox()
