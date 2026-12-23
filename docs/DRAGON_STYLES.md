@@ -233,5 +233,4 @@ Repère : l'Emberwing V4 adulte fait 17,3 studs.
 Après un nouvel export, relancer `tools/studio/make_setup_dragons_s7.py` pour mettre à jour les données du script.
 
 ## Reste à faire
-1. Des animations propres à Emberwing et Aquafin : avec l'animation commune, ils flottent au-dessus du sol.
-2. Les 13 autres espèces.
+1. Les 13 autres espèces : modèle S7, puis profil d'animation dans `src/shared/DragonProfiles.luau` (Stonehorn, Solarius, Emberwing et Aquafin ont le leur).

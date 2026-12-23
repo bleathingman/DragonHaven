@@ -2528,6 +2528,11 @@ local function onDragonAdded(model)
 		-- espèce à profil : posée tout de suite, même hors de la distance d'animation
 		if info.rig and info.rig.profile then
 			info.ground = model:GetAttribute("GroundSpot") or (info.base.Position - Vector3.new(0, info.rig.foot, 0))
+			local home = model.Parent
+			if home and home:IsA("Model") then
+				local at = home:GetPivot().Position
+				DragonRig.Stagger(info.rig, model:GetAttribute("Spot") or 0, (at.X * 0.37 + at.Z * 0.61) % 60)
+			end
 			DragonRig.Island(info.rig, info.base, info.ground, os.clock())
 		end
 	end

@@ -8,7 +8,7 @@
 -- les ailes se croisent).
 --   lift, pitch, roll          corps (la tête, les ailes et la queue le suivent)
 --   headP, headY, headR        tête
---   wing                       les deux ailes
+--   wing, fold                 les deux ailes ; fold positif = ramenées vers l'arrière, le long du corps
 --   legFL, legFR, legBL, legBR pattes ; follow (0..1) : les pattes suivent le corps (0 = plantées au sol)
 --   spread                     pattes écartées
 --   tail1P, tail1Y, tail2P, tail2Y
@@ -321,6 +321,349 @@ DragonProfiles.Solarius = {
 		p.pitch += 0.1 * w
 		p.tail2P -= 0.2 * w
 		p.root += (0.45 + 0.1 * sin(s * 4.2 - 1.6)) * w
+	end,
+}
+
+----------------------------------------------------------------------
+-- Emberwing : garnement malin. Vol vif, puis il se pose, replie ses ailes et fait le pitre.
+----------------------------------------------------------------------
+
+-- petit saut : tout le corps décolle, pattes comprises (h : hauteur, en fraction de la hauteur des hanches)
+local function hop(p, k: number, h: number)
+	p.follow = math.max(p.follow, smooth(k * 3))
+	p.lift += h * k
+	p.wing += 0.35 * k
+	p.fold *= 1 - 0.6 * k
+	p.legFL += 0.35 * k
+	p.legFR += 0.3 * k
+	p.legBL -= 0.3 * k
+	p.legBR -= 0.25 * k
+end
+
+-- affût : poitrail au sol, arrière-train qui se dandine, puis il bondit
+local function pounce(p, u: number)
+	local crouch = bump(u, 0, 0.3, 0.72)
+	local wiggle = sin(u * pi * 14) * crouch
+	p.pitch -= 0.13 * crouch
+	p.lift -= 0.05 * crouch
+	p.headP += 0.22 * crouch
+	p.headY *= 1 - crouch
+	p.roll += 0.035 * wiggle
+	p.tail1Y += 0.25 * wiggle
+	p.tail2Y += 0.3 * wiggle
+	hop(p, bump(u, 0.62, 0.8, 1), 0.38)
+end
+
+-- ébroue sa crinière de braises
+local function shakeMane(p, u: number)
+	local e = ease(u)
+	p.headR += 0.3 * sin(u * pi * 10) * e
+	p.headY = p.headY * (1 - e) + 0.12 * sin(u * pi * 10 + 0.9) * e
+	p.headP -= 0.1 * e
+	p.wing += 0.12 * e + 0.06 * sin(u * pi * 10) * e
+	p.tail2Y += 0.25 * sin(u * pi * 5) * e
+end
+
+-- deux bonds sur place, tout content
+local function bounce(p, u: number)
+	hop(p, bump(u, 0.05, 0.25, 0.48), 0.26)
+	hop(p, bump(u, 0.5, 0.7, 0.95), 0.32)
+	p.headR += 0.16 * sin(u * pi * 4) * ease(u)
+	p.tail1Y += 0.25 * sin(u * pi * 8) * ease(u)
+end
+
+local EMBER_FLAP = 5.2 -- battement vif : 1,2 s
+
+DragonProfiles.Emberwing = {
+	flies = true,
+	shake = 1.2, -- petit et léger : les coups le secouent
+	-- cycle de 27 s, soit 6 gestes de 4,5 s : deux tombent toujours pendant qu'il est posé
+	island = { fly = 18, rest = 9, ramp = 2, radius = 2, spread = true },
+	bob = function(t: number): number
+		return -0.13 * cos(t * EMBER_FLAP) + 0.12 * sin(t * 1.3)
+	end,
+
+	ground = function(p, t: number)
+		local breath = sin(t * 2.4)
+		p.lift = 0.014 * breath
+		p.pitch = 0.012 * breath
+		p.headP = 0.05 + 0.07 * sin(t * 1.5)
+		p.headY = 0.34 * sin(t * 0.83) + 0.14 * sin(t * 2.1)
+		p.headR = 0.16 * sin(t * 0.67) -- penche la tête, curieux
+		p.wing = -0.12 + 0.04 * breath
+		p.fold = 1.05
+		p.tail1Y = 0.22 * sin(t * 2.6)
+		p.tail2Y = 0.34 * sin(t * 2.6 - 0.9)
+		local n, u = gesture(t, 4.5, 1.9)
+		if u then
+			local kind = (n + floor(n / 6)) % 3 -- l'ordre change à chaque cycle
+			if kind == 0 then
+				pounce(p, u)
+			elseif kind == 1 then
+				shakeMane(p, u)
+			else
+				bounce(p, u)
+			end
+		end
+	end,
+
+	air = function(p, t: number)
+		local f = t * EMBER_FLAP
+		p.follow = 1
+		p.wing = 0.14 + 0.48 * sin(f)
+		p.pitch = 0.05 + 0.05 * cos(f)
+		p.roll = 0.14 * sin(t * 1.3) -- se balance d'une aile sur l'autre
+		p.headP = 0.04 - 0.06 * cos(f)
+		p.headY = 0.26 * sin(t * 0.8)
+		p.headR = -0.1 * sin(t * 1.3)
+		local tuck = 0.5 + 0.09 * sin(f - 0.7)
+		p.legFL, p.legFR = tuck, tuck * 0.85
+		p.legBL, p.legBR = -tuck, -tuck * 0.85
+		p.tail1P = 0.12 * sin(f - 1)
+		p.tail2P = 0.16 * sin(f - 2)
+		p.tail1Y = 0.2 * sin(t * 1.7)
+		p.tail2Y = 0.3 * sin(t * 1.7 - 1)
+	end,
+
+	-- flammèche : se ramasse en arrière, puis se détend d'un coup, gueule en avant
+	attack = function(p, u: number)
+		local gather = bump(u, 0, 0.26, 0.5)
+		local snap = bump(u, 0.26, 0.52, 1)
+		p.wing = p.wing * (1 - gather - snap * 0.8) + 0.48 * gather - 0.1 * snap
+		p.pitch += 0.15 * gather - 0.15 * snap
+		p.headP += 0.28 * gather - 0.16 * snap
+		p.headY *= 1 - gather - snap * 0.8
+		p.headR *= 1 - gather - snap * 0.8
+		p.legFL += 0.4 * snap
+		p.legFR += 0.4 * snap
+		p.tail1P += 0.05 * gather - 0.08 * snap
+		p.tail2P += 0.06 * gather - 0.1 * snap
+	end,
+
+	-- touché : culbuté en arrière, pattes en l'air, il secoue la tête
+	hit = function(p, u: number)
+		local k = bump(u, 0, 0.18, 1)
+		p.wing += (0.5 - p.wing) * k
+		p.pitch += 0.3 * k
+		p.roll += 0.16 * k
+		p.headP -= 0.15 * k
+		p.headR += 0.25 * sin(u * pi * 5) * k
+		p.legFL += 0.4 * k
+		p.legFR += 0.25 * k
+		p.tail2P += 0.3 * k
+	end,
+
+	-- K.O. : tombe et s'aplatit, ailes repliées, menton au sol
+	faint = function(p, u: number, rig)
+		local s = smooth(u / 0.7)
+		p.follow = 1
+		p.wing = p.wing * (1 - s) - 0.12 * s
+		p.fold = 0.7 * s
+		p.lift = p.lift * (1 - s) - rig.drop * s
+		p.pitch = p.pitch * (1 - s) - 0.05 * s
+		p.roll = p.roll * (1 - s) + 0.06 * s
+		p.headP = p.headP * (1 - s) - 0.35 * s
+		p.headR = p.headR * (1 - s) - 0.28 * s
+		p.headY *= 1 - s
+		p.legFL, p.legFR = p.legFL * (1 - s) + 1.3 * s, p.legFR * (1 - s) + 1.45 * s
+		p.legBL, p.legBR = p.legBL * (1 - s) + 1.5 * s, p.legBR * (1 - s) + 1.3 * s
+		p.spread = 0.25 * s
+		p.tail1P = p.tail1P * (1 - s) + 0.1 * s
+		p.tail2P = p.tail2P * (1 - s) + 0.2 * s
+		p.tail1Y *= 1 - s
+		p.tail2Y *= 1 - s
+	end,
+
+	-- arrivée : pique ailes repliées, les ouvre d'un coup pour freiner
+	enter = function(p, u: number)
+		local dive = 1 - smooth(u / 0.55)
+		local brake = bump(u, 0.35, 0.65, 1)
+		p.fold += 0.8 * dive
+		p.pitch += -0.2 * dive + 0.16 * brake
+		p.headP += 0.1 * dive
+		p.wing += (0.5 - p.wing) * brake
+	end,
+
+	-- victoire : rebondit en l'air en se dandinant
+	win = function(p, s: number, w: number)
+		local b = sin(s * 4.5)
+		p.root += 0.5 * b * b * w
+		p.wing += (0.16 + 0.44 * sin(s * 9) - p.wing) * w
+		p.headP += 0.16 * w
+		p.headY *= 1 - w
+		p.headR += 0.2 * sin(s * 4.5) * w
+		p.rootRoll += 0.14 * sin(s * 4.5) * w
+		p.tail1Y += 0.3 * sin(s * 9) * w
+	end,
+}
+
+----------------------------------------------------------------------
+-- Aquafin : rêveur des lagons. Nage dans l'air comme une raie, puis se pose comme une otarie.
+-- Deux palettes devant, pas de pattes arrière : c'est la queue qui repose au sol.
+----------------------------------------------------------------------
+
+-- se redresse sur l'arrière ; la queue compense pour rester posée
+local function sitUp(p, k: number)
+	p.pitch += 0.12 * k
+	p.lift += 0.1 * k
+	p.tail1P -= 0.12 * k
+	p.tail2P -= 0.05 * k
+end
+
+-- applaudit des deux palettes
+local function clap(p, u: number)
+	local e = ease(u)
+	sitUp(p, e)
+	p.headY *= 1 - e
+	p.headP += 0.12 * e
+	p.legFL += 0.55 * e
+	p.legFR += 0.55 * e
+	p.spread += (0.06 - 0.2 * sin(u * pi * 9)) * e
+	p.tail2Y += 0.2 * sin(u * pi * 4) * e
+end
+
+-- salue d'une palette, tête penchée
+local function wave(p, u: number)
+	local e = ease(u)
+	p.roll += 0.05 * e
+	p.headY = p.headY * (1 - e) - 0.2 * e
+	p.headR += 0.18 * e
+	p.legFR += (0.85 + 0.2 * sin(u * pi * 8)) * e
+end
+
+-- rêverie : lève les yeux au ciel et déploie lentement ses nageoires
+local function dream(p, u: number)
+	local e = ease(u)
+	p.headY *= 1 - e
+	p.headP += 0.3 * e
+	p.headR += 0.08 * sin(u * pi * 2) * e
+	p.wing += (0.42 + 0.1 * sin(u * pi * 3) - p.wing) * e
+	p.fold *= 1 - e
+	p.tail2P -= 0.15 * e
+end
+
+local SWIM = 2.3 -- ondulation lente : 2,7 s
+
+DragonProfiles.Aquafin = {
+	flies = true,
+	shake = 0.9,
+	-- cycle de 30 s, soit 5 gestes de 6 s : deux tombent toujours pendant qu'il est posé
+	island = { fly = 18, rest = 12, ramp = 2.8, radius = 1.8, spread = true },
+	bob = function(t: number): number
+		return -0.16 * cos(t * SWIM)
+	end,
+
+	ground = function(p, t: number)
+		local breath = sin(t * 1.3)
+		p.lift = 0.014 * breath
+		p.headP = 0.1 + 0.05 * sin(t * 0.7)
+		p.headY = 0.22 * sin(t * 0.41) + 0.1 * sin(t * 0.97)
+		p.headR = 0.1 * sin(t * 0.55)
+		p.wing = 0.1 + 0.08 * sin(t * 1.3 - 0.6)
+		p.fold = 0.55
+		p.tail1Y = 0.12 * sin(t * 0.9)
+		p.tail2Y = 0.24 * sin(t * 0.9 - 1)
+		p.tail2P = -0.1 + 0.08 * sin(t * 1.3 - 1.2)
+		local n, u = gesture(t, 6, 2.8)
+		if u then
+			local kind = n % 3 -- 5 gestes par cycle : l'ordre change à chaque fois
+			if kind == 0 then
+				clap(p, u)
+			elseif kind == 1 then
+				dream(p, u)
+			else
+				wave(p, u)
+			end
+		end
+	end,
+
+	air = function(p, t: number)
+		local f = t * SWIM
+		p.follow = 1
+		-- l'onde part de la tête et descend jusqu'au bout de la queue
+		p.wing = 0.12 + 0.42 * sin(f)
+		p.pitch = 0.08 * cos(f)
+		p.roll = 0.08 * sin(t * 0.7)
+		p.headP = 0.08 - 0.09 * cos(f)
+		p.headY = 0.16 * sin(t * 0.5)
+		-- palettes ramenées en arrière, elles pagaient à peine
+		p.legFL = -0.45 + 0.14 * sin(f - 0.6)
+		p.legFR = -0.45 + 0.14 * sin(f - 1)
+		p.tail1P = 0.2 * sin(f - 1.1)
+		p.tail2P = 0.32 * sin(f - 2.1)
+		p.tail1Y = 0.1 * sin(t * 0.7)
+		p.tail2Y = 0.16 * sin(t * 0.7 - 1)
+	end,
+
+	-- gerbe d'eau : se cambre nageoires hautes, puis bascule en avant, palettes tendues
+	attack = function(p, u: number)
+		local gather = bump(u, 0, 0.26, 0.55)
+		local splash = bump(u, 0.26, 0.52, 1)
+		p.wing = p.wing * (1 - gather - splash * 0.8) + 0.5 * gather - 0.12 * splash
+		p.pitch += 0.13 * gather - 0.1 * splash
+		p.headP += 0.24 * gather - 0.2 * splash
+		p.headY *= 1 - gather - splash * 0.8
+		p.legFL += 0.2 * gather + 0.7 * splash
+		p.legFR += 0.2 * gather + 0.7 * splash
+		p.tail1P += 0.04 * gather - 0.07 * splash
+		p.tail2P += 0.06 * gather - 0.12 * splash
+	end,
+
+	-- touché : roule sur le côté comme une bouée
+	hit = function(p, u: number)
+		local k = bump(u, 0, 0.22, 1)
+		p.roll += 0.3 * k
+		p.pitch += 0.12 * k
+		p.headR -= 0.2 * k
+		p.headP -= 0.12 * k
+		p.wing += (0.35 - p.wing) * k
+		p.tail1Y += 0.2 * k
+		p.tail2Y += 0.3 * k
+	end,
+
+	-- K.O. : s'échoue à plat, tête de côté, palettes ouvertes
+	faint = function(p, u: number, rig)
+		local s = smooth(u / 0.7)
+		p.follow = 1
+		p.wing = p.wing * (1 - s) - 0.05 * s
+		p.fold = 0.35 * s
+		p.lift = p.lift * (1 - s) - rig.drop * s
+		p.pitch *= 1 - s
+		p.roll = p.roll * (1 - s) + 0.05 * s
+		p.headP = p.headP * (1 - s) - 0.4 * s
+		p.headR = p.headR * (1 - s) + 0.3 * s
+		p.headY *= 1 - s
+		p.legFL, p.legFR = p.legFL * (1 - s) + 0.5 * s, p.legFR * (1 - s) + 0.4 * s
+		p.spread = 0.35 * s
+		p.tail1P = p.tail1P * (1 - s)
+		p.tail2P = p.tail2P * (1 - s)
+		p.tail1Y *= 1 - s
+		p.tail2Y = p.tail2Y * (1 - s) + 0.2 * s
+	end,
+
+	-- arrivée : plonge tête la première puis se redresse
+	enter = function(p, u: number)
+		local dive = 1 - smooth(u / 0.7)
+		p.pitch -= 0.3 * dive
+		p.headP += 0.2 * dive
+		p.wing += (0.45 - p.wing) * bump(u, 0.2, 0.6, 1)
+		p.tail2P -= 0.25 * dive
+	end,
+
+	-- victoire : une vrille complète, puis il applaudit en flottant, en boucle
+	win = function(p, s: number, w: number)
+		local c = s % 4.6
+		p.root += 0.4 * w
+		p.headP += 0.14 * w
+		p.headY *= 1 - w
+		if c > 0.6 and c < 3 then
+			p.rootRoll += pi * 2 * smooth((c - 0.6) / 2.4)
+		else
+			local e = if c <= 0.6 then 0 else ease((c - 3) / 1.6)
+			p.legFL += 0.9 * e * w
+			p.legFR += 0.9 * e * w
+			p.spread -= 0.2 * sin(c * 14) * e * w
+		end
 	end,
 }
 

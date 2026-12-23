@@ -23,6 +23,8 @@ return function()
 
 	local GROUND = 2000
 	local LEVELS = { 1, 4, 7, 10 }
+	local PROFILED = { "Stonehorn", "Solarius", "Emberwing", "Aquafin" }
+	local FLYERS = { "Solarius", "Emberwing", "Aquafin" }
 
 	local function prepare(species, level)
 		local model = DragonBuilder.Build(species, level)
@@ -84,8 +86,8 @@ return function()
 	local BASE = CFrame.new(0, GROUND + 4.8, 0) -- comme une place d'habitat au-dessus de son sol
 	local SPOT = Vector3.new(1.4, GROUND, -3.4) -- sa place au sol
 
-	test("01 île : poses continues pour les deux espèces, aux âges 1, 4, 7 et 10", function()
-		for _, species in { "Stonehorn", "Solarius" } do
+	test("01 île : poses continues pour chaque espèce à profil, aux âges 1, 4, 7 et 10", function()
+		for _, species in PROFILED do
 			for _, level in LEVELS do
 				local rig, model = prepare(species, level)
 				continuous(rig, 0, 52, function(t)
@@ -125,24 +127,36 @@ return function()
 		end
 	end)
 
-	test("03 Solarius sur l'île : vole puis se pose, pattes au sol", function()
-		local island = DragonProfiles.Solarius.island
-		for _, level in LEVELS do
-			local rig, model = prepare("Solarius", level)
-			DragonRig.Island(rig, BASE, SPOT, island.fly / 2)
-			local _, all = lows(rig)
-			assert(all > GROUND + 0.3, "ne décolle pas")
-			DragonRig.Island(rig, BASE, SPOT, island.fly + island.rest / 3)
-			local legs = lows(rig)
-			for group, y in legs do
-				assert(math.abs(y - GROUND) < 0.08, string.format("niv. %d : %s à %.3f du sol", level, group, y - GROUND))
+	test("03 espèces volantes sur l'île : volent puis se posent, pattes au sol, sans s'enfoncer", function()
+		for _, species in FLYERS do
+			local island = DragonProfiles[species].island
+			for _, level in LEVELS do
+				local rig, model = prepare(species, level)
+				DragonRig.Island(rig, BASE, SPOT, island.fly / 2)
+				local _, all = lows(rig)
+				assert(all > GROUND + 0.3, species .. " ne décolle pas")
+				DragonRig.Island(rig, BASE, SPOT, island.fly + 0.2)
+				local legs = lows(rig)
+				for group, y in legs do
+					assert(math.abs(y - GROUND) < 0.08, string.format("%s niv. %d : %s à %.3f du sol", species, level, group, y - GROUND))
+				end
+				-- posé, gestes compris, sur trois cycles (boîtes englobantes : un peu plus grandes que la pièce)
+				local period = island.fly + island.rest
+				for t = 0, period * 3, 1 / 20 do
+					if t % period >= island.fly then
+						DragonRig.Island(rig, BASE, SPOT, t)
+						_, all = lows(rig)
+						local depth = (GROUND - all) / rig.foot
+						assert(depth < 0.12, string.format("%s niv. %d, t=%.2f : %.2f hauteur de hanches sous le sol", species, level, t, depth))
+					end
+				end
+				model:Destroy()
 			end
-			model:Destroy()
 		end
 	end)
 
 	test("04 sanctuaire : passage continu entre vol et posé", function()
-		for _, species in { "Stonehorn", "Solarius" } do
+		for _, species in PROFILED do
 			local rig, model = prepare(species, 7)
 			continuous(rig, 0, 6, function(t)
 				rig.airWeight = if t == 0 then nil else rig.airWeight
@@ -173,7 +187,7 @@ return function()
 	end
 
 	test("05 combat : attaque, coup reçu et arrivée partent de la pose normale et y reviennent", function()
-		for _, species in { "Stonehorn", "Solarius" } do
+		for _, species in PROFILED do
 			local rig, model = prepare(species, 7)
 			for _, at in { 0.3, 6.4, 11.9 } do
 				battle(rig, at, {})
@@ -192,7 +206,7 @@ return function()
 	end)
 
 	test("06 combat : animations continues (attaque, coup, K.O., victoire)", function()
-		for _, species in { "Stonehorn", "Solarius" } do
+		for _, species in PROFILED do
 			local rig, model = prepare(species, 7)
 			local act = {}
 			for name, length in { attack = 0.45, hit = 0.45, faint = 0.7, enter = 0.5 } do
@@ -212,7 +226,7 @@ return function()
 		end
 	end)
 
-	test("07 combat : Stonehorn posé sur le socle ; K.O. sur le socle pour les deux", function()
+	test("07 combat : Stonehorn posé sur le socle ; K.O. sur le socle pour toutes les espèces à profil", function()
 		for _, level in LEVELS do
 			local rig, model = prepare("Stonehorn", level)
 			battle(rig, 1, {})
@@ -222,7 +236,7 @@ return function()
 			end
 			model:Destroy()
 		end
-		for _, species in { "Stonehorn", "Solarius" } do
+		for _, species in PROFILED do
 			for _, level in LEVELS do
 				local rig, model = prepare(species, level)
 				battle(rig, 1, { faint = 1 })
@@ -260,9 +274,9 @@ return function()
 		return g
 	end
 
-	test("08 espèce sans profil : animation commune inchangée (Emberwing)", function()
-		assert(DragonProfiles.Emberwing == nil, "Emberwing a maintenant un profil : choisir une autre espèce")
-		local rig, model = prepare("Emberwing", 7)
+	test("08 espèce sans profil : animation commune inchangée (Thornback)", function()
+		assert(DragonProfiles.Thornback == nil, "Thornback a maintenant un profil : choisir une autre espèce")
+		local rig, model = prepare("Thornback", 7)
 		assert(rig.profile == nil, "profil inattendu")
 		rig.phase = 1.234
 		local pivot = CFrame.new(3, GROUND, 4) * CFrame.Angles(0, 0.7, 0)
@@ -277,6 +291,44 @@ return function()
 				end
 			end
 		end
+		model:Destroy()
+	end)
+
+	test("09 habitat plein : les dragons qui volent se posent chacun leur tour", function()
+		local slots = require(Shared.BuildingBuilder).GroundSpots
+		for _, species in FLYERS do
+			local island = DragonProfiles[species].island
+			local period = island.fly + island.rest
+			local rigs = {}
+			for slot = 1, #slots do
+				local rig = prepare(species, 1)
+				rig.phase = slot -- sans effet sur le tour : seul le décalage compte
+				DragonRig.Stagger(rig, slot, 12.3)
+				assert(rig.offset, "pas de décalage pour la place " .. slot)
+				rigs[slot] = rig
+			end
+			local most = 0
+			for t = 0, period, 0.05 do
+				local down = 0
+				for slot, rig in rigs do
+					local c = (t + rig.offset) % period
+					-- vraiment posé (hors montée et descente)
+					if c >= island.fly then
+						down += 1
+						assert(slot ~= 4 or (t + rigs[1].offset) % period < island.fly or c - island.fly > island.rest - 2.5
+							or (t + rigs[1].offset) % period - island.fly > island.rest - 2.5, species .. " : places 1 et 4 posées ensemble")
+					end
+				end
+				most = math.max(most, down)
+			end
+			assert(most <= 4, string.format("%s : %d dragons posés en même temps", species, most))
+			for _, rig in rigs do
+				rig.parts[1].Parent:Destroy()
+			end
+		end
+		local rig, model = prepare("Stonehorn", 1)
+		DragonRig.Stagger(rig, 1, 5)
+		assert(rig.offset == nil, "Stonehorn ne vole pas : aucun décalage")
 		model:Destroy()
 	end)
 

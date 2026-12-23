@@ -12,11 +12,14 @@ local DragonRig = {}
 
 -- Canaux d'une pose de profil (voir DragonProfiles)
 local CHANNELS = {
-	"lift", "pitch", "roll", "headP", "headY", "headR", "wing", "legFL", "legFR", "legBL", "legBR",
+	"lift", "pitch", "roll", "headP", "headY", "headR", "wing", "fold", "legFL", "legFR", "legBL", "legBR",
 	"follow", "spread", "tail1P", "tail1Y", "tail2P", "tail2Y", "root", "rootPitch", "rootRoll",
 }
 local BLEND_SPEED = 4 -- passage posé ↔ en l'air : environ 1/4 s
 local WIN_BLEND = 0.4 -- s pour entrer dans la pose de victoire
+-- Dans un habitat, les dragons qui volent se posent chacun leur tour : part du cycle ajoutée selon la place
+-- (GroundSpots). Les places 1 et 2 sont côte à côte, 3 devant, 4 et 5 côte à côte.
+local STAGGER = { 0, 0.05, 1 / 3, 2 / 3, 2 / 3 + 0.05 }
 local FLY_FORWARD = 2 -- studs entre la place au sol et le centre de la boucle de vol, vers l'avant
 
 export type Pose = { [string]: number }
@@ -27,6 +30,7 @@ export type Rig = {
 	groups: { string },
 	hinges: { [string]: Vector3 },
 	phase: number,
+	offset: number?, -- décalage du cycle sur l'île (voir Stagger)
 	-- tampons réutilisés à chaque image (pas d'allocation par dragon et par image)
 	poses: { [string]: CFrame },
 	cframes: { CFrame },
@@ -62,6 +66,7 @@ function DragonRig.Prepare(model: Model): Rig?
 		groups = {},
 		hinges = {},
 		phase = math.random() * math.pi * 2,
+		offset = nil,
 		poses = {},
 		cframes = {},
 		profile = nil,
@@ -168,8 +173,8 @@ local function apply(rig: Rig, pivot: CFrame, t: number, p: Pose)
 	local wing = math.min(p.wing, 0.75)
 	g.Body = body
 	g.Head = body * around(h.Head, CFrame.Angles(p.headP, p.headY, p.headR))
-	g.WingL = body * around(h.WingL, CFrame.Angles(0, 0, -wing))
-	g.WingR = body * around(h.WingR, CFrame.Angles(0, 0, wing))
+	g.WingL = body * around(h.WingL, CFrame.Angles(0, p.fold, 0) * CFrame.Angles(0, 0, -wing))
+	g.WingR = body * around(h.WingR, CFrame.Angles(0, -p.fold, 0) * CFrame.Angles(0, 0, wing))
 	local follow = math.clamp(p.follow, 0, 1)
 	g.LegFL = leg(rig, "LegFL", legs, p.legFL, -p.spread, follow)
 	g.LegFR = leg(rig, "LegFR", legs, p.legFR, p.spread, follow)
@@ -188,13 +193,22 @@ local function apply(rig: Rig, pivot: CFrame, t: number, p: Pose)
 	workspace:BulkMoveTo(rig.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
+-- Décale le cycle d'un dragon qui vole selon sa place dans l'habitat. seed : le même nombre pour tous
+-- les dragons de l'habitat, différent d'un habitat à l'autre.
+function DragonRig.Stagger(rig: Rig, slot: number, seed: number)
+	local cycle = rig.profile and rig.profile.flies and rig.profile.island
+	if cycle and STAGGER[slot] then
+		rig.offset = seed + STAGGER[slot] * (cycle.fly + cycle.rest)
+	end
+end
+
 -- Île (espèces à profil) : calcule la place du dragon à l'instant t, le pose et renvoie son pivot.
 -- base : place donnée par le serveur (orientation et hauteur de vol) ; ground : place au sol.
 -- Posé : pattes sur le sol. En vol : boucle au-dessus de la place au sol, un peu en avant, à l'écart
 -- des décors du fond ; elle part du sol et y revient.
 function DragonRig.Island(rig: Rig, base: CFrame, ground: Vector3, t: number): CFrame
 	local profile = rig.profile
-	t += rig.phase * 4
+	t += rig.offset or rig.phase * 4
 	local air, a, speed = 0, 0, 0
 	local cycle = profile.flies and profile.island
 	if cycle then
@@ -213,6 +227,13 @@ function DragonRig.Island(rig: Rig, base: CFrame, ground: Vector3, t: number): C
 	local height = floor + (high - floor) * air
 	local x, z = ground.X, ground.Z
 	if cycle and air > 0 then
+		if cycle.spread then
+			-- en vol, chacun rejoint la colonne d'air de sa place, plus écartée que sa place au sol
+			local side = base:PointToObjectSpace(ground).X
+			local shift = base:VectorToWorldSpace(Vector3.new(-side * air, 0, 0))
+			x += shift.X
+			z += shift.Z
+		end
 		local loop = base:VectorToWorldSpace(Vector3.new((1 - math.cos(a)) * cycle.radius, 0, -math.sin(a) * cycle.radius - FLY_FORWARD * air))
 		x += loop.X
 		z += loop.Z
