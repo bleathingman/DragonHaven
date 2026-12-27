@@ -2,7 +2,9 @@
 -- et liste des joueurs du serveur. Le voyage est décidé et fait par le serveur (VisitService) ;
 -- ici, seulement l'affichage, le fondu et la caméra.
 local Players = game:GetService("Players")
+local SocialService = game:GetService("SocialService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local UI = require(script.Parent:WaitForChild("UI"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
@@ -12,7 +14,7 @@ local VisitView = {}
 
 local C, D = UI.C, UI.D
 local new, label, corner, outline = UI.new, UI.label, UI.corner, UI.outline
-local MUTED = Color3.fromRGB(190, 195, 225)
+local MUTED = C.muted
 local LEFT = Enum.TextXAlignment.Left
 local HEADER = Color3.fromRGB(45, 160, 215)
 
@@ -21,6 +23,8 @@ local kit
 local travelling = false
 local friends = {} -- userId -> true / false (absent : pas encore demandé)
 local listMarker = nil -- présent tant que la liste est affichée
+local canInvite = nil -- ce compte et cet appareil peuvent-ils inviter ? nil : pas encore de réponse
+local asking = false
 
 ----------------------------------------------------------------------
 -- Voyage
@@ -85,7 +89,7 @@ local function travel(action, userId)
 			task.wait()
 		end
 		faceIsland()
-		Sfx.Play("twinkle", 1)
+		Sfx.Play("travel")
 	end
 	reveal()
 	travelling = false
@@ -132,9 +136,60 @@ local function checkFriend(other)
 	end)
 end
 
+-- Droit d'inviter : Roblox le décide selon le joueur et l'appareil. Un échec est redemandé à la prochaine ouverture.
+local function checkInvite()
+	if canInvite ~= nil or asking then
+		return
+	end
+	asking = true
+	task.spawn(function()
+		local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+		asking = false
+		if ok then
+			canInvite = can == true
+			if canInvite then
+				refresh()
+			end
+		end
+	end)
+end
+
+-- Fenêtre d'invitation de Roblox : c'est elle qui montre les amis et envoie les messages
+local function invite()
+	local ok, err = pcall(SocialService.PromptGameInvite, SocialService, player)
+	if not ok then
+		warn("[DragonHaven] Invitation :", err)
+	end
+end
+
 local function playerRow(other)
 	local isMe = other == player
 	local here = player:GetAttribute("DH_Island") == other.UserId
+	local function go()
+		if isMe then
+			travel("goHome")
+		else
+			travel("visit", other.UserId)
+		end
+	end
+	local function openProfile()
+		ProfileView.Open(other, { text = "Islands", onClick = VisitView.Open })
+	end
+	if kit.layout().stacked then
+		kit.card({
+			title = other.DisplayName .. (friends[other.UserId] and " 💙" or ""),
+			subtitle = string.format("⭐ Level %d  ·  🐉 %d", stat(other, "Level"), stat(other, "Dragons")),
+			selected = here,
+			badge = function(row, size, position)
+				ProfileView.Avatar(row, other.UserId, size, position)
+			end,
+			buttons = {
+				{ text = here and "Here" or (isMe and "🏠 Home" or "Visit"), color = isMe and C.green or C.blue, enabled = not here, onClick = go },
+				{ text = "👤 Profile", color = C.orange, onClick = openProfile },
+			},
+		}, UI.makeButton)
+		return
+	end
 	local row = new("Frame", { Size = UDim2.new(1, 0, 0, 84), BackgroundColor3 = D.tile, LayoutOrder = kit.nextOrder(), Parent = kit.content },
 		{ corner(16), outline(here and 4 or 3, here and D.gold or D.edge) })
 	ProfileView.Avatar(row, other.UserId, 64, UDim2.new(0, 10, 0.5, 0), Vector2.new(0, 0.5))
@@ -150,29 +205,25 @@ local function playerRow(other)
 	local button = UI.makeButton(row, {
 		text = here and "Here" or (isMe and "🏠 Home" or "Visit"), color = isMe and C.green or C.blue, enabled = not here,
 		size = UDim2.fromOffset(116, 50), textSize = 20,
-		onClick = function()
-			if isMe then
-				travel("goHome")
-			else
-				travel("visit", other.UserId)
-			end
-		end,
+		onClick = go,
 	})
 	button.AnchorPoint = Vector2.new(1, 0.5)
 	button.Position = UDim2.new(1, -12, 0.5, 0)
 	local profile = UI.makeButton(row, {
 		text = "👤", color = C.orange, size = UDim2.fromOffset(52, 50), textSize = 24,
-		onClick = function()
-			ProfileView.Open(other, { text = "Islands", onClick = VisitView.Open })
-		end,
+		onClick = openProfile,
 	})
 	profile.AnchorPoint = Vector2.new(1, 0.5)
 	profile.Position = UDim2.new(1, -136, 0.5, 0)
 end
 
 local function render()
-	listMarker = new("Folder", { Parent = kit.content })
+	-- repère qui disparaît avec la liste (MenuKit.clear ne retire que les éléments d'interface ; caché, il ne prend pas de place)
+	listMarker = new("Frame", { Size = UDim2.fromOffset(0, 0), Visible = false, Parent = kit.content })
 	kit.hint("Walk around other players' islands and see their dragons.")
+	if canInvite then
+		kit.addButtons({ { text = "💌 Invite friends", color = C.green, onClick = invite } })
+	end
 	playerRow(player)
 	local others = {}
 	for _, other in ipairs(Players:GetPlayers()) do
@@ -203,6 +254,7 @@ local function render()
 end
 
 function VisitView.Open()
+	checkInvite()
 	kit.openView("🧭 Visit Islands", HEADER, function()
 		render()
 	end)
@@ -252,10 +304,20 @@ local function buildBar(bar)
 		home.Visible = island ~= player.UserId
 		-- à l'étroit chez les autres : le bouton Visit se réduit à son icône
 		visitText.Text = away and "🧭" or "🧭 Visit"
-		visit.Size = UDim2.fromOffset(away and 50 or 110, 42)
+		-- téléphone (Compact) : boutons hauts comme un doigt et nom d'île raccourci
+		local compact = bar:GetAttribute("Compact") == true
+		local height = kit.tall(42)
+		visit.Size = UDim2.fromOffset(away and 50 or 110, height)
+		place.Size = UDim2.fromOffset(compact and 100 or 156, height)
+		home.Size = UDim2.fromOffset(compact and 98 or 110, height)
+		placeText.TextSize = compact and 14 or 17
 		refresh()
 	end
 	player:GetAttributeChangedSignal("DH_Island"):Connect(update)
+	bar:GetAttributeChangedSignal("Compact"):Connect(update)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+		task.defer(update)
+	end)
 	update()
 end
 

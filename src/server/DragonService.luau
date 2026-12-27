@@ -9,12 +9,17 @@ local Progression = require(script.Parent:WaitForChild("Progression"))
 local BuildingService = require(script.Parent:WaitForChild("BuildingService"))
 local QuestService = require(script.Parent:WaitForChild("QuestService"))
 local InventoryService = require(script.Parent:WaitForChild("InventoryService"))
+local Timeout = require(script.Parent:WaitForChild("LeaderboardTimeout"))
 
 local DragonService = {}
 local Actions = {}
 DragonService.Actions = Actions
 
 local rng = Random.new()
+-- tirage d'un croisement, dans [0, 1) ; remplacé par les tests
+DragonService.Roll = function()
+	return rng:NextNumber()
+end
 local settle = BuildingService.Settle
 
 -- Seuls les dragons concernés sont reconstruits, pas le bâtiment
@@ -35,19 +40,28 @@ local function registerBook(data, species, via, t)
 	return true
 end
 
+local FILTER_LIMIT = 10 -- s : passé ce délai, le filtre est tenu pour en panne
+
+-- remplacées par les tests
+DragonService.FilterDeps = {
+	clock = os.clock,
+	wait = task.wait,
+	spawn = task.spawn,
+	filter = function(text, userId)
+		return TextService:FilterStringAsync(text, userId):GetNonChatStringForBroadcastAsync()
+	end,
+}
+
 -- Filtre un texte écrit par un joueur pour l'afficher à tous (surnoms visibles au-dessus des dragons).
--- Renvoie nil si le filtrage échoue : dans ce cas on n'affiche rien.
+-- Renvoie nil si le filtrage échoue ou ne répond pas à temps : dans ce cas on n'affiche rien.
 function DragonService.FilterForBroadcast(text, userId)
-	local ok, result = pcall(function()
-		return TextService:FilterStringAsync(text, userId)
+	local deps = DragonService.FilterDeps
+	local ok, filtered = pcall(Timeout, deps, function()
+		return deps.filter(text, userId)
+	end, function()
+		return FILTER_LIMIT
 	end)
-	if not ok then
-		return nil
-	end
-	local ok2, filtered = pcall(function()
-		return result:GetNonChatStringForBroadcastAsync()
-	end)
-	return ok2 and filtered or nil
+	return ok and filtered or nil
 end
 
 -- Ajoute un œuf à la couveuse, avec un identifiant stable (le client désigne l'œuf par cet identifiant)
@@ -90,7 +104,7 @@ function Actions.sellEgg(player, prof, t, eggId)
 	end
 	for i, egg in ipairs(data.eggs) do
 		if egg.id == eggId then
-			local value = Config.EggSellValue(egg.species)
+			local value = Config.EggSellValue(egg.species, egg.source)
 			table.remove(data.eggs, i)
 			data.gold += value
 			PlotService.RenderHatchery(player, data, t)
@@ -134,7 +148,8 @@ function Actions.placeEgg(player, prof, t, eggId, habitatId)
 	data.dragons[id] = { species = egg.species, level = 1, habitat = habitatId, source = source, born = t }
 	table.remove(data.eggs, index)
 	local discovered = registerBook(data, egg.species, source, t)
-	Progression.AddXp(player, data, def.xp)
+	-- espèce déjà connue : moitié de l'XP, arrondie en dessous
+	Progression.AddXp(player, data, discovered and def.xp or def.xp // 2)
 	QuestService.Track(player, data, "hatched")
 	renderHabitat(player, data, habitatId, t)
 	PlotService.RenderHatchery(player, data, t)
@@ -193,6 +208,13 @@ function Actions.sellDragon(player, prof, t, dragonId)
 	local dragon = data.dragons[dragonId]
 	if not dragon then
 		return false
+	end
+	if Config.BreedingParents(data)[dragonId] then
+		return false, "This dragon is breeding. You can release it after collecting the egg."
+	end
+	-- sans dragon, ni or, ni combat : un joueur sans le prix d'un œuf resterait bloqué pour toujours
+	if next(data.dragons, next(data.dragons)) == nil then
+		return false, "You can't release your last dragon."
 	end
 	settle(data, dragon.habitat, t)
 	local value = Config.SellValue(dragon)
@@ -302,8 +324,8 @@ function Actions.breed(player, prof, t, idA, idB)
 	if not InventoryService.PayValue(data, Config.BreedFoodCost) then
 		return false, "Breeding costs " .. Config.BreedFoodCost .. " 🍖 of food."
 	end
-	local odds = Config.BreedOdds(a.species, b.species)
-	local roll, acc = rng:NextNumber(), 0
+	local odds, prismora = Config.BreedOdds(a.species, b.species)
+	local roll, acc = DragonService.Roll(), 0
 	local result = odds[#odds].species
 	for _, o in ipairs(odds) do
 		acc += o.chance
@@ -312,10 +334,19 @@ function Actions.breed(player, prof, t, idA, idB)
 			break
 		end
 	end
+	-- recette de Prismora : certaine au dernier essai ; le compteur est tenu dès le lancement, il n'y a
+	-- pas d'annulation
+	if prismora then
+		if data.prismoraTries >= Config.PrismoraGuarantee - 1 then
+			result = "Prismora"
+		end
+		data.prismoraTries = if result == "Prismora" then 0 else data.prismoraTries + 1
+	end
+	local duration = Config.BreedFixedTime(odds) or Config.Dragons[result].breedTime
 	-- parents gardés pour l'historique et la plateforme (le client les voit ; seul le résultat reste caché).
 	-- idA / idB : dragons absents de leur habitat pendant le croisement (Config.BreedingParents)
 	data.breeding = {
-		species = result, startedAt = t, readyAt = t + Config.Dragons[result].breedTime,
+		species = result, startedAt = t, readyAt = t + duration,
 		a = a.species, b = b.species, idA = idA, idB = idB, levelA = a.level, levelB = b.level,
 	}
 	Progression.AddXp(player, data, 10)

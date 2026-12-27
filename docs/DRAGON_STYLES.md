@@ -1,10 +1,10 @@
 # Styles des dragons
 
-**Statut** : la passe S7, plus lisse et plus propre, est en jeu pour quatre dragons : Emberwing, Solarius, Stonehorn et Aquafin. Leurs anciens modèles sont dans `ServerStorage.DH_Backup`. Restent 13 espèces.
+**Statut** : la passe S7, plus lisse et plus propre, est en jeu pour Stonehorn et Aquafin. Leurs anciens modèles sont dans `ServerStorage.DH_Backup`. La série S8 est **en jeu depuis le 2026-12-27** : Thornback, Voltwing et Frostbite refaits, et de nouvelles ailes pour Emberwing et Solarius (modèles précédents : `DH_Backup.<Espèce>_avant_S8`). Restent ensuite dix espèces.
 
 **La demande** : un style par espèce, dans le langage des jeux de collection de dragons sur mobile. On reprend le genre (caractère, rondeurs, couleurs vives), jamais une créature, une pose ou un nom.
 
-Planche avant / après : [DragonStyles_S7_sheet.png](../assets/models/DragonStyles_S7_sheet.png)
+Planches avant / après : [DragonStyles_S7_sheet.png](../assets/models/DragonStyles_S7_sheet.png), [DragonStyles_S8_sheet.png](../assets/models/DragonStyles_S8_sheet.png). Ailes ouvertes, rangées et en vol : [DragonWings_S8_sheet.png](../assets/models/DragonWings_S8_sheet.png).
 
 ## Ce qui reste commun
 
@@ -26,10 +26,10 @@ Planche avant / après : [DragonStyles_S7_sheet.png](../assets/models/DragonStyl
 |---|---|---|---|---|
 | **Emberwing** (S7) | Feu | garnement malin | petit quadrupède campé sur ses quatre pattes | crinière de braises |
 | **Aquafin** (S7) | Eau | rêveur, doux | otarie, deux palettes, sans pattes arrière | grandes nageoires à ocelle |
-| Thornback | Nature | timide, boudeur | boule basse sur pattes courtes | capuchon de grandes feuilles |
+| **Thornback** (S8 en jeu) | Nature | ancien, calme, défensif | bas et large, pattes en troncs | ramure de bois et plaques d'écorce |
 | **Stonehorn** (S7) | Terre | bourru, menton haut | colosse aux bras puissants, sans ailes | dalles de roche qui se chevauchent |
-| Voltwing | Électrique | surexcité | vouivre, deux pattes | ailes en éclair |
-| Frostbite | Glace | hautain, douillet | gros félin des neiges | collerette de fourrure |
+| **Voltwing** (S8 en jeu) | Électrique | nerveux, rapide, sûr de lui | athlète élancé, long cou en S | cornes brisées en éclair |
+| **Frostbite** (S8 en jeu) | Glace | puissant, calme, un peu hautain | avant-train massif, haut garrot | couronne de cristaux couchés |
 | Skydancer | Vent | insouciant | serpent sans pattes | deux moustaches de vent |
 | **Solarius** (S7) | Lumière | fier, généreux | quadrupède potelé au poitrail rond | cornes en anneau de soleil |
 | Nightfang | Ombre | farceur | quadrupède voûté | oreilles immenses |
@@ -61,12 +61,12 @@ Planche avant / après : [DragonStyles_S7_sheet.png](../assets/models/DragonStyl
 - **À éviter** : des nageoires à plat. Le livre les voit par la tranche ; elles sont donc inclinées.
 - **Voisins** : Lilyfin est rond et végétal, Mirescale mat et rampant.
 
-### Thornback (Nature) : « artichaut »
-- **Corps** : boule basse et large, pattes courtes à moitié cachées.
-- **Tête** : petite, rentrée sous un capuchon de feuilles ; museau court.
-- **Ailes** : deux petites feuilles rigides, repliées comme des élytres.
-- **Surface** : corps lisse, cinq ou six très grandes feuilles charnues sur la tête et le dos, une fleur sur la nuque.
-- **Palette** : vert franc, vert tendre, épines crème, fleur rose ; yeux violets.
+### Thornback (Nature) : « le vieux gardien de la forêt », S8 en jeu
+- **Corps** : bas et large, pattes en troncs, tête portée en avant.
+- **Tête** : museau large et lourd, mâchoire de bois, barbe de racines, épines aux coins de la mâchoire, pas de crocs.
+- **Signature** : une ramure de bois, une collerette de grandes feuilles et des plaques d'écorce qui se recouvrent comme des tuiles ; de grosses racines descendent du cou jusqu'aux griffes.
+- **Ailes** : courtes, larges et arrondies, trois doigts à branches, membrane en feuille nervurée.
+- **Palette** : vert mousse, bois tendre au ventre, écorce, bois clair, jeunes pousses vert vif ; yeux ambre.
 - **Voisins** : Mossboulder est minéral et lisse, Cinderbloom haut sur pattes.
 
 ### Stonehorn (Terre) : « le gardien des collines », S7 faite
@@ -78,20 +78,20 @@ Planche avant / après : [DragonStyles_S7_sheet.png](../assets/models/DragonStyl
 - **À éviter** : cornes vers les côtés (elles font taureau), corps orange, museau long et plat (il fait crocodile).
 - **Voisins** : Magmor est noir et rouge, à cratère ; Mossboulder est vert, en dôme et endormi.
 
-### Voltwing (Électrique) : « éclair »
-- **Corps** : vouivre fine à deux pattes, penchée en avant comme un sprinteur.
-- **Tête** : étroite, en flèche, crête de trois antennes.
-- **Ailes** : courtes et épaisses, chacune en forme d'éclair.
-- **Surface** : lisse et ronde, un seul trait jaune continu du museau à la queue.
-- **Palette** : noir bleuté, jaune électrique, touches de cuivre ; yeux cyan.
-- **Voisins** : Nightfang est mat et déchiré ; Solarius est blanc et or, à quatre pattes.
+### Voltwing (Électrique) : « l'arc vif », S8 en jeu
+- **Corps** : athlète élancé, poitrail profond, taille fine, hautes pattes, long cou en S.
+- **Tête** : museau de dragon classique, long et fin à bout arrondi (demande de l'utilisateur), narines en relief, lèvre qui remonte vers la joue, petites dents discrètes.
+- **Signature** : deux paires de cornes brisées en éclair, une selle indigo à dents de foudre, une queue en fourche à trois pointes qui garde une perle de courant.
+- **Ailes** : longues et étroites, quatre doigts fins, membrane indigo à ourlet d'or.
+- **Palette** : jaune or, indigo, crème au ventre, petites perles lumineuses ; yeux cyan.
+- **Voisins** : Nightfang est mat et déchiré ; Solarius est blanc et or, potelé.
 
-### Frostbite (Glace) : « félin des neiges »
-- **Corps** : quadrupède souple, grosses pattes, épaules fortes, longue queue touffue.
-- **Tête** : courte et large, collerette de fourrure, deux crocs de glace.
-- **Ailes** : trois gros éclats de glace arrondis par aile.
-- **Surface** : lisse, fourrure en quelques grosses mèches gonflées.
-- **Palette** : blanc neige, bleu glacier, ombres lavande ; yeux orangés.
+### Frostbite (Glace) : « le seigneur des névés », S8 en jeu
+- **Corps** : avant-train massif, haut garrot, croupe plus basse, grosses pattes à manchettes de givre.
+- **Tête** : mâchoire anguleuse, menton de cristal et stalactites, pas de crocs.
+- **Signature** : une couronne de cristaux couchés, des couches de givre à pans coupés qui se chevauchent, une queue en gerbe de cristaux.
+- **Ailes** : trois doigts épais à facettes, membrane givrée en dégradé, bord à grandes pointes.
+- **Palette** : bleu glacier, bleu nuit, givre blanc, cristal turquoise ; yeux bleus.
 - **Voisins** : Prismora est haute sur pattes et multicolore.
 
 ### Skydancer (Vent) : « ruban »
@@ -215,8 +215,13 @@ Le jeu anime une tête, deux ailes, jusqu'à quatre pattes et deux segments de q
 | `Solarius_S7.fbx` | 25 886 | 40 | 16,5 studs |
 | `Stonehorn_S7.fbx` | 25 495 | 39 | sans ailes |
 | `Aquafin_S7.fbx` | 24 597 | 34 | 16,5 studs |
+| `Emberwing_S8.fbx` (ailes refaites) | 25 174 | 44 | 15,3 studs |
+| `Solarius_S8.fbx` (ailes refaites) | 25 824 | 44 | 15,2 studs |
+| `Thornback_S8.fbx` | 23 587 | 51 | 14,6 studs |
+| `Voltwing_S8.fbx` | 24 048 | 51 | 16,0 studs |
+| `Frostbite_S8.fbx` | 19 517 | 56 | 16,4 studs |
 
-Repère : l'Emberwing V4 adulte fait 17,3 studs.
+Repère : l'Emberwing V4 adulte fait 17,3 studs. Les S8 sont dans le jeu (écart à l'import : 0,0008 stud au plus) : corps d'Emberwing et de Solarius identiques aux S7, seules les ailes changent.
 
 - Les groupes de pièces (Body, Head, WingL...) ne changent pas. Les articulations de Stonehorn, Solarius et Aquafin sont exactement celles des S5. Celles d'Emberwing ont bougé par rapport à sa S5, car sa pose a changé.
 - Les ailes adultes levées de 0,75 radian ne se croisent pas (calculé sur les trois dragons ailés).
@@ -232,5 +237,7 @@ Repère : l'Emberwing V4 adulte fait 17,3 studs.
 
 Après un nouvel export, relancer `tools/studio/make_setup_dragons_s7.py` pour mettre à jour les données du script.
 
+**Série S8** (importée le 2026-12-27) : mêmes étapes avec les cinq fichiers `_S8.fbx` et [setup_dragons_s8.luau](../tools/studio/setup_dragons_s8.luau), généré par `tools/studio/make_setup_dragons.py`. Leurs ailes arrivent à plat : le script les met en pose ouverte. Les profils d'animation des cinq sont déjà dans `DragonProfiles` ; ils ne s'activent que si le modèle a l'articulation `WingR2`.
+
 ## Reste à faire
-1. Les 13 autres espèces : modèle S7, puis profil d'animation dans `src/shared/DragonProfiles.luau` (Stonehorn, Solarius, Emberwing et Aquafin ont le leur).
+1. Les dix autres espèces (Skydancer, Nightfang, Arcanis, Vaporis, Magmor, Cinderbloom, Mirescale, Lilyfin, Mossboulder, Prismora) : les fiches ci-dessus sont des directions, pas des dessins définitifs. Par lots de trois, ailes au standard de [DRAGON_WINGS.md](DRAGON_WINGS.md), planche et accord de l'utilisateur avant chaque import, puis profil d'animation dans `src/shared/DragonProfiles.luau` (Stonehorn, Solarius, Emberwing et Aquafin ont le leur).

@@ -12,7 +12,7 @@ local SanctuaryView = {}
 
 local C, D = UI.C, UI.D
 local new, label, corner, outline = UI.new, UI.label, UI.corner, UI.outline
-local TEXT, MUTED = C.white, Color3.fromRGB(190, 195, 225)
+local TEXT, MUTED = C.white, C.muted
 local LOCKED = Color3.fromRGB(34, 36, 58)
 local PAD_COLORS = { Color3.fromRGB(90, 200, 255), Color3.fromRGB(255, 120, 190) } -- comme les socles du bâtiment
 
@@ -55,30 +55,40 @@ end
 
 -- Emplacement d'un parent sur l'autel : vide, ou dragon avec toutes ses infos
 local function slot(card, i, spec)
+	local compact = kit.layout().compact
+	local edge = compact and 4 or 10
 	local frame = new("Frame", {
 		AnchorPoint = Vector2.new(i - 1, 0),
-		Position = UDim2.new(i - 1, i == 1 and 10 or -10, 0, 10),
-		Size = UDim2.new(0.5, -50, 1, -20),
+		Position = UDim2.new(i - 1, i == 1 and edge or -edge, 0, edge),
+		Size = UDim2.new(0.5, compact and -7 or -50, 1, -2 * edge),
 		BackgroundColor3 = LOCKED,
 		Parent = card,
 	}, { corner(16), outline(4, spec and PAD_COLORS[i] or PAD_COLORS[i]:Lerp(D.edge, 0.6)) })
 	if not spec then
-		label({ Position = UDim2.new(0, 0, 0, 40), Size = UDim2.new(1, 0, 0, 60), Text = "+", Font = UI.TITLE_FONT, TextSize = 58,
+		label({ Position = UDim2.new(0, 0, 0, compact and 16 or 40), Size = UDim2.new(1, 0, 0, 60), Text = "+", Font = UI.TITLE_FONT, TextSize = 58,
 			TextColor3 = PAD_COLORS[i], Stroke = 3, Parent = frame })
-		line(frame, 112, 26, "Parent " .. i, 20, TEXT, 2)
-		line(frame, 138, 22, "Choose below", 15, MUTED)
+		line(frame, compact and 80 or 112, 26, "Parent " .. i, compact and 17 or 20, TEXT, 2)
+		line(frame, compact and 104 or 138, 22, "Choose below", compact and 14 or 15, MUTED)
 		return
 	end
 	backdrop(frame, spec.species, 16)
-	local holder = new("Frame", { Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -16, 0, 112), BackgroundTransparency = 1, Parent = frame })
+	-- téléphone : aperçu réduit à la place que laissent les trois lignes de texte
+	local holder = new("Frame", { Position = UDim2.fromOffset(8, 4), Size = compact and UDim2.new(1, -16, 1, -64) or UDim2.new(1, -16, 0, 112),
+		BackgroundTransparency = 1, Parent = frame })
 	UI.viewport(holder, kit.dragonModel(spec.species, spec.level)())
 	local info, rarityColor, growth = dragonInfo(spec.species, spec.level)
-	line(frame, 116, 24, spec.name, 19, TEXT, 2)
-	line(frame, 140, 20, info, 15, rarityColor, 2)
-	line(frame, 160, 20, growth, 15, TEXT, 2)
+	if compact then
+		for j, row in ipairs({ { spec.name, 15, TEXT }, { info, 13, rarityColor }, { growth, 13, TEXT } }) do
+			line(frame, 0, 20, row[1], row[2], row[3], 2).Position = UDim2.new(0, 5, 1, -62 + (j - 1) * 20)
+		end
+	else
+		line(frame, 116, 24, spec.name, 19, TEXT, 2)
+		line(frame, 140, 20, info, 15, rarityColor, 2)
+		line(frame, 160, 20, growth, 15, TEXT, 2)
+	end
 	if spec.onRemove then
 		local x = new("TextButton", {
-			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(38, 38),
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, 4), Size = UDim2.fromOffset(kit.tall(38), kit.tall(38)),
 			BackgroundColor3 = C.red, Text = "X", Font = UI.TITLE_FONT, TextSize = 20, TextColor3 = C.white, ZIndex = 4, Parent = frame,
 		}, { corner(12), outline(3, D.edge) })
 		UI.bounce(x)
@@ -86,21 +96,29 @@ local function slot(card, i, spec)
 	end
 end
 
--- Autel : les deux parents et, au milieu, un cœur (choix) ou l'œuf mystère (croisement en cours)
-local function altar(a, b, middle)
+-- Autel : les deux parents et, au milieu, un cœur (choix) ou l'œuf mystère (croisement en cours).
+-- Téléphone en paysage : dans la colonne de gauche, au-dessus de la place laissée au bouton (footer)
+local function altar(a, b, middle, footer)
+	local L = kit.layout()
+	local parent, size = kit.content, UDim2.new(1, 0, 0, 206)
+	if L.split then
+		parent = kit.useSide(math.floor(L.contentW * 0.46))
+		size = UDim2.new(1, -4, 1, footer and -58 or -4)
+	end
 	local card = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 206), BackgroundColor3 = C.white, LayoutOrder = kit.nextOrder(), Parent = kit.content,
+		Size = size, BackgroundColor3 = C.white, LayoutOrder = L.split and 0 or kit.nextOrder(), Parent = parent,
 	}, { corner(18), outline(3, D.edge), UI.gradient(Color3.fromRGB(96, 64, 168), Color3.fromRGB(52, 36, 104)) })
 	slot(card, 1, a)
 	slot(card, 2, b)
+	local round = L.compact and 40 or 74
 	local centre = new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(74, 74),
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, L.compact and 0.3 or 0.5), Size = UDim2.fromOffset(round, round),
 		BackgroundColor3 = D.panel, ZIndex = 3, Parent = card,
 	}, { corner(37), outline(4, (a and b) and D.gold or D.edge) })
 	if middle then
 		UI.viewport(centre, middle()).ZIndex = 4
 	else
-		label({ Size = UDim2.fromScale(1, 1), Text = "💞", TextSize = 38, TextTransparency = (a and b) and 0 or 0.4, ZIndex = 4, Parent = centre })
+		label({ Size = UDim2.fromScale(1, 1), Text = "💞", TextSize = L.compact and 22 or 38, TextTransparency = (a and b) and 0 or 0.4, ZIndex = 4, Parent = centre })
 	end
 	return card
 end
@@ -166,7 +184,7 @@ local function progressView(state, br)
 	if a and b then
 		altar(a, b, kit.eggModel(nil))
 	else
-		kit.addPreview(190, kit.eggModel(nil)(), C.purple)
+		kit.showcase(190, kit.eggModel(nil)(), C.purple)
 	end
 
 	local ready = br.readyAt <= kit.now()
@@ -197,8 +215,11 @@ local function progressView(state, br)
 		return "⏱ " .. Config.FormatTime(left) .. (done and string.format("  ·  %d%%", math.floor(done * 100)) or "")
 	end)
 
+	local full = #state.eggs >= Config.HatcheryCapacityFor(state)
+	if not (ready and full) then -- sinon le message ci-dessous le dit déjà
+		kit.homeNotice({ kind = "breeding" })
+	end
 	if ready then
-		local full = #state.eggs >= Config.HatcheryCapacityFor(state)
 		kit.addButtons({ {
 			text = full and "Hatchery full" or "🥚 Collect the egg", color = C.green, enabled = not full, onClick = collect,
 		} })
@@ -211,11 +232,16 @@ local function progressView(state, br)
 		local holder = kit.addButtons({ {
 			text = "💎", color = kit.gemColor,
 			onClick = function()
-				if not busy then
-					busy = true
-					kit.act("skipBreed")
-					busy = false
-				end
+				kit.confirmGems("Finish breeding now?", function()
+					local left = br.readyAt - kit.now()
+					return left > 0 and Config.SkipCost(left) or nil
+				end, function()
+					if not busy then
+						busy = true
+						kit.act("skipBreed")
+						busy = false
+					end
+				end)
 			end,
 		} })
 		local text = holder:FindFirstChildWhichIsA("TextLabel", true)
@@ -267,9 +293,10 @@ local function start(a, b)
 end
 
 local function offspring(speciesA, speciesB)
-	local odds = Config.BreedOdds(speciesA, speciesB)
+	local odds, prismora = Config.BreedOdds(speciesA, speciesB)
 	kit.sectionTitle("Possible Offspring", 210)
-	local cells = grid(math.min(3, #odds), 74)
+	local layout = kit.layout()
+	local cells = grid(math.min(layout.split and 2 or (layout.compact and 1 or 3), #odds), 74)
 	local shortest, longest = math.huge, 0
 	for i, o in ipairs(odds) do
 		local def = Config.Dragons[o.species]
@@ -281,12 +308,16 @@ local function offspring(speciesA, speciesB)
 		backdrop(holder, o.species, 12)
 		UI.viewport(holder, kit.eggModel(o.species)())
 		for j, row in ipairs({ { def.name, 16, TEXT }, { Config.ElementEmojis(o.species) .. " " .. rarity.name, 13, rarity.color },
-			{ (pct < 1 and string.format("%.1f", pct) or tostring(math.floor(pct + 0.5))) .. "%", 17, D.gold } }) do
+			{ math.floor(pct * 10 + 0.5) / 10 .. "%", 17, D.gold } }) do
 			label({ Position = UDim2.fromOffset(58, 7 + (j - 1) * 20), Size = UDim2.new(1, -62, 0, 20), Text = row[1], TextSize = row[2], TextColor3 = row[3],
 				TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Stroke = 2, Parent = cell })
 		end
 	end
-	return shortest, longest
+	if prismora then
+		kit.hint("🌈 Prismora is guaranteed by your " .. Config.PrismoraGuarantee .. "th try. Otherwise you get a parent's species.")
+	end
+	local fixed = Config.BreedFixedTime(odds)
+	return fixed or shortest, fixed or longest
 end
 
 local function parentCard(cells, order, id, dragon)
@@ -344,16 +375,25 @@ local function chooseView(state)
 		} or nil
 	end
 	local a, b = selection[1], selection[2]
-	altar(spec(a), spec(b))
+	local split = kit.layout().split
+	altar(spec(a), spec(b), nil, split and a ~= nil and b ~= nil)
 
 	if a and b then
+		kit.homeNotice({ kind = "breeding", a = state.dragons[a].species, b = state.dragons[b].species })
 		local plan = Config.PlanFood(state, Config.BreedFoodCost)
-		kit.addButtons({ {
+		local begin = {
 			text = "💞 Start breeding · " .. Config.BreedFoodCost .. " 🍖", color = C.purple, enabled = plan ~= nil,
 			onClick = function()
 				start(a, b)
 			end,
-		} })
+		}
+		if split then
+			-- sous l'autel, toujours visible
+			begin.size, begin.textSize = UDim2.new(1, -4, 0, 50), 18
+			UI.makeButton(kit.useSide(math.floor(kit.layout().contentW * 0.46)), begin).Position = UDim2.new(0, 0, 1, -52)
+		else
+			kit.addButtons({ begin })
+		end
 		if plan then
 			local uses = {}
 			for _, food in ipairs(Config.Foods) do
@@ -386,8 +426,11 @@ local function chooseView(state)
 	kit.sectionTitle("Your Dragons", 170)
 	if #ids < 2 then
 		kit.addText("You need at least 2 dragons. Buy eggs at the Dragon Haven Shop 🥚", C.orange)
+		kit.addButtonRow("🛒 Go to the shop", C.gold, function()
+			kit.openShop("supplies")
+		end)
 	end
-	local cells = grid(3, 188)
+	local cells = grid(kit.layout().compact and 2 or 3, 188)
 	for i, id in ipairs(ids) do
 		parentCard(cells, i, id, state.dragons[id])
 	end

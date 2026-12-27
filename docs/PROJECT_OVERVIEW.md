@@ -6,7 +6,7 @@ Le jeu s'inspire des mécaniques du genre (élevage, habitats par élément, cro
 
 ## État actuel
 
-Les phases 0 à 5 sont terminées, les phases 6 (progression et contenu) et 7 (social) sont bien avancées. Le détail est dans [PROGRESS.md](PROGRESS.md).
+Les phases 0 à 5 sont terminées, les phases 6 (progression et contenu) et 7 (social) sont bien avancées, et le grand polissage de décembre 2026 est fait ([bilan](POLISH_FINAL_REPORT.md)). Le détail est dans [PROGRESS.md](PROGRESS.md).
 
 Ce qui est jouable aujourd'hui :
 - 6 îles joueurs reliées à une île centrale. Chaque joueur reçoit la sienne à l'arrivée et y apparaît directement.
@@ -54,3 +54,5 @@ Les règles d'interface (style « simulateur » Roblox) sont décrites dans ARCH
 - [ROADMAP.md](ROADMAP.md) : phases et priorités.
 - [ASSET_PLAN.md](ASSET_PLAN.md) : dragons, bâtiments, état des modèles.
 - [PROGRESS.md](PROGRESS.md) : ce qui est fait, testé, et ce qui reste.
+- [RELEASE_READINESS.md](RELEASE_READINESS.md) : ce qui manque avant une sortie.
+- [QA_REPORT.md](QA_REPORT.md) : tests et contrôles.

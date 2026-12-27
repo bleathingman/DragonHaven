@@ -62,14 +62,16 @@ Légende : ✅ fait et testé · 🟡 partiel · ⬜ à faire
 - ✅ Visite des îles des joueurs du même serveur : liste, voyage, retour chez soi
 - ⬜ Visite des îles de joueurs absents ou d'un autre serveur
 - ✅ Profils : fiche publique, dragon favori, succès
-- 🟡 Amis : en tête de la liste des îles. Rejoindre ou inviter un ami : à faire
+- 🟡 Amis : en tête de la liste des îles, bouton d'invitation. Rejoindre un ami sur un autre serveur : voir [PLAN_SOCIAL.md](PLAN_SOCIAL.md)
 - 🟡 Classements mondiaux (niveau, collection, victoires) : monument, menu et serveur faits, testés dans Studio avec des données factices. À vérifier avec les vrais magasins Roblox, en jeu publié
 
 ## Phase 8 : finition et sortie
-- ⬜ Sons, tutoriel, optimisation mobile (l'interface s'adapte déjà aux téléphones), audit sécurité, tests de persistance en jeu publié
-- ⬜ Classements, avant de publier : décider du sort de la sauvegarde du développeur et de l'XP des petites récoltes d'or, fixer la courbe de niveau et la liste des espèces (un score enregistré ne baisse jamais)
+- ✅ Sons et musique, objectifs du début de partie, interface pour téléphone et manette, audit de sécurité, économie réglée, île centrale refaite (grand polissage, décembre 2026)
+- ⬜ Essais sur de vrais appareils ([MOBILE_TEST_PLAN.md](MOBILE_TEST_PLAN.md)), à plusieurs, et sauvegardes en jeu publié
+- ⬜ Classements, avant de publier : décider du sort de la sauvegarde du développeur et fixer la liste des espèces (un score enregistré ne baisse jamais)
 - ⬜ Classements, une fois publié : vérifier écriture, lecture, places, noms et portraits, avec deux serveurs (liste dans ARCHITECTURE.md)
 
 ## Prochaine étape recommandée
-1. Jouer quelques jours pour régler l'économie des fermes et des gemmes (tout est dans `Config`), y compris l'XP des récoltes, qui compte au classement.
-2. Phase 8 : sons, tutoriel, essais sur de vrais téléphones, puis la liste avant publication.
+1. Un essai privé, sur un vrai téléphone et à plusieurs : la liste est dans [RELEASE_READINESS.md](RELEASE_READINESS.md).
+2. Les dix dragons restants, par lots : [PLAN_DRAGONS_RESTANTS.md](PLAN_DRAGONS_RESTANTS.md).
+3. Du contenu de fin de partie : il n'y a plus rien à acheter après une semaine de jeu assidu ([ECONOMY_REPORT.md](ECONOMY_REPORT.md)).

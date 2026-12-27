@@ -12,7 +12,7 @@ local DragonRig = {}
 
 -- Canaux d'une pose de profil (voir DragonProfiles)
 local CHANNELS = {
-	"lift", "pitch", "roll", "headP", "headY", "headR", "wing", "fold", "legFL", "legFR", "legBL", "legBR",
+	"lift", "pitch", "roll", "headP", "headY", "headR", "wing", "wing2", "low", "fold", "tilt", "legFL", "legFR", "legBL", "legBR",
 	"follow", "spread", "tail1P", "tail1Y", "tail2P", "tail2Y", "root", "rootPitch", "rootRoll",
 }
 local BLEND_SPEED = 4 -- passage posé ↔ en l'air : environ 1/4 s
@@ -20,11 +20,23 @@ local WIN_BLEND = 0.4 -- s pour entrer dans la pose de victoire
 -- Dans un habitat, les dragons qui volent se posent chacun leur tour : part du cycle ajoutée selon la place
 -- (GroundSpots). Les places 1 et 2 sont côte à côte, 3 devant, 4 et 5 côte à côte.
 local STAGGER = { 0, 0.05, 1 / 3, 2 / 3, 2 / 3 + 0.05 }
+local WING_TOP = 0.75 -- aile levée au plus (radians) : au-delà, les deux ailes se croisent
+local WING_TOP_FOLDED = 0 -- repliée (ailes en deux segments), l'aile ne se lève plus : elle entrerait dans le corps
+-- (ces deux bornes ne valent que pour les espèces sans bloc « flap » dans DragonWings)
+local FLY_INCLINE = math.rad(30) -- inclinaison visée en vol (au sol, l'aile garde celle de la pose ouverte)
+local FLAP_SOFT = 0.08 -- radians : le battement ralentit à cette distance d'une borne, au lieu de buter net
+-- L'éventail ne se referme qu'au-delà de ce repli : le battement (repli de 0 à 0,14) n'écrit aucune taille
+local CLOSE_FROM = 0.15
+local CLOSE_STEPS = 64 -- crans de fermeture : les tailles ne sont écrites qu'en changeant de cran
 local FLY_FORWARD = 2 -- studs entre la place au sol et le centre de la boucle de vol, vers l'avant
 
 export type Pose = { [string]: number }
 
+-- une pièce qui se resserre quand l'aile se range : valeurs ouvertes, et écart à la fermeture complète
+type Closing = { index: number, size: Vector3, grow: Vector3, rel: CFrame, move: Vector3 }
+
 export type Rig = {
+	model: Model,
 	parts: { BasePart },
 	rel: { CFrame },
 	groups: { string },
@@ -37,6 +49,12 @@ export type Rig = {
 	-- seulement pour les espèces à profil
 	profile: any?,
 	foot: number, -- du pivot au bas des pattes (studs)
+	-- ailes en deux segments (docs/DRAGON_WINGS.md) : rotations de l'aile repliée, bras puis main
+	folded: { [string]: CFrame }?,
+	flyTilt: number, -- rotation (radians, axe X à l'épaule) qui met l'aile à plat en vol ; 0 ou négative
+	flap: any?, -- bornes du battement de l'espèce : { ground, fly, folded }, chacune { bas, haut }
+	close: { Closing }?,
+	closed: number, -- fermeture appliquée (0 ouvert, 1 refermé ; -1 : à réécrire à la prochaine pose)
 	drop: number, -- affaissement qui pose le ventre au sol, en fraction de foot
 	-- écart entre chaque patte et la plus basse (studs) : l'agrandissement des pattes par stade n'est
 	-- pas le même devant et derrière ; posée, la patte descend d'autant pour toucher vraiment le sol
@@ -54,6 +72,91 @@ local ORBITING = { Body_Orbit = true, Body_Rune = true }
 local ORBIT_AXIS = Vector3.new(0, 1, -0.26).Unit
 local ORBIT_SPEED = 0.9 -- radians par seconde (un tour en 7 s environ)
 
+local UNITS = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis }
+
+-- rotation donnée pour l'aile droite ; side = -1 donne celle de gauche (miroir)
+local function wingAngles(a: { number }, side: number): CFrame
+	return CFrame.Angles(a[1], side * a[2], side * a[3])
+end
+
+-- Éventail qui se referme (bloc « close » de DragonWings) : chaque pièce citée rétrécit le long de son axe
+-- local de profondeur (l'avant-arrière de la pose à plat) et se rapproche du poignet (main) ou de la ligne
+-- épaule-poignet (bras). Les tailles repartent toujours de celles de l'aile ouverte : aucune dérive.
+local function prepareClose(rig: Rig, wings)
+	local list: { Closing } = {}
+	for i, part in rig.parts do
+		local letter, two = string.match(rig.groups[i], "^Wing([LR])(2?)$")
+		if not letter then
+			continue
+		end
+		local segment = if two == "2" then wings.close.hand else wings.close.arm
+		local material = string.match(part.Name, "_(%w+)$")
+		local shoulder, wrist = rig.hinges["Wing" .. letter], rig.hinges["Wing" .. letter .. "2"]
+		if not material or not segment.parts[material] or segment.k == 1 then
+			continue
+		end
+		local side = if letter == "R" then 1 else -1
+		local open = wingAngles(wings.open.arm, side)
+		if two == "2" then
+			open *= wingAngles(wings.open.hand, side)
+		end
+		-- la profondeur de la pose à plat (Z), une fois la pièce mise en pose ouverte
+		local depth = open:VectorToWorldSpace(Vector3.zAxis)
+		local rel = rig.rel[i]
+		local axes = { rel.XVector, rel.YVector, rel.ZVector }
+		-- retenu sur la pièce : un modèle déjà animé (ailes repliées) garde le bon axe
+		local n = part:GetAttribute("CloseAxis")
+		if not n then
+			n = 1
+			for j = 2, 3 do
+				if math.abs(axes[j]:Dot(depth)) > math.abs(axes[n]:Dot(depth)) then
+					n = j
+				end
+			end
+			if math.abs(axes[n]:Dot(depth)) < 0.95 then
+				-- modèle qui n'est pas dans cette pose ouverte : on ne le déforme pas
+				warn("[DragonHaven] éventail ignoré, pièce hors de la pose ouverte :", rig.model.Name, part.Name)
+				continue
+			end
+			part:SetAttribute("CloseAxis", n)
+		end
+		local axis, unit = axes[n], UNITS[n]
+		local k = segment.k
+		-- Pièce déjà resserrée (nouveau Prepare, copie) ? Le rapport entre sa profondeur et un autre côté le
+		-- dit, à toutes les échelles. On ne note pas l'état sur le modèle : une pièce qui revient du
+		-- streaming reprend sa taille ouverte, mais garde les attributs posés ici.
+		local ratio = part.Size:Dot(unit) / part.Size:Dot(UNITS[n % 3 + 1])
+		local openRatio = part:GetAttribute("OpenRatio")
+		if not openRatio then
+			openRatio = ratio
+			part:SetAttribute("OpenRatio", openRatio)
+		end
+		local full = ratio / openRatio
+		local applied = (full - 1) / (k - 1)
+		if math.abs(applied) > 1e-3 then
+			rig.closed = -1
+		end
+		local size = part.Size / (Vector3.one + unit * (full - 1))
+		local offset = rel.Position - (if two == "2" then wrist else shoulder)
+		if two ~= "2" then
+			local along = (wrist - shoulder).Unit
+			offset -= along * offset:Dot(along)
+		end
+		local move = axis * (offset:Dot(axis) / full * (k - 1))
+		table.insert(list, { index = i, size = size, grow = size * unit * (k - 1), rel = rel - move * applied, move = move })
+	end
+	rig.close = list
+end
+
+local function setClose(rig: Rig, f: number)
+	rig.closed = f
+	for _, c in rig.close :: { Closing } do
+		rig.parts[c.index].Size = c.size + c.grow * f
+		rig.rel[c.index] = c.rel + c.move * f
+	end
+end
+
+-- À appeler une fois le modèle à sa taille : un ScaleTo après Prepare demande un nouveau Prepare.
 function DragonRig.Prepare(model: Model): Rig?
 	local body = model.PrimaryPart
 	if not body or not model:GetAttribute("Rig") then
@@ -61,6 +164,7 @@ function DragonRig.Prepare(model: Model): Rig?
 	end
 	local pivot = model:GetPivot()
 	local rig: Rig = {
+		model = model,
 		parts = {},
 		rel = {},
 		groups = {},
@@ -71,6 +175,11 @@ function DragonRig.Prepare(model: Model): Rig?
 		cframes = {},
 		profile = nil,
 		foot = 0,
+		folded = nil,
+		flyTilt = 0,
+		flap = nil,
+		close = nil,
+		closed = 0,
 		drop = 0,
 		legGap = {},
 		ground = {},
@@ -78,14 +187,22 @@ function DragonRig.Prepare(model: Model): Rig?
 		airWeight = nil,
 		lastT = 0,
 	}
-	local profile = DragonProfiles[model:GetAttribute("Species") or ""]
-	local legLow, bodyLow, low = 0, 0, 0 -- points les plus bas, sous le pivot
-	local legs: { [string]: number } = {}
 	for _, a in body:GetChildren() do
 		if a:IsA("Attachment") and string.sub(a.Name, 1, 6) == "Hinge_" then
 			rig.hinges[string.sub(a.Name, 7)] = pivot:PointToObjectSpace(a.WorldPosition)
 		end
 	end
+	local profile = DragonProfiles[model:GetAttribute("Species") or ""]
+	if profile and profile.needs and not rig.hinges[profile.needs] then
+		profile = nil -- profil écrit pour le prochain modèle : celui de la place garde l'animation commune
+	end
+	-- profil du prochain modèle quand l'espèce en a déjà un pour le modèle de la place
+	local upgrade = profile and profile.upgrade
+	if upgrade and rig.hinges[upgrade.needs] then
+		profile = upgrade
+	end
+	local legLow, bodyLow, low = 0, 0, 0 -- points les plus bas, sous le pivot
+	local legs: { [string]: number } = {}
 	for _, p in model:GetChildren() do
 		if p:IsA("BasePart") then
 			local group = string.match(p.Name, "^(%w-)_") or "Body"
@@ -112,6 +229,25 @@ function DragonRig.Prepare(model: Model): Rig?
 	end
 	if profile then
 		rig.profile = profile
+		local w = profile.wings
+		if w and rig.hinges.WingL2 and rig.hinges.WingR2 then
+			rig.folded = {
+				WingR = wingAngles(w.arm, 1),
+				WingL = wingAngles(w.arm, -1),
+				WingR2 = wingAngles(w.hand, 1),
+				WingL2 = wingAngles(w.hand, -1),
+			}
+			rig.flap = w.flap
+			if w.open then
+				-- inclinaison de la pose ouverte : angle entre la verticale et la normale du bras (même calcul
+				-- que tools/blender/pose_s8.py, avec lequel les bornes « fly » sont mesurées)
+				local normal = wingAngles(w.open.arm, 1).UpVector
+				rig.flyTilt = math.min(0, FLY_INCLINE - math.acos(math.clamp(normal.Y, -1, 1)))
+				if w.close then
+					prepareClose(rig, w)
+				end
+			end
+		end
 		rig.foot = -(if legLow < 0 then legLow else low)
 		for group, y in legs do
 			rig.legGap[group] = y - legLow
@@ -164,17 +300,60 @@ local function leg(rig: Rig, group: string, base: CFrame, angle: number, spread:
 	return CFrame.new(0, planted, 0) * base * around(rig.hinges[group], CFrame.Angles(angle, 0, spread))
 end
 
+-- Borne adoucie : au-delà de hi - m (ou en deçà de lo + m) le mouvement ralentit, et s'arrête à la borne
+-- sans à-coup, m plus loin.
+local function soften(x: number, lo: number, hi: number): number
+	local m = math.max(1e-6, math.min(FLAP_SOFT, (hi - lo) / 4))
+	if x > hi - m then
+		return if x >= hi + m then hi else x - (x - hi + m) ^ 2 / (4 * m)
+	elseif x < lo + m then
+		return if x <= lo - m then lo else x + (lo + m - x) ^ 2 / (4 * m)
+	end
+	return x
+end
+
 -- Applique une pose de profil et déplace toutes les pièces (un seul BulkMoveTo)
 local function apply(rig: Rig, pivot: CFrame, t: number, p: Pose)
 	local h = rig.hinges
 	local g = rig.poses
 	local body = CFrame.new(0, p.lift * rig.foot, 0) * CFrame.Angles(p.pitch, 0, p.roll)
 	local legs = if p.follow >= 1 then body elseif p.follow <= 0 then CFrame.identity else CFrame.identity:Lerp(body, p.follow)
-	local wing = math.min(p.wing, 0.75)
+	local wing = math.min(p.wing, WING_TOP)
 	g.Body = body
 	g.Head = body * around(h.Head, CFrame.Angles(p.headP, p.headY, p.headR))
-	g.WingL = body * around(h.WingL, CFrame.Angles(0, p.fold, 0) * CFrame.Angles(0, 0, -wing))
-	g.WingR = body * around(h.WingR, CFrame.Angles(0, -p.fold, 0) * CFrame.Angles(0, 0, wing))
+	local folded = rig.folded
+	if folded then
+		local f = math.clamp(p.fold, 0, 1)
+		local flap = rig.flap
+		if flap then
+			-- ouverte, la plage passe de « ground » à « fly » avec la mise à plat, puis vers « folded »
+			local ground, fly, shut = flap.ground, flap.fly, flap.folded
+			local flat = math.clamp(p.tilt, 0, 1)
+			local lo = ground[1] + (fly[1] - ground[1]) * flat
+			local hi = ground[2] + (fly[2] - ground[2]) * flat
+			wing = soften(p.wing, lo + (shut[1] - lo) * f, hi + (shut[2] - hi) * f)
+		else
+			wing = math.min(wing, WING_TOP + (WING_TOP_FOLDED - WING_TOP) * f)
+		end
+		wing -= p.low -- K.O. : l'aile s'étale au sol, plus bas que tout battement
+		-- aile mise à plat pour le vol : d'abord dans son propre repère, puis elle bat (et se replie)
+		local tilt = CFrame.Angles(rig.flyTilt * p.tilt * (1 - f), 0, 0)
+		g.WingL = body * around(h.WingL, CFrame.identity:Lerp(folded.WingL, f) * CFrame.Angles(0, 0, -wing) * tilt)
+		g.WingR = body * around(h.WingR, CFrame.identity:Lerp(folded.WingR, f) * CFrame.Angles(0, 0, wing) * tilt)
+		if rig.close then
+			local shut = math.clamp((f - CLOSE_FROM) / (1 - CLOSE_FROM), 0, 1)
+			shut = math.floor(shut * CLOSE_STEPS + 0.5) / CLOSE_STEPS
+			if shut ~= rig.closed then
+				setClose(rig, shut)
+			end
+		end
+		g.WingL2 = g.WingL * around(h.WingL2, CFrame.identity:Lerp(folded.WingL2, f) * CFrame.Angles(0, 0, -p.wing2))
+		g.WingR2 = g.WingR * around(h.WingR2, CFrame.identity:Lerp(folded.WingR2, f) * CFrame.Angles(0, 0, p.wing2))
+	else
+		g.WingL = body * around(h.WingL, CFrame.Angles(0, p.fold, 0) * CFrame.Angles(0, 0, -wing))
+		g.WingR = body * around(h.WingR, CFrame.Angles(0, -p.fold, 0) * CFrame.Angles(0, 0, wing))
+		g.WingL2, g.WingR2 = g.WingL, g.WingR
+	end
 	local follow = math.clamp(p.follow, 0, 1)
 	g.LegFL = leg(rig, "LegFL", legs, p.legFL, -p.spread, follow)
 	g.LegFR = leg(rig, "LegFR", legs, p.legFR, p.spread, follow)
@@ -305,6 +484,7 @@ function DragonRig.Pose(rig: Rig, pivot: CFrame, t: number, mode: string?)
 	g.Head = around(h.Head, CFrame.Angles(0.07 * math.sin(t * 1.3), 0.28 * math.sin(t * 0.55), 0.05 * math.sin(t * 0.8)))
 	g.WingL = around(h.WingL, CFrame.Angles(0, 0, -flap))
 	g.WingR = around(h.WingR, CFrame.Angles(0, 0, flap))
+	g.WingL2, g.WingR2 = g.WingL, g.WingR -- sans profil, la main reste dans le prolongement du bras
 	-- en vol : pattes avant repliées vers l’avant, pattes arrière qui traînent derrière
 	g.LegFL = around(h.LegFL, CFrame.Angles(tuck, 0, 0))
 	g.LegFR = around(h.LegFR, CFrame.Angles(tuck * 0.9, 0, 0))

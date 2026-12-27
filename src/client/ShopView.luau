@@ -11,16 +11,15 @@ local Config = require(Shared:WaitForChild("Config"))
 local BuildingBuilder = require(Shared:WaitForChild("BuildingBuilder"))
 local FoodBuilder = require(Shared:WaitForChild("FoodBuilder"))
 local UI = require(script.Parent:WaitForChild("UI"))
-local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Layout = require(script.Parent:WaitForChild("Layout"))
 
 local ShopView = {}
 
 local C, D = UI.C, UI.D
 local new, label, corner, outline = UI.new, UI.label, UI.corner, UI.outline
-local TEXT, MUTED = C.white, Color3.fromRGB(190, 195, 225)
+local TEXT, MUTED = C.white, C.muted
 local LEFT = Enum.TextXAlignment.Left
 local HEADER = Color3.fromRGB(38, 158, 150) -- turquoise du toit de la boutique
-local GEM = Color3.fromRGB(60, 170, 240)
 
 local TABS = {
 	{ id = "supplies", text = "🥚 Dragons", hint = "Eggs go to your hatchery." },
@@ -34,6 +33,7 @@ local tab = "supplies"
 local shown = nil -- id de l'article dont la fiche est ouverte
 local listScroll = Vector2.zero -- position de la liste, retrouvée en quittant une fiche
 local buying = false
+local openedAt = 0 -- heure d'ouverture de la fiche : un double toucher n'achète pas
 
 function ShopView.Init(k)
 	kit = k
@@ -57,10 +57,10 @@ local function eggProducts(state, level)
 				id = "egg:" .. species, name = def.name .. " Egg", short = Config.ElementEmojis(species) .. " " .. rarity.name,
 				shortColor = rarity.color, description = def.description, model = kit.eggModel(species), color = (Config.DragonColors(species)),
 				facts = {
-					{ "Element", Config.ElementEmojis(species) .. " " .. Config.ElementNames(species) }, { "Rarity", rarity.name },
+					{ "Element", Config.ElementNames(species) }, { "Rarity", rarity.name },
 					{ "Hatches in", Config.FormatTime(def.hatchTime) }, { "Income", UI.fmtNum(Config.GoldPerMinute(species, 1)) .. " 💰 / min" }, { "Hatchery", nests },
 				},
-				price = def.eggCost, currency = "gold",
+				price = def.eggCost, currency = "gold", egg = { kind = "gold", species = species },
 				locked = level < minLevel and minLevel or nil,
 				blocked = used >= capacity and "Your hatchery is full: place or sell an egg, or add a nest." or nil,
 				buy = function()
@@ -171,7 +171,7 @@ local function specialProducts(state)
 		id = "mystic", name = egg.name, short = "A random hybrid dragon", shortColor = D.gold, model = kit.eggModel(nil), color = Color3.fromRGB(120, 80, 230), featured = true,
 		description = "One random hybrid dragon. Until now, only breeding could bring them to your island!", odds = egg.odds,
 		facts = { { "Hatchery", #state.eggs .. " / " .. Config.HatcheryCapacityFor(state) .. " nests used" } },
-		price = egg.cost, currency = "gems",
+		price = egg.cost, currency = "gems", egg = { kind = "gem" },
 		blocked = #state.eggs >= Config.HatcheryCapacityFor(state) and "Your hatchery is full: place or sell an egg, or add a nest." or nil,
 		buy = function()
 			return kit.act("buyGemEgg")
@@ -195,13 +195,13 @@ end
 
 local lastBalance = {} -- monnaie -> dernier solde affiché (le compteur rebondit quand il change)
 
-local function topBar(state)
-	local bar = kit.topBar(98)
+-- Soldes : sur parent, en trois parts égales ; le compteur rebondit quand il change
+local function balances(state, parent, textSize)
 	for i, item in ipairs({ { "gold", "💰", state.gold, D.gold }, { "food", "🍖", Config.InventoryValue(state), Color3.fromRGB(255, 190, 120) },
 		{ "gems", "💎", state.gems or 0, Color3.fromRGB(140, 220, 255) } }) do
 		local pill = UI.pill({
-			Position = UDim2.new((i - 1) / 3, i == 1 and 2 or 5, 0, 2), Size = UDim2.new(1 / 3, -8, 0, 34),
-			Text = item[2] .. " " .. UI.fmtBig(item[3]), TextSize = 20, TextColor3 = item[4], Color = D.edge, StrokeThickness = 2, Parent = bar,
+			Position = UDim2.new((i - 1) / 3, i == 1 and 2 or 5, 0, 2), Size = UDim2.new(1 / 3, -8, 1, -4),
+			Text = item[2] .. " " .. UI.fmtBig(item[3]), TextSize = textSize, TextColor3 = item[4], Color = D.edge, StrokeThickness = 2, Parent = parent,
 		})
 		local value = math.floor(item[3])
 		if lastBalance[item[1]] and lastBalance[item[1]] ~= value then
@@ -210,15 +210,36 @@ local function topBar(state)
 		end
 		lastBalance[item[1]] = value
 	end
+end
+
+-- Soldes et rayons. Ordinateur et tablette : barre fixe. Téléphone en paysage : soldes dans l'en-tête, rayons
+-- en colonne à gauche (la fiche d'un article y met son aperçu à la place). Portrait : rayons sur 2 × 2.
+local function topBar(state, product)
+	local L = kit.layout()
+	local tabs = Layout.shopTabs(L) -- places des rayons (testées dans LayoutTests)
+	local parent
+	if L.split then
+		balances(state, kit.headerSpace(270), 16)
+		if product then
+			return
+		end
+		parent = kit.useSide(tabs.width)
+	else
+		parent = kit.topBar(tabs.barHeight)
+		local row = new("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = parent })
+		balances(state, row, L.kind == "portrait" and 16 or 20)
+	end
 	for i, t in ipairs(TABS) do
-		UI.makeButton(bar, {
-			text = t.text, textSize = 17, size = UDim2.new(1 / #TABS, -6, 0, 46), color = t.id == tab and HEADER or Color3.fromRGB(78, 82, 120),
+		local r = tabs.rects[i]
+		local position, size = UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, r.h)
+		UI.makeButton(parent, {
+			text = t.text, textSize = tabs.textSize, size = size, color = t.id == tab and HEADER or Color3.fromRGB(78, 82, 120),
 			onClick = function()
 				tab, shown = t.id, nil
 				kit.content.CanvasPosition = Vector2.zero
 				kit.render()
 			end,
-		}).Position = UDim2.new((i - 1) / #TABS, 2, 0, 46)
+		}).Position = position
 	end
 end
 
@@ -247,6 +268,7 @@ end
 local function openProduct(id)
 	listScroll = kit.content.CanvasPosition
 	shown = id
+	openedAt = os.clock()
 	kit.content.CanvasPosition = Vector2.zero
 	kit.render()
 end
@@ -263,22 +285,26 @@ local function card(parent, order, p, state)
 	local frame = new("TextButton", {
 		BackgroundColor3 = open and D.tile or Color3.fromRGB(36, 38, 60), AutoButtonColor = false, Text = "", LayoutOrder = order, Parent = parent,
 	}, { corner(16), outline(p.featured and 4 or 3, p.featured and D.gold or D.edge) })
-	thumbnail(frame, p, 72, UDim2.fromOffset(10, 10), p.locked ~= nil)
-	label({ Position = UDim2.fromOffset(90, 10), Size = UDim2.new(1, -96, 0, 40), Text = p.name, TextSize = 17, TextWrapped = true, TextXAlignment = LEFT,
+	kit.mark(frame, p.id:match("^land:") and "land" or p.id)
+	local compact = kit.layout().compact
+	local thumb = compact and 64 or 72
+	local left = compact and 80 or 90
+	thumbnail(frame, p, thumb, UDim2.fromOffset(compact and 8 or 10, compact and 8 or 10), p.locked ~= nil)
+	label({ Position = UDim2.fromOffset(left, compact and 6 or 10), Size = UDim2.new(1, -(left + 6), 0, 40), Text = p.name, TextSize = 17, TextWrapped = true, TextXAlignment = LEFT,
 		TextColor3 = open and TEXT or MUTED, Stroke = 2, Parent = frame })
-	label({ Position = UDim2.fromOffset(90, 54), Size = UDim2.new(1, -96, 0, 32), Text = p.short, TextSize = 14, TextWrapped = true, TextXAlignment = LEFT,
+	label({ Position = UDim2.fromOffset(left, compact and 46 or 54), Size = UDim2.new(1, -(left + 6), 0, 32), Text = p.short, TextSize = 14, TextWrapped = true, TextXAlignment = LEFT,
 		TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = open and p.shortColor or MUTED, Parent = frame })
 	-- prix : couleur de la monnaie si achetable, gris sinon ; la carte entière ouvre la fiche
 	local text = p.owned or (p.locked and "🔒 Level " .. p.locked) or (p.price == 0 and "FREE") or (symbol(p.currency) .. " " .. p.price)
 	local buyable = open and affordable and not p.blocked
-	local color = buyable and (p.currency == "gems" and GEM or C.gold) or Color3.fromRGB(98, 100, 124)
+	local color = buyable and (p.currency == "gems" and kit.gemColor or C.gold) or Color3.fromRGB(98, 100, 124)
 	local button, priceLabel = UI.makeButton(frame, {
-		text = text, textSize = 19, size = UDim2.new(1, -20, 0, 38), color = color,
+		text = text, textSize = 19, size = UDim2.new(1, compact and -16 or -20, 0, kit.tall(38)), color = color,
 		onClick = function()
 			openProduct(p.id)
 		end,
 	})
-	button.Position = UDim2.fromOffset(10, 92)
+	button.Position = UDim2.fromOffset(compact and 8 or 10, compact and 80 or 92)
 	if open and not affordable then
 		priceLabel.TextColor3 = Color3.fromRGB(255, 150, 140) -- pas assez : prix en rouge
 	end
@@ -295,12 +321,11 @@ end
 -- Petite animation d'achat par-dessus le menu : ne bloque rien
 local function celebrate(text)
 	local pop = label({
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(420, 60),
-		Text = text, Font = UI.TITLE_FONT, TextSize = 42, TextColor3 = D.gold, Stroke = 4, ZIndex = 30, Parent = kit.panel,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(math.min(420, kit.layout().panelW - 16), 60),
+		Text = text, Font = UI.TITLE_FONT, TextSize = kit.layout().kind == "portrait" and 30 or 42, TextColor3 = D.gold, Stroke = 4, ZIndex = 30, Parent = kit.panel,
 	})
 	local scale = new("UIScale", { Scale = 0.4, Parent = pop })
 	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	Sfx.Play("twinkle", 1.25)
 	task.delay(0.7, function()
 		local out = TweenInfo.new(0.4)
 		TweenService:Create(pop, out, { TextTransparency = 1, Position = UDim2.fromScale(0.5, 0.42) }):Play()
@@ -323,7 +348,7 @@ local function findProduct(state)
 end
 
 local function confirm(p)
-	if buying then
+	if buying or os.clock() - openedAt < 0.5 then
 		return
 	end
 	if p.place then
@@ -358,6 +383,12 @@ local function purchase(p, state)
 		label({ Position = UDim2.new((i - 1) / 3, 0, 0, 28), Size = UDim2.new(1 / 3, 0, 0, 26), Text = item[2], TextSize = 21, TextColor3 = item[3], Stroke = 2, Parent = money })
 	end
 
+	-- son dragon aura-t-il un habitat ? (l'achat reste possible)
+	if p.egg and not p.locked then
+		kit.homeNotice(p.egg)
+	end
+
+	local compact = kit.layout().compact
 	local reason
 	if p.locked then
 		reason = "Reach level " .. p.locked .. " to unlock this."
@@ -367,38 +398,69 @@ local function purchase(p, state)
 		reason = p.currency == "gems" and "Not enough gems. Complete quests 📜, achievements and level up to earn more."
 			or "Not enough gold. Collect it from your habitats, or finish quests 📜."
 	end
-	if reason then
+	-- téléphone : le bouton avant l'explication, pour rester visible sans défiler
+	if reason and not compact then
 		kit.addText(reason, C.orange, 17)
 	end
 	kit.addButtons({ {
 		text = buying and "…" or (p.locked and "🔒 Level " .. p.locked) or (missing > 0 and "Not enough " .. mark) or (p.blocked and "Unavailable")
 			or (p.place and "📦 Place on my island") or ("Buy for " .. mark .. " " .. p.price),
-		color = p.currency == "gems" and GEM or C.green,
+		color = p.currency == "gems" and kit.gemColor or C.green,
 		enabled = not buying and reason == nil,
 		onClick = function()
 			confirm(p)
 		end,
 	} })
+	if reason and compact then
+		kit.addText(reason, C.orange, 16)
+	end
+	if p.blocked then -- couveuse pleine : la seule raison de blocage
+		kit.addButtons({ { text = "🥚 Open hatchery", color = C.pink, onClick = kit.openHatchery } })
+	end
 	if p.place then
 		kit.hint("You pay when you place the building.")
 	end
 end
 
 local function productPage(p, state)
-	kit.addButtons({ { text = "← Back to " .. (tab == "special" and "special offers" or "the shop"), color = Color3.fromRGB(78, 82, 120), textSize = 17, onClick = closeProduct } })
-	-- en-tête : aperçu à gauche, nom et description à droite
-	local hero = new("Frame", { Size = UDim2.new(1, 0, 0, 152), BackgroundColor3 = D.tile, LayoutOrder = kit.nextOrder(), Parent = kit.content },
-		{ corner(18), outline(3, D.edge) })
+	local L = kit.layout()
+	kit.setBack(closeProduct)
 	-- bâtiment : assemblé à l'ouverture de la fiche seulement
 	local shape = p.preview and setmetatable({ model = function()
 		return kit.pooledModel("shop:" .. p.id, p.preview)
 	end }, { __index = p }) or p
-	thumbnail(hero, shape, 132, UDim2.fromOffset(10, 10))
-	label({ Position = UDim2.fromOffset(156, 10), Size = UDim2.new(1, -166, 0, 50), Text = p.name, Font = UI.TITLE_FONT, TextSize = 25, TextWrapped = true,
-		TextXAlignment = LEFT, Stroke = 2, Parent = hero })
-	label({ Position = UDim2.fromOffset(156, 62), Size = UDim2.new(1, -166, 0, 82), Text = p.description, TextSize = 15, TextWrapped = true,
-		TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = MUTED, Parent = hero })
-	purchase(p, state)
+	local back = { text = "← Back", color = Color3.fromRGB(78, 82, 120), textSize = 17, onClick = closeProduct }
+	if L.split then
+		-- à gauche : aperçu, nom et retour, toujours visibles ; à droite : prix et achat
+		local holder = kit.useSide(170)
+		local size = math.clamp(L.contentH - 100, 70, 110)
+		thumbnail(holder, shape, size, UDim2.new(0.5, -size / 2, 0, 2))
+		label({ Position = UDim2.fromOffset(0, size + 6), Size = UDim2.new(1, 0, 0, 40), Text = p.name, Font = UI.TITLE_FONT, TextSize = 19, TextWrapped = true,
+			Stroke = 2, Parent = holder })
+		back.size = UDim2.new(1, -4, 0, 46)
+		UI.makeButton(holder, back).Position = UDim2.new(0, 0, 1, -48)
+		purchase(p, state)
+		kit.addText(p.description, MUTED, 15)
+	else
+		back.text = "← Back to " .. (tab == "special" and "special offers" or "the shop")
+		kit.addButtons({ back })
+		-- en-tête : aperçu à gauche, nom et description à droite (en portrait, la description passe dessous)
+		local narrow = L.kind == "portrait"
+		local thumb = narrow and 100 or 132
+		local hero = new("Frame", { Size = UDim2.new(1, 0, 0, thumb + 20), BackgroundColor3 = D.tile, LayoutOrder = kit.nextOrder(), Parent = kit.content },
+			{ corner(18), outline(3, D.edge) })
+		thumbnail(hero, shape, thumb, UDim2.fromOffset(10, 10))
+		label({ Position = UDim2.fromOffset(thumb + 24, 10), Size = UDim2.new(1, -(thumb + 34), 0, narrow and thumb or 50), Text = p.name, Font = UI.TITLE_FONT,
+			TextSize = 25, TextWrapped = true, TextXAlignment = LEFT, Stroke = 2, Parent = hero })
+		if narrow then
+			purchase(p, state)
+			kit.addText(p.description, MUTED, 15)
+		else
+			label({ Position = UDim2.fromOffset(156, 62), Size = UDim2.new(1, -166, 0, 82), Text = p.description, TextSize = 15, TextWrapped = true,
+				TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = MUTED, Parent = hero })
+			purchase(p, state)
+		end
+	end
 
 	local facts = table.clone(p.facts)
 	local tile = new("Frame", { Size = UDim2.new(1, 0, 0, 12 + #facts * 26), BackgroundColor3 = D.tile, LayoutOrder = kit.nextOrder(), Parent = kit.content },
@@ -426,14 +488,14 @@ end
 
 function ShopView.Render()
 	local state = kit.getState()
-	topBar(state)
-	if shown then
-		local product = findProduct(state)
-		if product then
-			productPage(product, state)
-			return
-		end
+	local product = shown and findProduct(state)
+	if shown and not product then
 		shown = nil -- article qui n'existe plus (terrain acheté) : retour à la liste
+	end
+	topBar(state, product)
+	if product then
+		productPage(product, state)
+		return
 	end
 	local current
 	for _, t in ipairs(TABS) do
@@ -441,10 +503,13 @@ function ShopView.Render()
 			current = t
 		end
 	end
-	kit.hint(current.hint)
+	if not kit.layout().compact then
+		kit.hint(current.hint) -- téléphone : la place va aux cartes
+	end
 	local products = PRODUCTS[tab](state, kit.playerLevel())
 	local grid = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = kit.nextOrder(), Parent = kit.content }, {
-		new("UIGridLayout", { CellSize = UDim2.new(#products == 1 and 1 or 0.5, -5, 0, 140), CellPadding = UDim2.fromOffset(8, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+		new("UIGridLayout", { CellSize = UDim2.new((#products == 1 or kit.layout().kind == "portrait") and 1 or 0.5, -5, 0,
+			kit.layout().compact and 134 or math.max(140, 92 + kit.tall(38) + 10)), CellPadding = UDim2.fromOffset(8, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	for i, p in ipairs(products) do
 		card(grid, i, p, state)

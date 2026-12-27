@@ -14,6 +14,10 @@ local Actions = {}
 QuestService.Actions = Actions
 
 local rng = Random.new()
+-- tirage d'un entier de 1 à n ; remplacé par les tests
+QuestService.Pick = function(n)
+	return rng:NextInteger(1, n)
+end
 
 -- Nouveau jour (minuit UTC) : 3 quêtes tirées au hasard, comptées à partir des compteurs actuels.
 -- Renvoie true si la liste a changé.
@@ -22,13 +26,24 @@ function QuestService.Refresh(data, t)
 	if data.quests.day == today then
 		return false
 	end
-	local pool = table.clone(Config.QuestPool)
+	-- seulement les quêtes que le joueur peut faire
+	local pool = {}
+	for _, def in ipairs(Config.QuestPool) do
+		if not def.can or def.can(data) then
+			table.insert(pool, def)
+		end
+	end
 	local level = Progression.PlayerLevel(data)
 	local list = {}
-	for _ = 1, math.min(Config.DailyQuestCount, #pool) do
-		local def = table.remove(pool, rng:NextInteger(1, #pool))
-		local target = type(def.target) == "function" and def.target(level) or def.target
+	while #list < Config.DailyQuestCount and #pool > 0 do
+		local def = table.remove(pool, QuestService.Pick(#pool))
+		local target = type(def.target) == "function" and def.target(level, data) or def.target
 		table.insert(list, { id = def.id, base = data.stats[def.stat] or 0, target = target, claimed = false })
+		for i = #pool, 1, -1 do
+			if pool[i].id == def.excludes then
+				table.remove(pool, i)
+			end
+		end
 	end
 	data.quests = { day = today, list = list, bonus = false }
 	return true
@@ -51,16 +66,17 @@ end
 
 function Actions.claimQuest(player, prof, t, index)
 	local data = prof.data
-	QuestService.Refresh(data, t)
+	-- minuit vient de passer : même refusée, la demande renvoie les nouvelles quêtes au client (dirty)
+	local renewed = QuestService.Refresh(data, t) and { dirty = true } or nil
 	local q = type(index) == "number" and data.quests.list[index]
 	if not q then
-		return false, "This quest has changed. Check your new quests!"
+		return false, "This quest has changed. Check your new quests!", renewed
 	end
 	if q.claimed then
-		return false, "Already claimed."
+		return false, "Already claimed.", renewed
 	end
 	if Config.QuestProgress(data, q) < q.target then
-		return false, "This quest isn't finished yet."
+		return false, "This quest isn't finished yet.", renewed
 	end
 	local def = Config.QuestById[q.id]
 	local gold = Config.QuestGold(Progression.PlayerLevel(data))
@@ -72,14 +88,18 @@ end
 
 function Actions.claimDailyBonus(player, prof, t)
 	local data = prof.data
-	QuestService.Refresh(data, t)
+	-- minuit vient de passer : même refusée, la demande renvoie les nouvelles quêtes au client (dirty)
+	local renewed = QuestService.Refresh(data, t) and { dirty = true } or nil
 	local quests = data.quests
 	if quests.bonus then
-		return false, "Already claimed today."
+		return false, "Already claimed today.", renewed
+	end
+	if #quests.list == 0 then
+		return false, "No quests today.", renewed
 	end
 	for _, q in ipairs(quests.list) do
 		if not q.claimed then
-			return false, "Claim all of today's quests first."
+			return false, "Claim all of today's quests first.", renewed
 		end
 	end
 	quests.bonus = true

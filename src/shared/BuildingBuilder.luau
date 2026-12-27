@@ -2,6 +2,8 @@
 -- sanctuaire : SanctuaryBuilder ; boutique : ShopBuilder ; monument : LeaderboardBuilder), en pièces simples.
 -- Le modèle est centré sur (0, 0, 0) au niveau du sol ; l'avant (panneau) est du côté -Z.
 -- Partagé : le serveur l'utilise pour l'île, le client pour l'aperçu de placement.
+local Config = require(script.Parent:WaitForChild("Config"))
+local DragonProfiles = require(script.Parent:WaitForChild("DragonProfiles"))
 local Flowers = require(script.Parent:WaitForChild("Flowers"))
 local FarmBuilder = require(script.Parent:WaitForChild("FarmBuilder"))
 local LeaderboardBuilder = require(script.Parent:WaitForChild("LeaderboardBuilder"))
@@ -24,6 +26,18 @@ BuildingBuilder.DragonSpots = {
 	Vector3.new(-5.5, 9.2, -3),
 	Vector3.new(5.5, 9.2, -3),
 }
+
+-- Hauteur de vol ajoutée selon la place, pour qu'ils ne se traversent pas en l'air. En entier pour un
+-- adulte (grand), en partie pour les plus jeunes, qui restent près du sol. De moitié pour les espèces sans
+-- profil : elles ne se posent jamais et sembleraient perdues loin au-dessus de leur habitat.
+local LIFT = { 0, 6, 11, 6.5, 0.5 }
+local LIFT_BY_STAGE = { Baby = 0.35, Juvenile = 0.7, Adult = 1 }
+
+function BuildingBuilder.DragonSpot(slot: number, species: string, level: number?): Vector3?
+	local spot = BuildingBuilder.DragonSpots[slot]
+	local share = LIFT_BY_STAGE[Config.Stage(level).id] * (if DragonProfiles[species] then 1 else 0.5)
+	return spot and spot + Vector3.new(0, LIFT[slot] * share, 0)
+end
 
 -- Où se posent les dragons à profil (x, z), même ordre que DragonSpots : plus près du centre, loin des
 -- décors du fond et du bord, pour qu'un grand dragon au sol ne les traverse pas
@@ -787,6 +801,20 @@ local KIT = {
 	particles = particles, emitterArea = emitterArea, spinner = spinner,
 }
 
+-- Ombres retirées des petites pièces (plus grand côté sous 2 studs) et des pièces plates (moins de 0,3 stud de
+-- haut) : elles se voient à peine et coûtent des dessins. Même règle que tools/studio/optimize_world.luau.
+local function trimShadows(model)
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and p.CastShadow then
+			local s, cf = p.Size, p.CFrame
+			local height = math.abs(cf.RightVector.Y) * s.X + math.abs(cf.UpVector.Y) * s.Y + math.abs(cf.LookVector.Y) * s.Z
+			if math.max(s.X, s.Y, s.Z) < 2 or height < 0.3 then
+				p.CastShadow = false
+			end
+		end
+	end
+end
+
 -- Construit un bâtiment. Renvoie le modèle et une table de références :
 -- { base, sign } et, pour les fermes, beds (positions des plants par emplacement) et crops (leur dossier)
 function BuildingBuilder.Build(kind, element, level)
@@ -805,6 +833,7 @@ function BuildingBuilder.Build(kind, element, level)
 	end
 	model.PrimaryPart = refs.base
 	model.WorldPivot = CFrame.identity
+	trimShadows(model)
 	return model, refs
 end
 
@@ -890,6 +919,7 @@ function BuildingBuilder.BuildWildLand(model, cf, w, d, style, seedText)
 	folder.WorldPivot = CFrame.identity
 	folder:PivotTo(cf)
 	folder.Parent = model
+	trimShadows(folder)
 	return folder
 end
 
@@ -1049,6 +1079,7 @@ function BuildingBuilder.BuildHatchery(level)
 	end
 
 	model.WorldPivot = CFrame.identity
+	trimShadows(model)
 	return model, spots
 end
 
@@ -1060,6 +1091,7 @@ function BuildingBuilder.BuildSanctuary()
 	local model = Instance.new("Model")
 	model.Name = "SanctuaryBuilding"
 	SanctuaryBuilder.Build(KIT, model)
+	trimShadows(model)
 	return model
 end
 
@@ -1067,6 +1099,7 @@ function BuildingBuilder.BuildShop()
 	local model = Instance.new("Model")
 	model.Name = "ShopBuilding"
 	ShopBuilder.Build(KIT, model)
+	trimShadows(model)
 	return model
 end
 
@@ -1075,6 +1108,7 @@ function BuildingBuilder.BuildLeaderboard()
 	local model = Instance.new("Model")
 	model.Name = "LeaderboardMonument"
 	LeaderboardBuilder.Build(KIT, model)
+	trimShadows(model)
 	return model
 end
 

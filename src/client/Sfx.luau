@@ -1,62 +1,112 @@
 --!strict
--- Dragon Haven : sons d'interface (2D, côté client), avec l'API Audio moderne :
--- AudioPlayer → Wire → AudioDeviceOutput, créés une fois dans SoundService.
--- Sons gratuits du Creator Store, publiés par les partenaires sous licence de Roblox
--- (ProSoundEffects, APM Music), utilisables dans tous les jeux.
-local SoundService = game:GetService("SoundService")
+-- Dragon Haven : effets sonores (2D, côté client). La table des sons est dans SoundList.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local SOUNDS = {
-	crack = { asset = "rbxassetid://9113959343", volume = 0.9 }, -- Crack Egg Crunchy 11 (ProSoundEffects)
-	twinkle = { asset = "rbxassetid://9116396069", volume = 0.6 }, -- Pixie Dust Twinkles 2 (ProSoundEffects)
-	fanfare = { asset = "rbxassetid://1839881844", volume = 0.5 }, -- Spinning Around (b) (APM Music)
-	-- Combat (arène)
-	swing = { asset = "rbxassetid://9120972444", volume = 0.5 }, -- Wood Whoosh Slicing Air Quick Swings 1 (ProSoundEffects) : élan
-	breath = { asset = "rbxassetid://9114463219", volume = 0.55 }, -- Flame Licks 8 (ProSoundEffects) : souffle d'une capacité
-	hit1 = { asset = "rbxassetid://9117969687", volume = 0.8 }, -- Punch Kit Beefy Hit 2 (ProSoundEffects) : coup
-	hit2 = { asset = "rbxassetid://9117969717", volume = 0.8 }, -- Punch Kit Beefy Hit 3
-	hit3 = { asset = "rbxassetid://9117969878", volume = 0.8 }, -- Punch Kit Beefy Hit 4
-	blast = { asset = "rbxassetid://9116973611", volume = 0.45 }, -- Mortar Explosion 3 (ProSoundEffects) : impact d'une capacité
-	crit = { asset = "rbxassetid://9116394545", volume = 0.5 }, -- Magic Glows Soft Clusters Of Chiming Hits 1 : « Super effective! »
-	faint = { asset = "rbxassetid://9113479620", volume = 0.7 }, -- Body Falls 4 (ProSoundEffects) : K.O.
-	defeat = { asset = "rbxassetid://1839846554", volume = 0.5 }, -- Loser Sting 1 (APM Music) : défaite
-}
+local Config = require(ReplicatedStorage:WaitForChild("DragonHaven"):WaitForChild("Config"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
+local AudioRules = require(script.Parent:WaitForChild("AudioRules"))
+local SoundList = require(script.Parent:WaitForChild("SoundList"))
 
 local Sfx = {}
 
-local output = Instance.new("AudioDeviceOutput")
-output.Name = "DH_SfxOutput"
-output.Parent = SoundService
+local CRIES = { "babyCry", "juvenileCry", "adultGrowl" } -- par stade
+local WING_SPEEDS = { 1.1, 0.9, 0.75 }
+local FIRST = { "click", "menuOpen", "menuClose", "deny", "coins" } -- chargés dès l'arrivée
 
 local players: { [string]: AudioPlayer } = {}
-for name, def in SOUNDS do
-	local player = Instance.new("AudioPlayer")
-	player.Name = "DH_Sfx_" .. name
-	player.Asset = def.asset -- chargé tout de suite (AutoLoad) pour jouer sans délai
-	player.Volume = def.volume
-	player.Parent = SoundService
-	local wire = Instance.new("Wire")
-	wire.SourceInstance = player
-	wire.TargetInstance = output
-	wire.Parent = player
-	players[name] = player
+local lastPlayed: { [string]: number } = {} -- par son (ou par groupe partagé)
+local turns: { [string]: number } = {} -- invalide les lectures dépassées (rejoué ou arrêté)
+
+local function playerFor(name: string): AudioPlayer
+	local player = players[name]
+	if not player then
+		player = Audio.Player("effects", name, SoundList.effects[name])
+		players[name] = player
+	end
+	return player
+end
+
+local function turnOf(name: string): number
+	turns[name] = (turns[name] or 0) + 1
+	return turns[name]
+end
+
+local function start(name: string, def: SoundList.Def, speed: number)
+	local player = playerFor(name)
+	local turn = turnOf(name)
+	task.spawn(function()
+		-- un son qui arrive plus d'une seconde trop tard n'est pas joué
+		if not Audio.WaitReady(player, 1) then
+			return
+		end
+		for i = 1, def.times or 1 do
+			if turns[name] ~= turn then
+				return
+			end
+			player.PlaybackSpeed = speed
+			player.TimePosition = 0
+			if def.cut then
+				Audio.Fade(player, def.volume, 0) -- annule le fondu de la lecture précédente
+			end
+			player:Play()
+			if i < (def.times or 1) then
+				task.wait(0.3)
+			end
+		end
+		local cut = def.cut
+		if cut then
+			task.wait(cut / speed * 0.7)
+			if turns[name] == turn then
+				Audio.Fade(player, 0, cut / speed * 0.3)
+			end
+		end
+	end)
 end
 
 -- Joue un son ; speed change la hauteur (1 = normal). Rejouer un son le relance depuis le début.
 function Sfx.Play(name: string, speed: number?)
-	local player = players[name]
-	if not player then
+	local def = SoundList.effects[name]
+	if not def then
 		return
 	end
-	player.PlaybackSpeed = speed or 1
-	player.TimePosition = 0
-	player:Play()
+	local key, now = def.share or name, os.clock()
+	if not AudioRules.canPlay(lastPlayed[key], now, def.gap or 0.08) then
+		return
+	end
+	lastPlayed[key] = now
+	local vary = def.vary or 0.04
+	start(name, def, (def.speed or 1) * (speed or 1) * (1 + vary * (2 * math.random() - 1)))
+	if def.duck then
+		Audio.Duck(def.duck)
+	end
 end
 
 function Sfx.Stop(name: string)
+	turnOf(name)
 	local player = players[name]
 	if player then
 		player:Stop()
 	end
 end
+
+-- Cri d'un dragon et battement d'ailes, d'après son niveau
+function Sfx.Cry(level: number)
+	Sfx.Play(CRIES[Config.StageIndex(level)])
+end
+
+function Sfx.Wings(level: number)
+	Sfx.Play("wings", WING_SPEEDS[Config.StageIndex(level)])
+end
+
+-- Les sons les plus courants tout de suite, les autres un par un quelques secondes après l'arrivée
+for _, name in FIRST do
+	playerFor(name)
+end
+task.delay(5, function()
+	for name in SoundList.effects do
+		playerFor(name)
+		task.wait(0.2)
+	end
+end)
 
 return Sfx

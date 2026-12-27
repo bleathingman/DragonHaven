@@ -5,13 +5,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("DragonHaven"):WaitForChild("Config"))
 local UI = require(script.Parent:WaitForChild("UI"))
+local Layout = require(script.Parent:WaitForChild("Layout"))
 local ProfileView = require(script.Parent:WaitForChild("ProfileView"))
 
 local LeaderboardView = {}
 
 local C, D = UI.C, UI.D
 local new, label, corner, outline = UI.new, UI.label, UI.corner, UI.outline
-local MUTED = Color3.fromRGB(190, 195, 225)
+local MUTED = C.muted
 local LEFT, RIGHT = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right
 local HEADER = Color3.fromRGB(110, 75, 215)
 local TAB = Color3.fromRGB(78, 82, 120)
@@ -259,17 +260,18 @@ local function portrait(parent, userId, size, x)
 	end
 end
 
-local function ownCard(bar, reply, y)
-	local card = new("Frame", { Position = UDim2.fromOffset(2, y), Size = UDim2.new(1, -4, 0, 62), BackgroundColor3 = Color3.fromRGB(30, 58, 92), Parent = bar },
-		{ corner(14), outline(3, LIVE) })
+local function ownCard(bar, reply, y, order)
+	local narrow = kit.layout().kind == "portrait"
+	local card = new("Frame", { Position = UDim2.fromOffset(2, y), Size = UDim2.new(1, -4, 0, narrow and 80 or 62), BackgroundColor3 = Color3.fromRGB(30, 58, 92),
+		LayoutOrder = order or 0, Parent = bar }, { corner(14), outline(3, LIVE) })
 	local rank, sentence, note = ownTexts(reply)
 	label({ Position = UDim2.fromOffset(6, 0), Size = UDim2.new(0, 72, 1, note and -16 or 0), Text = rank, TextSize = #rank > 5 and 19 or 24, TextColor3 = LIVE, Stroke = 2, Parent = card })
 	if note then
 		label({ Position = UDim2.fromOffset(6, 37), Size = UDim2.fromOffset(72, 16), Text = note, TextSize = 14, TextColor3 = LIVE, Parent = card })
 	end
 	portrait(card, preview and 0 or kit.userId, 44, 84)
-	label({ Position = UDim2.fromOffset(138, 5), Size = UDim2.new(1, -260, 0, 22), Text = preview and "You (sample)" or "You", TextSize = 19, TextXAlignment = LEFT, Stroke = 2, Parent = card })
-	local text = label({ Position = UDim2.fromOffset(138, 26), Size = UDim2.new(1, -274, 0, 32), Text = "", TextSize = 15, TextColor3 = MUTED, TextWrapped = true,
+	label({ Position = UDim2.fromOffset(138, 5), Size = UDim2.new(1, narrow and -146 or -260, 0, 22), Text = preview and "You (sample)" or "You", TextSize = 19, TextXAlignment = LEFT, Stroke = 2, Parent = card })
+	local text = label({ Position = UDim2.fromOffset(138, 26), Size = UDim2.new(1, narrow and -146 or -274, 0, narrow and 50 or 32), Text = "", TextSize = 15, TextColor3 = MUTED, TextWrapped = true,
 		TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, Parent = card })
 	if type(sentence) == "function" then
 		kit.dynamicText(text, sentence)
@@ -278,7 +280,7 @@ local function ownCard(bar, reply, y)
 	end
 	-- score en direct : il peut être en avance sur la ligne du joueur dans la liste
 	local me = reply and reply.me
-	if me and (me.count or me.xp) then
+	if me and (me.count or me.xp) and not narrow then
 		local main, unit = scoreTexts(me)
 		label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 4), Size = UDim2.fromOffset(110, 15), Text = preview and "SAMPLE SCORE" or "LIVE SCORE", TextSize = 14, TextColor3 = LIVE,
 			TextXAlignment = RIGHT, Parent = card })
@@ -289,11 +291,14 @@ local function ownCard(bar, reply, y)
 	end
 end
 
+-- Sur téléphone en paysage : compact, dans la colonne ou dans une rangée du contenu
 local function pager(bar, pages, y)
-	for _, side in ipairs({ { "◀", -1, -138 }, { "▶", 1, -2 } }) do
+	local width = kit.layout().split and 46 or 56
+	local gap = kit.layout().split and -94 or -138
+	for _, side in ipairs({ { "◀", -1, gap }, { "▶", 1, -2 } }) do
 		local target = page + side[2]
 		local button = UI.makeButton(bar, {
-			text = side[1], textSize = 20, size = UDim2.fromOffset(56, 40), color = HEADER, enabled = target >= 1 and target <= pages,
+			text = side[1], textSize = 20, size = UDim2.fromOffset(width, kit.tall(40)), color = HEADER, enabled = target >= 1 and target <= pages,
 			onClick = function()
 				show(category, target)
 			end,
@@ -301,43 +306,85 @@ local function pager(bar, pages, y)
 		button.AnchorPoint = Vector2.new(1, 0)
 		button.Position = UDim2.new(1, side[3], 0, y)
 	end
-	label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -60, 0, y), Size = UDim2.fromOffset(76, 40), Text = page .. " / " .. pages, TextSize = 18, Stroke = 2, Parent = bar })
+	label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -width - 4, 0, y), Size = UDim2.fromOffset(kit.layout().split and 44 or 76, kit.tall(40)),
+		Text = page .. " / " .. pages, TextSize = kit.layout().split and 14 or 18, Stroke = 2, Parent = bar })
+end
+
+local function sampleBanner(parent, order)
+	local banner = label({ Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 0, 30), BackgroundTransparency = 0, BackgroundColor3 = SAMPLE, Text = "STUDIO PREVIEW — SAMPLE DATA",
+		TextSize = kit.layout().compact and 15 or 18, TextColor3 = D.edge, LayoutOrder = order or 0, Parent = parent })
+	corner(10).Parent = banner
+end
+
+local function categoryButton(parent, board, size, position)
+	UI.makeButton(parent, {
+		text = board.name, textSize = 16, size = size, color = board.id == category and HEADER or TAB,
+		onClick = function()
+			if board.id ~= category then
+				show(board.id, 1)
+			end
+		end,
+	}).Position = position
+end
+
+local function updated(entry, reply, parent, position, size, order)
+	local date = label({ Position = position, Size = size, Text = "", TextSize = 15, TextWrapped = true, LayoutOrder = order or 0,
+		TextColor3 = entry.failing and WARNING or MUTED, TextXAlignment = LEFT, Parent = parent })
+	kit.dynamicText(date, function()
+		local text = (entry.failing and "⚠️ Can't refresh. Last updated " or "Updated ") .. ago(reply.updatedAt)
+		if reply.stale and not entry.failing then
+			return text .. ". Refreshing…"
+		end
+		return text .. (reply.namesPending and ". Loading player names…" or "")
+	end)
 end
 
 local function topBar(entry)
 	local reply = entry and entry.reply
 	local listed = reply and hasRows(reply)
+	if kit.layout().split then
+		-- téléphone en paysage : catégories et pages en colonne, le reste défile avec la liste
+		local places = Layout.leaderboardSide(kit.layout()) -- testé dans LayoutTests
+		local side = kit.useSide(places.width)
+		for i, board in ipairs(Config.Leaderboards) do
+			local r = places.rects[i]
+			categoryButton(side, board, UDim2.fromOffset(r.w, r.h), UDim2.fromOffset(r.x, r.y))
+		end
+		local paged = listed and reply.pages > 1
+		if paged and places.pagerY then
+			pager(side, reply.pages, places.pagerY)
+		end
+		if preview then
+			sampleBanner(kit.content, kit.nextOrder())
+		end
+		ownCard(kit.content, reply, 0, kit.nextOrder())
+		if paged and not places.pagerY then
+			-- colonne trop basse (bandeau) : les pages défilent avec la liste
+			local row = new("Frame", { Size = UDim2.new(1, 0, 0, kit.tall(places.pagerH)), BackgroundTransparency = 1, LayoutOrder = kit.nextOrder(), Parent = kit.content })
+			pager(row, reply.pages, 0)
+		end
+		if listed then
+			updated(entry, reply, kit.content, UDim2.new(), UDim2.new(1, 0, 0, 22), kit.nextOrder())
+		end
+		return
+	end
 	local top = preview and 36 or 0
-	local bar = kit.topBar(top + (listed and 166 or 120))
+	local card = kit.layout().kind == "portrait" and 80 or 62
+	local under = top + 54 + card + 8
+	local bar = kit.topBar(listed and under + kit.tall(40) + 2 or under)
 	if preview then
-		local banner = label({ Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 0, 30), BackgroundTransparency = 0, BackgroundColor3 = SAMPLE, Text = "STUDIO PREVIEW — SAMPLE DATA",
-			TextSize = 18, TextColor3 = D.edge, Parent = bar })
-		corner(10).Parent = banner
+		sampleBanner(bar)
 	end
 	for i, board in ipairs(Config.Leaderboards) do
-		UI.makeButton(bar, {
-			text = board.name, textSize = 16, size = UDim2.new(1 / #Config.Leaderboards, -6, 0, 44), color = board.id == category and HEADER or TAB,
-			onClick = function()
-				if board.id ~= category then
-					show(board.id, 1)
-				end
-			end,
-		}).Position = UDim2.new((i - 1) / #Config.Leaderboards, 3, 0, top + 2)
+		local half = kit.layout().touch and Layout.GAP / 2 or 3
+		categoryButton(bar, board, UDim2.new(1 / #Config.Leaderboards, -2 * half, 0, 44), UDim2.new((i - 1) / #Config.Leaderboards, half, 0, top + 2))
 	end
 	ownCard(bar, reply, top + 54)
 	if listed then
 		local paged = reply.pages > 1
-		local date = label({ Position = UDim2.fromOffset(6, top + 124), Size = UDim2.new(1, paged and -208 or -12, 0, 40), Text = "", TextSize = 15, TextWrapped = true,
-			TextColor3 = entry.failing and WARNING or MUTED, TextXAlignment = LEFT, Parent = bar })
-		kit.dynamicText(date, function()
-			local text = (entry.failing and "⚠️ Can't refresh. Last updated " or "Updated ") .. ago(reply.updatedAt)
-			if reply.stale and not entry.failing then
-				return text .. ". Refreshing…"
-			end
-			return text .. (reply.namesPending and ". Loading player names…" or "")
-		end)
+		updated(entry, reply, bar, UDim2.fromOffset(6, under), UDim2.new(1, paged and -208 or -12, 0, 40))
 		if paged then
-			pager(bar, reply.pages, top + 124)
+			pager(bar, reply.pages, under)
 		end
 	end
 end
@@ -359,21 +406,26 @@ local function playerRow(line)
 		label({ Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0, 50, 1, 0), Text = tostring(line.rank), TextSize = 20, TextColor3 = MUTED, Stroke = 2, Parent = row })
 	end
 	portrait(row, line.userId, 42, 58)
-	label({ Position = UDim2.fromOffset(110, 9), Size = UDim2.new(1, -240, 0, 24), Text = line.name .. (isMe and " (you)" or ""), TextSize = 18, TextColor3 = isMe and LIVE or C.white,
+	local narrow = kit.layout().kind == "portrait"
+	local who = label({ Position = UDim2.fromOffset(110, 9), Size = UDim2.new(1, narrow and -190 or -240, 0, 24), Text = line.name .. (isMe and " (you)" or ""), TextSize = narrow and 16 or 18, TextColor3 = isMe and LIVE or C.white,
 		TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, Stroke = 2, Parent = row })
+	if narrow then -- un nom long rétrécit (12 px au moins) avant d'être coupé
+		who.TextScaled = true
+		new("UITextSizeConstraint", { MinTextSize = 12, MaxTextSize = 16, Parent = who })
+	end
 	local main, unit, progress = scoreTexts(line)
 	if progress then
-		new("Frame", { Position = UDim2.fromOffset(110, 40), Size = UDim2.new(1, -268, 0, 8), BackgroundColor3 = D.edge, Parent = row }, {
+		new("Frame", { Position = UDim2.fromOffset(110, 40), Size = UDim2.new(1, narrow and -228 or -268, 0, 8), BackgroundColor3 = D.edge, Parent = row }, {
 			corner(4),
 			new("Frame", { Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1), BackgroundColor3 = C.green, BorderSizePixel = 0 }, { corner(4) }),
 		})
 	else
-		label({ Position = UDim2.fromOffset(110, 34), Size = UDim2.new(1, -240, 0, 18), Text = "Level " .. line.level, TextSize = 16, TextColor3 = MUTED, TextXAlignment = LEFT,
+		label({ Position = UDim2.fromOffset(110, 34), Size = UDim2.new(1, narrow and -202 or -240, 0, 18), Text = "Level " .. line.level, TextSize = 16, TextColor3 = MUTED, TextXAlignment = LEFT,
 			Parent = row })
 	end
-	label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 7), Size = UDim2.fromOffset(116, 28), Text = main, TextSize = 23,
+	label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 7), Size = UDim2.fromOffset(narrow and 70 or 116, 28), Text = main, TextSize = narrow and 19 or 23,
 		TextColor3 = medal and medal:Lerp(C.white, 0.3) or C.white, TextXAlignment = RIGHT, Stroke = 2, Parent = row })
-	label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 35), Size = UDim2.fromOffset(144, 18), Text = unit, TextSize = 15, TextColor3 = MUTED,
+	label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 35), Size = UDim2.fromOffset(narrow and 100 or 144, 18), Text = unit, TextSize = narrow and 12 or 15, TextColor3 = MUTED,
 		TextXAlignment = RIGHT, Parent = row })
 end
 

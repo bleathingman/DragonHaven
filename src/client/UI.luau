@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local UI = {}
 
@@ -14,7 +15,7 @@ local C = {
 	cardSelected = Color3.fromRGB(238, 222, 255),
 	cardStroke = Color3.fromRGB(196, 204, 226),
 	text = Color3.fromRGB(40, 42, 64),
-	muted = Color3.fromRGB(112, 118, 145),
+	muted = Color3.fromRGB(190, 195, 225), -- texte discret sur fond sombre
 	white = Color3.new(1, 1, 1),
 	green = Color3.fromRGB(85, 205, 90),
 	blue = Color3.fromRGB(60, 150, 255),
@@ -143,19 +144,24 @@ function UI.makeButton(parent, spec)
 		Stroke = 2,
 		Parent = button,
 	})
+	button:SetAttribute("Disabled", not enabled or nil)
 	if enabled then
 		UI.bounce(button)
 	end
 	button.Activated:Connect(function()
 		if enabled and spec.onClick then
+			Sfx.Play("click")
 			spec.onClick(button, text)
+		elseif not enabled and spec.why then
+			UI.showToast(spec.why, "warn") -- bouton grisé : dire pourquoi
 		end
 	end)
 	return button, text
 end
 
 -- Aperçu 3D d'un modèle dans un ViewportFrame ; wide : bâtiment large et plat, vu de plus haut et de plus loin
-function UI.viewport(parent, model, wide)
+-- margin (facultatif) : recul de la caméra, pour un modèle large dans un cadre étroit
+function UI.viewport(parent, model, wide, margin)
 	local vf = new("ViewportFrame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -169,7 +175,7 @@ function UI.viewport(parent, model, wide)
 	local cf, size = model:GetBoundingBox()
 	model.Parent = vf
 	-- Vue de 3/4 avant, cadrée serrée sur la plus grande dimension du modèle
-	local dist = math.max(size.X, size.Y, size.Z) * (wide and 1.75 or 1.05) + 1
+	local dist = (math.max(size.X, size.Y, size.Z) * (wide and 1.75 or 1.05) + 1) * (margin or 1)
 	camera.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0.75, wide and 0.75 or 0.4, -1).Unit * dist, cf.Position)
 	return vf
 end
@@ -341,11 +347,13 @@ function UI.bigButton(parent, spec)
 		Stroke = 3,
 		Parent = button,
 	})
+	button:SetAttribute("Disabled", not enabled or nil)
 	if enabled then
 		UI.bounce(button)
 	end
 	button.Activated:Connect(function()
 		if enabled and spec.onClick then
+			Sfx.Play("click")
 			spec.onClick(button, text)
 		end
 	end)
@@ -406,21 +414,87 @@ local toastText = label({
 	ZIndex = 21,
 	Parent = toast,
 })
+-- Place de la notification (Layout.toast) : sous la barre de voyage, ou en bas sur téléphone
+function UI.placeToast(place)
+	toast.AnchorPoint = Vector2.new(0.5, place.anchorY)
+	toast.Position = UDim2.new(0.5, 0, 0, place.y)
+end
+
+-- Zone à toucher posée sur la notification, seulement quand elle mène quelque part
+local toastAction
+local toastEnd -- à prévenir quand la notification quitte l'écran : true si vue jusqu'au bout
+local function endToast(seen)
+	local done = toastEnd
+	toastEnd = nil
+	if done then
+		done(seen)
+	end
+end
+local toastHit = new("TextButton", {
+	Position = UDim2.fromOffset(-18, 0),
+	Size = UDim2.new(1, 36, 1, 0),
+	BackgroundTransparency = 1,
+	Selectable = false,
+	Text = "",
+	Visible = false,
+	ZIndex = 22,
+	Parent = toast,
+})
+toastHit.Activated:Connect(function()
+	local action = toastAction
+	toastAction = nil
+	toastHit.Visible = false
+	toast.Visible = false
+	endToast(true)
+	if action then
+		action()
+	end
+end)
+
+-- Une notification est à l'écran (un avis moins pressé attend son tour)
+function UI.toastBusy()
+	return toast.Visible
+end
+
 local toastId = 0
-function UI.showToast(message, kind)
+-- onClick (facultatif) : la notification se touche et reste un peu plus longtemps
+-- onEnd(seen) (facultatif) : seen est faux si une autre notification l'a remplacée
+function UI.showToast(message, kind, onClick, onEnd)
+	endToast(false)
+	toastEnd = onEnd
+	if kind == "err" or kind == "warn" then -- refus : un son doux, au même endroit pour tous
+		Sfx.Play("deny")
+	end
 	toastId += 1
+	toastAction = onClick
+	toastHit.Visible = onClick ~= nil
 	local id = toastId
 	toastText.Text = message
 	toast.BackgroundColor3 = TOAST_COLORS[kind] or C.green
-	-- message plus large que l'écran (téléphones) : réduit pour tenir en entier
-	local width = TextService:GetTextSize(message, 21, UI.FONT, Vector2.new(4000, 46)).X + 60
-	local fit = math.clamp((UI.gui.AbsoluteSize.X - 16) / width, 0.4, 1)
+	-- message plus large que l'écran (téléphones) : sur plusieurs lignes, jamais réduit
+	local width = TextService:GetTextSize(message, 21, UI.FONT, Vector2.new(4000, 46)).X + 36
+	local room = UI.gui.AbsoluteSize.X - 24
+	local wrap = width > room
+	local height = 46
+	if wrap then
+		local lines = TextService:GetTextSize(message, 18, UI.FONT, Vector2.new(room - 36, 1000)).Y
+		height = math.max(64, lines + 16)
+	end
+	-- largeur fixe quand elle se touche : la zone à toucher ne peut pas suivre une taille automatique
+	local fixed = wrap or onClick ~= nil
+	toast.AutomaticSize = fixed and Enum.AutomaticSize.None or Enum.AutomaticSize.X
+	toast.Size = UDim2.fromOffset(fixed and math.min(width, room) or 0, height)
+	toastText.AutomaticSize = fixed and Enum.AutomaticSize.None or Enum.AutomaticSize.X
+	toastText.Size = fixed and UDim2.new(1, 0, 0, height) or UDim2.fromOffset(0, height)
+	toastText.TextWrapped = wrap
+	toastText.TextSize = wrap and 18 or 21
 	toast.Visible = true
-	toastScale.Scale = fit * 0.6
-	TweenService:Create(toastScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit }):Play()
-	task.delay(2.8, function()
+	toastScale.Scale = 0.6
+	TweenService:Create(toastScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	task.delay(onClick and 6 or 2.8, function()
 		if toastId == id then
 			toast.Visible = false
+			endToast(true)
 		end
 	end)
 end

@@ -5,6 +5,9 @@
 --
 -- Format enregistré : { data = <données du joueur>, lock = { session, time } | nil }
 -- (la version 1 enregistrait les données directement à la racine).
+--
+-- Une instance (DataService.New) reçoit son magasin, pour que les tests exercent ce même code avec un faux.
+-- Charger ce module n'ouvre aucun magasin : seul Main le fait, avec DataService.OpenStore.
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
@@ -13,19 +16,29 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("DragonHaven"):WaitForChild("Config"))
 
 local DataService = {}
+DataService.__index = DataService
 
-local SESSION = HttpService:GenerateGUID(false) -- identifiant unique de ce serveur
 local LOCK_STALE = 330 -- s : un verrou non rafraîchi depuis ce délai est considéré abandonné (serveur planté)
 local FORCE_AFTER_ATTEMPTS = 3 -- après ces essais (~12 s), on reprend la main sur un verrou encore actif
+local RELEASE_WAIT = 30 -- s d'attente au plus de la sauvegarde de départ précédente, au retour d'un joueur
+
+-- Message d'exclusion quand Load refuse de laisser jouer (3e valeur renvoyée)
+DataService.Refusals = {
+	failed = "Your island could not be loaded. Please join again.",
+	closing = "This server is shutting down. Please join again in a moment.",
+	newer = "This server is running an older version of Dragon Haven. Your progress is safe! Please wait a few minutes, then join again.",
+	busy = "Your island is still being saved. Please join again in a moment.",
+}
 
 -- Studio uniquement : si l'attribut DH_TestSave de ServerStorage vaut true, on joue sur une copie en mémoire de la
--- sauvegarde. Le vrai magasin est seulement lu (GetAsync) et rien n'y est écrit. Ignoré en jeu publié.
-local function memoryStore(real)
+-- sauvegarde ; s'il vaut "new", sur une partie neuve. Le vrai magasin est seulement lu (GetAsync) et rien n'y est
+-- écrit. Ignoré en jeu publié.
+local function memoryStore(real, blank)
 	local records = {} -- clé -> JSON, comme le vrai magasin (les données passent bien par une conversion)
 	return {
 		UpdateAsync = function(_, key, transform)
 			if records[key] == nil then
-				local raw = real:GetAsync(key)
+				local raw = not blank and real:GetAsync(key)
 				records[key] = raw and HttpService:JSONEncode(raw) or false
 			end
 			local new = transform(records[key] and HttpService:JSONDecode(records[key]) or nil)
@@ -37,20 +50,21 @@ local function memoryStore(real)
 	}
 end
 
-local store
-do
+-- Le magasin du jeu, pour Main seulement. false = DataStore indisponible (on joue alors sans enregistrement).
+function DataService.OpenStore()
 	local ok, result = pcall(function()
 		return DataStoreService:GetDataStore("DragonHaven_v1")
 	end)
-	if ok then
-		store = result
-		if RunService:IsStudio() and game:GetService("ServerStorage"):GetAttribute("DH_TestSave") == true then
-			store = memoryStore(result)
-			warn("[DragonHaven] Sauvegarde de test en mémoire : la vraie n'est pas modifiée")
-		end
-	else
+	if not ok then
 		warn("[DragonHaven] DataStore indisponible :", result)
+		return false
 	end
+	local testSave = RunService:IsStudio() and game:GetService("ServerStorage"):GetAttribute("DH_TestSave")
+	if testSave == true or testSave == "new" then
+		warn("[DragonHaven] Sauvegarde de test en mémoire : la vraie n'est pas modifiée")
+		return memoryStore(result, testSave == "new")
+	end
+	return result
 end
 
 local function keyFor(userId)
@@ -182,6 +196,13 @@ Migrations[4] = function(data)
 	data.version = 5
 end
 
+-- v5 → v6 : réglages du son enregistrés et compteur d'essais de Prismora. Rien n'est retiré.
+Migrations[5] = function(data)
+	data.settings = { music = 1, sounds = 1 }
+	data.prismoraTries = 0
+	data.version = 6
+end
+
 local function migrate(data)
 	data.version = tonumber(data.version) or 1
 	while data.version < Config.DataVersion do
@@ -211,6 +232,78 @@ local function int(n, default)
 	return n and math.floor(n) or default
 end
 
+-- Au-delà, un nombre ne s'incrémente plus exactement : un tel identifiant ne peut venir que d'une
+-- sauvegarde abîmée
+local MAX_ID = 2 ^ 50
+
+local function counter(n)
+	n = int(n, 1)
+	return n < MAX_ID and n or 1
+end
+
+local function validId(id)
+	return type(id) == "string" and id:match("^[1-9]%d*$") ~= nil and tonumber(id) < MAX_ID
+end
+
+-- Renumérote les clés qui ne sont pas un entier de 1 à MAX_ID - 1, sans rien écraser ; renvoie ancienne
+-- clé -> nouvelle. Les nouveaux numéros partent au-dessus du compteur enregistré (nextId) : l'identifiant
+-- d'un dragon relâché n'est pas repris.
+local function renumber(map, nextId)
+	local bad, highest = {}, counter(nextId) - 1
+	for id in pairs(map) do
+		if validId(id) then
+			highest = math.max(highest, tonumber(id))
+		else
+			table.insert(bad, id)
+		end
+	end
+	table.sort(bad, function(a, b)
+		return tostring(a) < tostring(b)
+	end)
+	local renamed = {}
+	for _, old in ipairs(bad) do
+		local n = tonumber(old)
+		-- même nombre écrit autrement (clé numérique, "01") : gardé s'il est libre
+		local new = n and n >= 1 and n < MAX_ID and n % 1 == 0 and string.format("%d", n) or nil
+		if not new or map[new] ~= nil then
+			highest += 1
+			local candidate = highest < MAX_ID and highest or 1
+			while map[string.format("%d", candidate)] ~= nil do
+				candidate += 1
+			end
+			new = string.format("%d", candidate)
+		end
+		renamed[old] = new
+		map[new], map[old] = map[old], nil
+	end
+	return renamed
+end
+
+-- Identifiants absurdes (sauvegarde abîmée) renumérotés, avec tout ce qui les désigne
+local function fixIds(data)
+	local buildings = renumber(data.buildings, data.nextBuildingId)
+	for _, dragon in pairs(data.dragons) do
+		if type(dragon) == "table" and dragon.habitat ~= nil then
+			dragon.habitat = buildings[dragon.habitat] or dragon.habitat
+		end
+	end
+	local dragons = renumber(data.dragons, data.nextId)
+	if data.favorite ~= nil then
+		data.favorite = dragons[data.favorite] or data.favorite
+	end
+	for i, id in ipairs(data.team) do
+		data.team[i] = dragons[id] or id
+	end
+	local br = data.breeding
+	if type(br) == "table" then
+		for _, field in ipairs({ "idA", "idB" }) do
+			if br[field] ~= nil then
+				br[field] = dragons[br[field]] or br[field]
+			end
+		end
+	end
+end
+
 function DataService.Sanitize(data)
 	if type(data) ~= "table" then
 		return Config.NewData()
@@ -223,6 +316,7 @@ function DataService.Sanitize(data)
 			data[k] = v
 		end
 	end
+	fixIds(data)
 	data.gold = math.max(0, num(data.gold, template.gold))
 	-- Inventaire : aliments connus seulement, quantités entières et positives
 	local inventory = {}
@@ -246,6 +340,12 @@ function DataService.Sanitize(data)
 		eggs = math.clamp(int(data.slots.eggs, 0), 0, #Config.SlotUpgrades.eggs.costs),
 		team = math.clamp(int(data.slots.team, 0), 0, #Config.SlotUpgrades.team.costs),
 	}
+	-- Réglages du son : valeurs prévues seulement, sinon le volume plein
+	local function sound(v)
+		return table.find(Config.SoundLevels, v) and v or 1
+	end
+	data.settings = { music = sound(data.settings.music), sounds = sound(data.settings.sounds) }
+	data.prismoraTries = math.clamp(int(data.prismoraTries, 0), 0, Config.PrismoraGuarantee - 1)
 	-- Succès : paliers réclamés, succès connus seulement
 	local achievements = {}
 	for id, claimed in pairs(data.achievements) do
@@ -310,7 +410,7 @@ function DataService.Sanitize(data)
 			end
 		end
 	end
-	data.nextBuildingId = math.max(int(data.nextBuildingId, 1), maxId + 1)
+	data.nextBuildingId = math.max(counter(data.nextBuildingId), maxId + 1)
 	data.maxBuildings = math.max(int(data.maxBuildings, 0), count)
 	-- Champ absent (sauvegarde d'avant ce record) : départ au total actuel, tout vendre ne redonne donc pas d'XP.
 	-- Au plus : autant de bâtiments que le record, tous au niveau maximum.
@@ -351,7 +451,7 @@ function DataService.Sanitize(data)
 		data.favorite = nil
 	end
 	-- Sinon placeEgg réutiliserait l'identifiant d'un dragon existant et l'écraserait
-	data.nextId = math.max(int(data.nextId, 1), maxDragonId + 1)
+	data.nextId = math.max(counter(data.nextId), maxDragonId + 1)
 	-- Livre des dragons : espèces inconnues retirées, espèces possédées toujours présentes
 	if type(data.book) ~= "table" then
 		data.book = {}
@@ -359,6 +459,10 @@ function DataService.Sanitize(data)
 	for species, entry in pairs(data.book) do
 		if not Config.Dragons[species] or type(entry) ~= "table" then
 			data.book[species] = nil
+		else
+			entry.at = num(entry.at, 0)
+			entry.via = type(entry.via) == "string" and entry.via or "legacy"
+			entry.count = math.max(1, int(entry.count, 1))
 		end
 	end
 	for _, dragon in pairs(data.dragons) do
@@ -415,24 +519,37 @@ function DataService.Sanitize(data)
 	data.campaign = campaign
 	-- Habitat incompatible (élément) ou trop plein (capacité) : le dragon en trop est sorti, puis relogé
 	-- ci-dessous comme un dragon sans habitat. HabitatDragons donne un ordre stable (identifiants triés).
+	-- Avant tout changement des dragons d'un habitat, son or est figé à maintenant : sinon le partant ne
+	-- compterait plus, et le nouveau venu produirait aussi pour toute la période hors ligne.
+	local t = workspace:GetServerTimeNow()
+	local function settle(bid)
+		local b = data.buildings[bid]
+		if b.since and b.since > 0 then
+			b.stored = Config.HabitatGold(data, bid, t)
+			b.since = t
+		end
+	end
 	for bid, b in pairs(data.buildings) do
 		if b.kind == "habitat" then
 			local capacity = Config.HabitatStats(b).capacity
-			local kept = 0
+			local kept, leaving = 0, {}
 			for _, dragonId in ipairs(Config.HabitatDragons(data, bid)) do
 				local dragon = data.dragons[dragonId]
 				if Config.CanLiveIn(dragon.species, b.element) and kept < capacity then
 					kept += 1
 				else
+					table.insert(leaving, dragon)
+				end
+			end
+			if #leaving > 0 then
+				settle(bid)
+				for _, dragon in ipairs(leaving) do
 					dragon.habitat = nil
 				end
 			end
 		end
 	end
-	-- Dragon sans habitat (habitat disparu) : on le loge dans un habitat compatible s'il y a de la place.
-	-- L'or de l'habitat est d'abord figé à maintenant : sinon le nouveau venu produirait aussi pour
-	-- toute la période hors ligne.
-	local t = workspace:GetServerTimeNow()
+	-- Dragon sans habitat (habitat disparu) : on le loge dans un habitat compatible s'il y a de la place
 	local dragonIds = {}
 	for id in pairs(data.dragons) do
 		table.insert(dragonIds, id)
@@ -446,10 +563,7 @@ function DataService.Sanitize(data)
 			for _, bid in ipairs(Config.SortedBuildingIds(data, "habitat")) do
 				local b = data.buildings[bid]
 				if Config.CanLiveIn(dragon.species, b.element) and #Config.HabitatDragons(data, bid) < Config.HabitatStats(b).capacity then
-					if b.since and b.since > 0 then
-						b.stored = Config.HabitatGold(data, bid, t)
-						b.since = t
-					end
+					settle(bid)
 					dragon.habitat = bid
 					break
 				end
@@ -462,7 +576,7 @@ function DataService.Sanitize(data)
 		if type(egg) == "table" and Config.Dragons[egg.species] and #eggs < Config.HatcheryCapacityFor(data) then
 			egg.readyAt = num(egg.readyAt, 0)
 			egg.id = int(egg.id, nil)
-			if egg.id and not eggIds[egg.id] then
+			if egg.id and math.abs(egg.id) < MAX_ID and not eggIds[egg.id] then
 				eggIds[egg.id] = true
 				maxEggId = math.max(maxEggId, egg.id)
 			else
@@ -472,7 +586,7 @@ function DataService.Sanitize(data)
 		end
 	end
 	data.eggs = eggs
-	data.nextEggId = math.max(int(data.nextEggId, 1), maxEggId + 1)
+	data.nextEggId = math.max(counter(data.nextEggId), maxEggId + 1)
 	for _, egg in ipairs(eggs) do
 		if not egg.id then
 			egg.id = data.nextEggId
@@ -486,48 +600,151 @@ end
 -- Chargement / sauvegarde
 ----------------------------------------------------------------------
 
--- Charge et verrouille la sauvegarde. Renvoie data, canSave.
--- canSave = false si la sauvegarde est indisponible : le joueur joue alors sans enregistrement.
-function DataService.Load(player)
-	if not store then
+-- deps.store est obligatoire (UpdateAsync, ou false = indisponible) : aucun repli sur le vrai magasin.
+-- Facultatifs : session (identifiant du serveur), isStudio, time() (s), wait(s).
+function DataService.New(deps)
+	assert(type(deps) == "table" and deps.store ~= nil, "DataService.New : store obligatoire")
+	local isStudio = deps.isStudio
+	if isStudio == nil then
+		isStudio = RunService:IsStudio()
+	end
+	return setmetatable({
+		_store = deps.store,
+		_session = deps.session or HttpService:GenerateGUID(false), -- identifiant unique de ce serveur
+		_isStudio = isStudio,
+		_time = deps.time or os.time,
+		_wait = deps.wait or task.wait,
+		-- La session désigne le serveur, pas la connexion : un joueur parti puis revenu partage le même verrou.
+		-- Ces numéros, gardés en mémoire seulement, empêchent l'ancienne connexion de toucher à la nouvelle.
+		_connections = {}, -- userId -> numéro de la connexion la plus récente
+		_claimed = {}, -- userId -> numéro de la dernière connexion qui a pris le verrou (et lu les données)
+		_releasing = {}, -- userId -> nombre de sauvegardes finales en cours
+		-- userId -> connexion qui tient le verrou et dont le départ n'est pas encore enregistré
+		_holders = {},
+		_closing = false, -- serveur en fermeture : plus aucun verrou ne doit être pris
+	}, DataService)
+end
+
+-- À appeler à l'arrivée d'un joueur, avant toute attente : renvoie le numéro de sa connexion
+function DataService:Connect(userId)
+	local connection = (self._connections[userId] or 0) + 1
+	self._connections[userId] = connection
+	return connection
+end
+
+function DataService:Close()
+	self._closing = true
+end
+
+-- Charge et verrouille la sauvegarde. Renvoie data, canSave, refus.
+-- canSave = false si la sauvegarde est indisponible ou illisible : le joueur joue alors sans enregistrement.
+-- data = nil : ne pas faire jouer. refus = "gone" (parti), "newer", "busy" ou "closing" (voir Refusals).
+function DataService:Load(player, connection)
+	if not self._store then
 		return DataService.Sanitize(nil), false
 	end
-	local key, userId = keyFor(player.UserId), player.UserId
-	-- En Studio, chaque test est un nouveau serveur : on reprend directement le verrou du test précédent
-	local force = RunService:IsStudio()
+	local userId = player.UserId
+	local key = keyFor(userId)
+	local function abandoned()
+		return self._closing or not player.Parent or self._connections[userId] ~= connection
+	end
+	local function gaveUp()
+		return if self._closing then "closing" else "gone"
+	end
 
-	for attempt = 1, 6 do
+	-- Une connexion précédente n'a pas fini d'enregistrer (sauvegarde de départ en cours, ou joueur pas encore
+	-- retiré) : lire maintenant donnerait des données périmées
+	local function blocked()
+		return self._releasing[userId] ~= nil or (self._holders[userId] or connection) < connection
+	end
+	-- attend qu'elle ait fini ; renvoie le refus s'il faut renoncer
+	local function waitPrevious()
+		local since = self._time()
+		while blocked() do
+			if abandoned() then
+				return gaveUp()
+			end
+			if self._time() - since >= RELEASE_WAIT then
+				return "busy"
+			end
+			self._wait(0.2)
+		end
+		return nil
+	end
+
+	-- En Studio, chaque test est un nouveau serveur : on reprend directement le verrou du test précédent
+	local force = self._isStudio
+
+	local attempt = 0
+	while attempt < 6 do
+		local refusal = waitPrevious() or (abandoned() and gaveUp())
+		if refusal then
+			return nil, false, refusal
+		end
 		local status, loaded
 		local ok, err = pcall(function()
-			store:UpdateAsync(key, function(raw)
+			self._store:UpdateAsync(key, function(raw)
+				-- la transformation peut être rejouée : rien ne doit rester du passage précédent
+				status, loaded = nil, nil
+				if abandoned() then
+					status = "gone" -- départ pendant que l'appel attendait : on ne prend pas le verrou
+					return nil
+				end
+				if blocked() then
+					status = "blocked" -- un départ a commencé pendant que l'appel attendait
+					return nil
+				end
 				local record = toRecord(raw)
+				local data = record and record.data
+				if raw ~= nil and (not record or (data ~= nil and type(data) ~= "table")) then
+					status = "unreadable" -- abîmée (retouche à la main) : ce n'est pas un nouveau joueur, on n'écrit rien
+					return nil
+				end
+				if type(data) == "table" and (tonumber(data.version) or 1) > Config.DataVersion then
+					status = "newer" -- écrite par une version plus récente du jeu : on n'y touche pas
+					return nil
+				end
 				local lock = record and record.lock
-				if lock and lock.session ~= SESSION and not force and os.time() - (tonumber(lock.time) or 0) < LOCK_STALE then
+				if lock and lock.session ~= self._session and not force and self._time() - (tonumber(lock.time) or 0) < LOCK_STALE then
 					status = "locked"
 					return nil -- annule l'écriture : un autre serveur a encore la main
 				end
 				record = record or {}
-				record.lock = { session = SESSION, time = os.time() }
+				record.lock = { session = self._session, time = self._time() }
 				loaded = record.data
 				status = "ok"
+				self._claimed[userId] = connection
+				self._holders[userId] = connection
 				return record, { userId }
 			end)
 		end)
-		if ok and status == "ok" then
-			-- À partir d'ici le verrou est à nous (3e valeur = true) : il faudra le libérer au départ
-			if type(loaded) == "table" and (tonumber(loaded.version) or 1) > Config.DataVersion then
-				-- Sauvegarde écrite par une version plus récente du jeu : on ne l'écrase pas
-				warn("[DragonHaven] Sauvegarde plus récente que ce serveur pour", player.Name)
-				return DataService.Sanitize(nil), false, true
+		if status == "gone" or abandoned() then
+			if status == "ok" then
+				self:ReleaseLock(userId, connection) -- sans effet si une connexion plus récente existe
 			end
+			return nil, false, gaveUp()
+		end
+		if status == "blocked" then
+			continue -- ne compte pas comme un essai
+		end
+		attempt += 1
+		if ok and status == "newer" then
+			warn("[DragonHaven] Sauvegarde plus récente que ce serveur pour", player.Name)
+			return nil, false, "newer"
+		end
+		if ok and status == "unreadable" then
+			warn("[DragonHaven] Sauvegarde abîmée, laissée telle quelle, pour", player.Name)
+			return Config.NewData(), false
+		end
+		if ok and status == "ok" then
 			local sane, result = pcall(DataService.Sanitize, loaded)
 			if not sane then
 				-- Sauvegarde illisible (migration en échec, champ corrompu) : on ne l'écrase pas,
 				-- le joueur joue sans enregistrement plutôt que de rester bloqué au chargement
 				warn("[DragonHaven] Sauvegarde illisible pour", player.Name, result)
-				return Config.NewData(), false, true
+				return Config.NewData(), false
 			end
-			return result, true, true
+			return result, true
 		end
 		if not ok then
 			warn("[DragonHaven] Chargement impossible (essai " .. attempt .. ") :", err)
@@ -535,15 +752,12 @@ function DataService.Load(player)
 				break -- réglage Studio désactivé : inutile de réessayer
 			end
 		end
-		if not player.Parent then
-			return nil, false
-		end
 		if status == "locked" and attempt >= FORCE_AFTER_ATTEMPTS then
 			-- L'autre serveur ne pourra plus écrire : ses sauvegardes vérifient le verrou
 			warn("[DragonHaven] Verrou repris pour", player.Name)
 			force = true
 		end
-		task.wait(attempt == 1 and 2 or 5)
+		self._wait(attempt == 1 and 2 or 5)
 	end
 	return DataService.Sanitize(nil), false
 end
@@ -551,45 +765,74 @@ end
 -- Enregistre les données. release = true libère le verrou (départ du joueur).
 -- Renvoie ok, lost (lost = true si un autre serveur a repris la sauvegarde : rien n'est écrit).
 -- La sauvegarde de départ est réessayée : après elle, plus personne ne réécrira ces données.
-function DataService.Save(userId, data, release)
-	if not store then
+function DataService:Save(userId, data, release, connection)
+	if not self._store then
 		return false, false
 	end
+	if release then
+		self._releasing[userId] = (self._releasing[userId] or 0) + 1
+	end
+	local saved, lost = false, false
 	local attempts = release and 4 or 1 -- la sauvegarde auto, elle, repassera dans 2 min
 	for attempt = 1, attempts do
-		local lost = false
+		local stale = false
 		local ok, err = pcall(function()
-			store:UpdateAsync(keyFor(userId), function(raw)
+			self._store:UpdateAsync(keyFor(userId), function(raw)
+				lost, stale = false, false
+				-- écriture en retard : une connexion plus récente a déjà lu la sauvegarde et la tient
+				if connection and (self._claimed[userId] or 0) > connection then
+					stale = true
+					return nil
+				end
 				local record = toRecord(raw)
 				local lock = record and record.lock
-				if not lock or lock.session ~= SESSION then
+				if not lock or lock.session ~= self._session then
 					lost = true
 					return nil
 				end
-				return { data = data, lock = (not release) and { session = SESSION, time = os.time() } or nil }, { userId }
+				return { data = data, lock = (not release) and { session = self._session, time = self._time() } or nil }, { userId }
 			end)
 		end)
 		if ok or lost then
-			return ok and not lost, lost
+			saved = ok and not lost and not stale
+			break
 		end
 		warn("[DragonHaven] Échec de sauvegarde pour", userId, "(essai " .. attempt .. ") :", err)
 		if attempt < attempts then
-			task.wait(2 ^ (attempt - 1)) -- 1 s, 2 s, 4 s
+			self._wait(2 ^ (attempt - 1)) -- 1 s, 2 s, 4 s
 		end
 	end
-	return false, false
+	if release then
+		local left = self._releasing[userId] - 1
+		self._releasing[userId] = left > 0 and left or nil
+		if self._holders[userId] == connection then
+			self._holders[userId] = nil
+		end
+	end
+	return saved, lost
 end
 
 -- Libère le verrou sans toucher aux données : joueur parti avant la fin du chargement,
--- ou qui jouait sans enregistrement. Ne fait rien si le verrou appartient à un autre serveur.
-function DataService.ReleaseLock(userId)
-	if not store then
+-- ou qui jouait sans enregistrement. Ne fait rien si le verrou appartient à un autre serveur, à une
+-- connexion plus récente du joueur, ou à une sauvegarde de départ en cours (qui le libérera elle-même).
+function DataService:ReleaseLock(userId, connection)
+	if not self._store then
 		return
 	end
 	local ok, err = pcall(function()
-		store:UpdateAsync(keyFor(userId), function(raw)
+		self._store:UpdateAsync(keyFor(userId), function(raw)
+			-- une connexion plus récente existe : le verrou est son affaire, sauf si c'est encore nous qui le tenons
+			if (connection and self._connections[userId] ~= connection and self._holders[userId] ~= connection) or self._releasing[userId] then
+				return nil
+			end
+			-- une autre connexion tient le verrou (retour refusé ou parti pendant l'attente) : on le lui laisse,
+			-- sinon sa sauvegarde serait refusée et sa progression perdue
+			local holder = self._holders[userId]
+			if holder and holder ~= connection then
+				return nil
+			end
 			local record = toRecord(raw)
-			if not record or not record.lock or record.lock.session ~= SESSION then
+			if not record or not record.lock or record.lock.session ~= self._session then
 				return nil
 			end
 			record.lock = nil
@@ -599,6 +842,12 @@ function DataService.ReleaseLock(userId)
 	if not ok then
 		warn("[DragonHaven] Impossible de libérer le verrou de", userId, err)
 	end
+	-- cette connexion n'enregistrera plus rien : un retour n'a plus à l'attendre
+	if self._holders[userId] == connection then
+		self._holders[userId] = nil
+	end
 end
+
+DataService.Migrations = Migrations -- pour le test qui vérifie qu'aucune ne manque
 
 return DataService

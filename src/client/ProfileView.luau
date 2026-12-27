@@ -10,7 +10,7 @@ local ProfileView = {}
 
 local C, D = UI.C, UI.D
 local new, label, corner, outline = UI.new, UI.label, UI.corner, UI.outline
-local MUTED = Color3.fromRGB(190, 195, 225)
+local MUTED = C.muted
 local LEFT = Enum.TextXAlignment.Left
 local HEADER = Color3.fromRGB(235, 120, 60)
 local TIERS = { "I", "II", "III", "IV", "V" }
@@ -34,10 +34,12 @@ end
 local function identity(info, summary)
 	local card = new("Frame", { Size = UDim2.new(1, 0, 0, 104), BackgroundColor3 = D.tile, LayoutOrder = kit.nextOrder(), Parent = kit.content },
 		{ corner(18), outline(3, D.edge) })
-	ProfileView.Avatar(card, info.userId, 80, UDim2.new(0, 12, 0.5, 0), Vector2.new(0, 0.5))
-	label({ Position = UDim2.fromOffset(106, 16), Size = UDim2.new(1, -216, 0, 32), Text = info.displayName, TextSize = 25, TextXAlignment = LEFT,
+	local narrow = kit.layout().kind == "portrait"
+	local left = narrow and 86 or 106 -- portrait : portrait plus petit, plus de place pour le nom
+	ProfileView.Avatar(card, info.userId, narrow and 64 or 80, UDim2.new(0, 12, 0.5, 0), Vector2.new(0, 0.5))
+	label({ Position = UDim2.fromOffset(left, 16), Size = UDim2.new(1, narrow and -190 or -216, 0, 32), Text = info.displayName, TextSize = narrow and 15 or 25, TextXAlignment = LEFT,
 		TextTruncate = Enum.TextTruncate.AtEnd, Stroke = 2, Parent = card })
-	label({ Position = UDim2.fromOffset(106, 52), Size = UDim2.new(1, -216, 0, 24), Text = "@" .. info.name, TextSize = 16, TextXAlignment = LEFT,
+	label({ Position = UDim2.fromOffset(left, 52), Size = UDim2.new(1, narrow and -190 or -216, 0, 24), Text = "@" .. info.name, TextSize = narrow and 13 or 16, TextXAlignment = LEFT,
 		TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = MUTED, Parent = card })
 	UI.pill({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(92, 44), Text = "⭐ " .. summary.level,
 		TextSize = 22, TextColor3 = D.gold, Color = D.edge, Parent = card })
@@ -77,7 +79,7 @@ end
 
 local function badges(summary)
 	kit.sectionTitle("Achievements", 170)
-	local parent = grid(2, 48)
+	local parent = grid(kit.layout().kind == "portrait" and 1 or 2, 48)
 	for i, ach in ipairs(Config.Achievements) do
 		local tier = summary.badges[ach.id] or 0
 		local earned = tier > 0
@@ -104,6 +106,9 @@ function ProfileView.Open(target, back)
 		return back and { text = "← " .. back.text, color = Color3.fromRGB(78, 82, 120), textSize = 18, onClick = back.onClick }
 	end
 	local function render()
+		if back then
+			kit.setBack(back.onClick)
+		end
 		if not summary then
 			kit.addText(failed and "This profile can't be shown right now." or "Loading…", MUTED, 18)
 			if failed and back then

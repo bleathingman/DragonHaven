@@ -60,6 +60,8 @@ local bar = new("Frame", {
 	ZIndex = 10,
 	Parent = UI.gui,
 }, { UI.corner(18), UI.outline(4, UI.D.edge) })
+-- écran étroit (téléphone en portrait) : la barre est réduite pour ne pas dépasser
+local barScale = new("UIScale", { Parent = bar })
 local barTitle = label({
 	Position = UDim2.fromOffset(14, 6),
 	Size = UDim2.new(1, -28, 0, 26),
@@ -372,6 +374,7 @@ function Placement.Start(opts)
 	UI.makeButton(barButtons, { text = "🔄 Rotate", color = C.blue, width = 120, height = 48, textSize = 20, order = 1, onClick = rotate })
 	UI.makeButton(barButtons, { text = "✅ Place", color = C.green, width = 120, height = 48, textSize = 20, order = 2, onClick = confirm })
 	UI.makeButton(barButtons, { text = "Cancel", color = C.red, width = 120, height = 48, textSize = 20, order = 3, onClick = Placement.Stop })
+	barScale.Scale = math.min(1, (UI.gui.AbsoluteSize.X - 16) / 420)
 	bar.Visible = true
 
 	keysContext.Enabled = true
