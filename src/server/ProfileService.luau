@@ -9,7 +9,7 @@ local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local ProfileService = {}
 local Actions = {}
 ProfileService.Actions = Actions
-ProfileService.Quiet = { viewProfile = true } -- lecture seule
+ProfileService.Quiet = { viewProfile = true, setSettings = true } -- rien à renvoyer au client
 
 -- Données d'un joueur présent et chargé, d'après son UserId (fourni par Main)
 ProfileService.FindData = function(_userId)
@@ -64,6 +64,15 @@ function Actions.viewProfile(_player, _prof, _t, userId)
 		return false, "This player isn't here anymore."
 	end
 	return true, nil, ProfileService.Summary(data)
+end
+
+-- Réglages du son du joueur : les deux valeurs, prises dans Config.SoundLevels
+function Actions.setSettings(_player, prof, _t, music, sounds)
+	if not (table.find(Config.SoundLevels, music) and table.find(Config.SoundLevels, sounds)) then
+		return false
+	end
+	prof.data.settings = { music = music, sounds = sounds }
+	return true
 end
 
 -- Choisit le dragon favori ; le même dragon une seconde fois : plus de favori choisi

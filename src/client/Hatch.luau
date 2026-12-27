@@ -647,4 +647,9 @@ function Hatch.Evolve(species, level, displayName, onDone)
 	end)
 end
 
+-- Une éclosion ou une évolution est à l'écran
+function Hatch.IsActive()
+	return current ~= nil
+end
+
 return Hatch

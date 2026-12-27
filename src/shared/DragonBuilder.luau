@@ -83,12 +83,17 @@ local function buildFromTemplate(template, species, level)
 		end
 	end
 	local tailCenter = hinges.Tail1 and hinges.Tail1.WorldPosition
+	-- la main de l'aile (WingL2, WingR2) grandit avec le bras, autour de l'épaule
+	local function centerOf(group)
+		local first = hinges[string.match(group, "^(Wing%u)2$") or group]
+		return first and first.WorldPosition
+	end
 	for _, p in model:GetChildren() do
 		if p:IsA("BasePart") and p ~= body then
 			local group = string.match(p.Name, "^(%w-)_")
 			local family = group and string.match(group, "^(%u%l+)")
 			local k = family and shape[family]
-			local center = if family == "Tail" then tailCenter else (hinges[group] and hinges[group].WorldPosition)
+			local center = if family == "Tail" then tailCenter else group and centerOf(group)
 			if k and center then
 				scaleAround(p, center, k)
 			end
@@ -98,6 +103,14 @@ local function buildFromTemplate(template, species, level)
 	if shape.Tail and tailCenter and hinges.Tail2 then
 		local w = tailCenter + (hinges.Tail2.WorldPosition - tailCenter) * shape.Tail
 		hinges.Tail2.Position = body.CFrame:PointToObjectSpace(w)
+	end
+	-- de même, le poignet suit l’agrandissement de l’aile
+	for _, group in { "WingL2", "WingR2" } do
+		local shoulder = centerOf(group)
+		if shape.Wing and shoulder and hinges[group] then
+			local w = shoulder + (hinges[group].WorldPosition - shoulder) * shape.Wing
+			hinges[group].Position = body.CFrame:PointToObjectSpace(w)
+		end
 	end
 	model:SetAttribute("Stage", stage.id)
 	model:SetAttribute("Rig", true)
@@ -110,6 +123,16 @@ local function buildFromTemplate(template, species, level)
 		scale *= 1.1
 	end
 	model:ScaleTo(scale)
+	-- Ombres retirées des petits détails (yeux, cornes, plaques, lueurs) : moins de 60 % du corps. La peau, les
+	-- membranes et les ailes en gardent une, la silhouette au sol reste la même à distance normale.
+	local limit = 0.6 * math.max(body.Size.X, body.Size.Y, body.Size.Z)
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and p ~= body and math.max(p.Size.X, p.Size.Y, p.Size.Z) < limit then
+			if not (string.find(p.Name, "_Skin$") or string.find(p.Name, "_Membrane$") or string.find(p.Name, "^Wing")) then
+				p.CastShadow = false
+			end
+		end
+	end
 	return model
 end
 

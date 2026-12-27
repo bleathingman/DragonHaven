@@ -123,7 +123,7 @@ return function()
 		old.dragons, old.maxUpgrades = {}, nil
 		old.buildings["1"].level, old.buildings["2"].level = 3, 2
 		local d = reload(old)
-		eq(d.maxUpgrades, 3); eq(d.version, 5, "version"); eq(Config.DataVersion, 5)
+		eq(d.maxUpgrades, 3); eq(d.version, 6, "version"); eq(Config.DataVersion, 6)
 		eq(d.buildings["1"].level, 3); eq(d.buildings["2"].level, 2); eq(d.xp, XP); eq(d.gold, 1e7)
 		local prof = { data = d }
 		sell(prof, "1"); sell(prof, "2")
@@ -183,6 +183,10 @@ return function()
 		eq(gain(prof, function() eq(cost(function() upgrade(prof, "2") end), 10000) end), 30, "ferme au niveau 2")
 		eq(gain(prof, function() eq(cost(function() upgrade(prof, "2") end), 50000) end), 45, "ferme au niveau 3")
 		eq(gain(prof, function() eq((act.move(me, prof, T, "2", 2, 3, 1)), true, "déplacement") end), 0)
+		-- reposé au même endroit : accepté sans rien refaire (l'or en cours n'est même pas arrêté)
+		local h = d.buildings["1"]
+		h.since = T - 100
+		eq((act.move(me, prof, T, "1", h.x, h.z, h.rot)), true, "même place"); eq(h.since, T - 100, "rien de refait")
 		eq(d.maxUpgrades, 4)
 		eq(cost(function() sell(prof, "2") end), -30000, "ferme gratuite : seulement ses améliorations")
 		local farm = build(prof, "farm")

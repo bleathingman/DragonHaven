@@ -36,10 +36,10 @@ return function()
 	local results, failed = {}, 0
 
 	local function xpForLevel(level)
-		local xp, need = 0, 50
-		for _ = 2, level do
-			xp += need
-			need = math.floor(need * 1.35)
+		local xp = 0
+		while Config.LevelFromXp(xp) < level do
+			local _, into, need = Config.LevelFromXp(xp)
+			xp += need - into
 		end
 		return xp
 	end
@@ -255,7 +255,7 @@ return function()
 		old.buildings["3"] = { kind = "farm", x = -2, z = 4, rot = 1, level = 2 }
 		old.buildings["4"] = { kind = "farm", x = 5, z = 4, rot = 0, level = 1, crop = "inconnu", readyAt = 5 }
 		local d = Data.Sanitize(old)
-		eq(d.version, 5); eq(d.food, nil)
+		eq(d.version, 6); eq(d.food, nil)
 		eq(d.inventory.EmberBerries, 1234); eq(d.gold, 100 + 1300 + 300); eq(d.farmRefund, 1600)
 		eq(d.buildings["2"].level, 1); eq(d.buildings["2"].jobs["1"].qty, 900); eq(d.buildings["2"].jobs["1"].readyAt, T + 300)
 		eq(d.buildings["3"].level, 1); eq(d.buildings["3"].rot, 1); eq(next(d.buildings["4"].jobs), nil)

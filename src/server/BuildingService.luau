@@ -91,6 +91,9 @@ function Actions.move(player, prof, t, id, gx, gz, rot)
 	if not ok then
 		return false, reason
 	end
+	if b.x == gx and b.z == gz and b.rot == rot then
+		return true, "Building moved!" -- reposé au même endroit : rien à reconstruire
+	end
 	if b.kind == "habitat" then
 		BuildingService.Settle(data, id, t) -- l'or produit jusqu'ici, avant un éventuel changement d'île (bonus)
 	end
@@ -205,7 +208,9 @@ function Actions.collect(player, prof, t, id)
 	end
 	b.stored -= amount
 	data.gold += amount
-	Progression.AddXp(player, data, math.max(1, amount // 25))
+	-- XP sur le total récolté : le reste d'une petite récolte compte pour la suivante
+	local before = data.stats.goldCollected or 0
+	Progression.AddXp(player, data, (before + amount) // Config.GoldPerXp - before // Config.GoldPerXp)
 	QuestService.Track(player, data, "goldCollected", amount)
 	PlotService.UpdateBuilding(player, data, id, t)
 	return true, "+" .. amount .. " 💰"

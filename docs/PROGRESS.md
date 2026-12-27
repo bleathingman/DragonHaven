@@ -1,5 +1,41 @@
 # Avancement
 
+Le grand polissage commencé le 2026-12-23 a son propre suivi : [AI_POLISH_STATE.md](AI_POLISH_STATE.md).
+
+## 2026-12-27 : cinq dragons S8 en jeu, économie réglée, réglages du son enregistrés
+- **Dragons** : Emberwing, Solarius, Thornback, Voltwing et Frostbite S8 importés par l'utilisateur, installés, vus dans Studio posés et en vol. Les vrais modèles ont révélé deux petits défauts que les mannequins ne montraient pas, corrigés : aile repliée d'Emberwing adulte 0,04 stud sous le sol, éventail de Solarius qui avançait par crans visibles.
+- **Économie** : les neuf changements d'[ECONOMY_REPORT.md](ECONOMY_REPORT.md).
+- **Sauvegarde version 6** : réglages du son et compteur de Prismora.
+- **Île centrale refaite** : place pavée, chemins vers les six ponts, fleurs, lanternes, statue du dragon emblème. Allées des îles : lanternes de pierre au lieu des lampes noires. Avant : [centre](images/T08_centre_avant.jpg), [allée](images/T08_allee_avant.jpg) ; après : [centre](images/T08_centre_apres.jpg), [allée](images/T08_allee_apres.jpg).
+- **Dragons d'un habitat plein** : chacun vole à sa hauteur, ils se traversent beaucoup moins.
+- **Inviter un ami** : bouton dans le menu Visit.
+- **Corrigé** : la caméra restait sur l'ancien personnage quand on mourait pendant un combat.
+- **Tests** : 398/398 (24 suites). Bilan : [QA_REPORT.md](QA_REPORT.md), [RELEASE_READINESS.md](RELEASE_READINESS.md), [S8_REPORT.md](S8_REPORT.md).
+
+## 2026-12-23 : Thornback, Voltwing et Frostbite refaits, ailes qui se replient (en jeu depuis le 2026-12-27)
+Demande de l'utilisateur : trois nouveaux dragons au niveau de finition de Stonehorn, avec de vraies ailes latérales, et un museau de dragon plus classique pour Voltwing.
+
+**Fait**
+- **Modèles** `Thornback_S8`, `Voltwing_S8`, `Frostbite_S8` (Blender). Planche : [DragonStyles_S8_sheet.png](../assets/models/DragonStyles_S8_sheet.png).
+- **Audit des ailes** des 17 espèces et standard commun : [DRAGON_WINGS.md](DRAGON_WINGS.md). Une aile se fait désormais en deux segments, bras et main, et se replie le long du corps.
+- **Animation** : `DragonRig` et `DragonBuilder` savent plier une aile en deux segments. Profils des trois espèces écrits ; ils attendent leur modèle (`needs`), l'espèce garde d'ici là l'animation commune.
+- **Mise en place** : `tools/studio/make_setup_dragons.py` génère le script Studio de n'importe quel lot (`setup_dragons_s8.luau` ici).
+
+**Vérifié**
+- Contrôle indépendant, deux passages : 12 corrections demandées au premier ; au second, les trois dragons validés avec limites.
+- 270 poses calculées par le code du jeu, rejouées sur les vrais modèles dans Blender aux trois âges : aucune aile ne traverse le corps, la tête, la queue ni les pattes, hors attache de l'épaule.
+- Dans Studio, `AnimationTests` 11/11 avec des mannequins aux dimensions exactes des trois dragons, et les 187 tests avec les modèles en place.
+
+**Limites**
+- **Rien n'est importé** : l'accord de l'utilisateur est attendu. Rendu, couleurs et animation des vrais modèles dans Roblox pas encore vus.
+- Ailes rangées de Voltwing, et un peu de Frostbite : encore grandes et levées au-dessus du dos.
+
+## 2026-12-23 : quatre dragons S7, animations d'Emberwing et d'Aquafin
+- **Modèles plus lisses** pour Emberwing, Solarius, Stonehorn et Aquafin, avec dégradés peints dans le maillage. Importés par l'utilisateur, installés et testés en jeu ; anciens modèles dans `ServerStorage.DH_Backup`.
+- **Emberwing et Aquafin** ont leur profil d'animation : vol, repos au sol, gestes, combat. Au sol, les ailes se ramènent le long du corps.
+- **Habitat plein** : les dragons qui volent se posent chacun leur tour et s'écartent en vol.
+- **Limites** : ailes d'Emberwing et de Solarius trop verticales (à refaire au standard) ; deux grands dragons d'un même habitat peuvent encore se toucher ; petit sursaut des ailes quand un coup tombe au pire moment du battement.
+
 ## 2026-12-22 : animation de Stonehorn et Solarius (S5)
 Demande de l'utilisateur : animer les dragons déjà en S5.
 

@@ -10,13 +10,14 @@ local FoodBuilder = require(Shared:WaitForChild("FoodBuilder"))
 local BuildingBuilder = require(Shared:WaitForChild("BuildingBuilder"))
 local UI = require(script.Parent:WaitForChild("UI"))
 local HarvestFx = require(script.Parent:WaitForChild("HarvestFx"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local FarmView = {}
 
 local C, D = UI.C, UI.D
 local new, label, corner, outline = UI.new, UI.label, UI.corner, UI.outline
 local fmtNum, fmtBig = UI.fmtNum, UI.fmtBig
-local TEXT, MUTED = C.white, Color3.fromRGB(190, 195, 225)
+local TEXT, MUTED = C.white, C.muted
 local DARK_BAR = Color3.fromRGB(22, 22, 36)
 local LEFT = Enum.TextXAlignment.Left
 
@@ -46,11 +47,12 @@ end
 
 local function tile(height, props)
 	props = props or {}
+	local parent, order = kit.rowPlace(height) -- 2 colonnes sur téléphone en paysage
 	return new("Frame", {
 		Size = UDim2.new(1, 0, 0, height),
 		BackgroundColor3 = props.color or D.tile,
-		LayoutOrder = kit.nextOrder(),
-		Parent = kit.content,
+		LayoutOrder = order,
+		Parent = parent,
 	}, { corner(16), outline(props.stroke and 4 or 3, props.stroke or D.edge) })
 end
 
@@ -111,7 +113,7 @@ end
 
 -- Rangée de choix (onglets de palier, quantités) : { id, text, color }
 local function choices(items, current, onPick)
-	local row = new("Frame", { Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, LayoutOrder = kit.nextOrder(), Parent = kit.content }, {
+	local row = new("Frame", { Size = UDim2.new(1, 0, 0, kit.tall(44) + 4), BackgroundTransparency = 1, LayoutOrder = kit.nextOrder(), Parent = kit.content }, {
 		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	for i, item in ipairs(items) do
@@ -119,7 +121,7 @@ local function choices(items, current, onPick)
 			text = item.text,
 			textSize = 17,
 			order = i,
-			size = UDim2.new(1 / #items, -8, 0, 44),
+			size = UDim2.new(1 / #items, -8, 0, kit.tall(44)),
 			color = item.id == current and item.color or Color3.fromRGB(78, 82, 120),
 			onClick = function()
 				if item.id ~= current then
@@ -163,11 +165,14 @@ local function firstFreeSlot(b)
 	return nil
 end
 
+local SLOT_HEIGHT = 112 -- téléphone : tous les emplacements ont la même hauteur (grille)
+
 local function slotCard(farmId, b, slot)
+	local stacked = kit.layout().stacked
 	local slots = Config.FarmTier(b).slots
 	if slot > slots then
 		-- emplacement d'un palier supérieur
-		local card = tile(52, { color = Color3.fromRGB(34, 36, 58) })
+		local card = tile(stacked and SLOT_HEIGHT or 52, { color = Color3.fromRGB(34, 36, 58) })
 		for _, tier in ipairs(Config.FarmTiers) do
 			if tier.slots >= slot then
 				text(card, "🔒 Slot " .. slot .. " · " .. tier.name, 17, UDim2.fromOffset(18, 0), UDim2.new(1, -30, 1, 0), MUTED)
@@ -179,17 +184,24 @@ local function slotCard(farmId, b, slot)
 	local job = b.jobs and b.jobs[tostring(slot)]
 	local food = job and Config.FoodById[job.food]
 	if not food then
-		local card = tile(60)
-		text(card, "🌱 Slot " .. slot .. " is empty", 19, UDim2.fromOffset(18, 8), UDim2.new(1, -30, 0, 24), TEXT, 2)
-		text(card, "Pick a food below to start growing.", 15, UDim2.fromOffset(18, 32), UDim2.new(1, -30, 0, 20), MUTED)
+		local card = tile(stacked and SLOT_HEIGHT or 60)
+		local top = stacked and 26 or 0
+		text(card, "🌱 Slot " .. slot .. " is empty", 19, UDim2.fromOffset(18, 8 + top), UDim2.new(1, -30, 0, 24), TEXT, 2)
+		local help = text(card, "Pick a food below to start growing.", 15, UDim2.fromOffset(18, 32 + top), UDim2.new(1, -30, 0, stacked and 36 or 20), MUTED)
+		help.TextWrapped = stacked
 		return
 	end
 	local ready = job.readyAt <= kit.now()
-	local card = tile(92, ready and { color = Color3.fromRGB(56, 82, 70), stroke = D.limeTop } or nil)
-	foodIcon(card, food, 68, UDim2.fromOffset(12, 12))
-	local right = 122
-	text(card, food.name .. " ×" .. job.qty, 19, UDim2.fromOffset(92, 12), UDim2.new(1, -(92 + right), 0, 26), TEXT, 2)
-	local fill, status = bar(card, UDim2.fromOffset(92, 48), UDim2.new(1, -(92 + right), 0, 24), D.limeTop, D.limeBottom)
+	local card = tile(stacked and SLOT_HEIGHT or 92, ready and { color = Color3.fromRGB(56, 82, 70), stroke = D.limeTop } or nil)
+	kit.mark(card, ready and "ready" or "growing")
+	local iconSize = stacked and 48 or 68
+	foodIcon(card, food, iconSize, UDim2.fromOffset(stacked and 8 or 12, stacked and 8 or 12))
+	local left, right = iconSize + 24, 122
+	if stacked then
+		left, right = 64, 8 -- le bouton passe sous la barre
+	end
+	text(card, food.name .. " ×" .. job.qty, stacked and 17 or 19, UDim2.fromOffset(left, stacked and 6 or 12), UDim2.new(1, -(left + right), 0, stacked and 24 or 26), TEXT, 2)
+	local fill, status = bar(card, UDim2.fromOffset(left, stacked and 34 or 48), UDim2.new(1, -(left + right), 0, 24), D.limeTop, D.limeBottom)
 	kit.dynamicText(status, function()
 		local left = job.readyAt - kit.now()
 		local total = math.max(1, job.readyAt - job.startedAt)
@@ -201,7 +213,9 @@ local function slotCard(farmId, b, slot)
 		return left > 0 and ("⏱ " .. Config.FormatTime(left)) or "✅ Ready!"
 	end)
 	local holder = new("Frame", {
-		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(100, 50),
+		AnchorPoint = stacked and Vector2.new(0, 1) or Vector2.new(1, 0.5),
+		Position = stacked and UDim2.new(0, 8, 1, -6) or UDim2.new(1, -12, 0.5, 0),
+		Size = stacked and UDim2.new(1, -16, 0, 46) or UDim2.fromOffset(100, 50),
 		BackgroundTransparency = 1, Parent = card,
 	})
 	if ready then
@@ -215,7 +229,12 @@ local function slotCard(farmId, b, slot)
 		local _, price = UI.makeButton(holder, {
 			text = "💎", size = UDim2.fromScale(1, 1), textSize = 20, color = kit.gemColor,
 			onClick = function()
-				kit.act("skipFood", farmId, slot)
+				kit.confirmGems("Finish " .. food.name .. "?", function()
+					local remaining = job.readyAt - kit.now()
+					return remaining > 0 and Config.SkipCost(remaining) or nil
+				end, function()
+					kit.act("skipFood", farmId, slot)
+				end)
 			end,
 		})
 		kit.dynamicText(price, function()
@@ -228,15 +247,19 @@ local function foodCard(farmId, b, food)
 	local state = kit.getState()
 	local levelOk = kit.playerLevel() >= Config.FoodMinLevel(food)
 	local locked = (b.level or 1) < food.tier or not levelOk
-	local card = tile(126, locked and { color = Color3.fromRGB(34, 36, 58) } or nil)
-	foodIcon(card, food, 66, UDim2.fromOffset(12, 10), locked)
+	local stacked = kit.layout().stacked
+	local card = tile(stacked and 142 or 126, locked and { color = Color3.fromRGB(34, 36, 58) } or nil)
+	local iconSize = stacked and 56 or 66
+	foodIcon(card, food, iconSize, UDim2.fromOffset(stacked and 8 or 12, 10), locked)
+	local left = stacked and 72 or 90
 	local dim = locked and MUTED or TEXT
-	text(card, food.name, 20, UDim2.fromOffset(90, 8), UDim2.new(1, -100, 0, 24), dim, 2)
-	local description = text(card, food.description, 14, UDim2.fromOffset(90, 33), UDim2.new(1, -100, 0, 34), MUTED)
+	text(card, food.name, stacked and 18 or 20, UDim2.fromOffset(left, 8), UDim2.new(1, -(left + 10), 0, 24), dim, 2)
+	local description = text(card, food.description, 14, UDim2.fromOffset(left, 33), UDim2.new(1, -(left + 8), 0, stacked and 50 or 34), MUTED)
 	description.TextWrapped = true
 	description.TextYAlignment = Enum.TextYAlignment.Top
-	text(card, string.format("⏱ %s   📦 %d   🍖 %d", Config.FormatTime(food.time), food.qty, food.value), 16,
-		UDim2.fromOffset(14, 84), UDim2.new(1, -150, 0, 32), dim)
+	local facts = text(card, string.format("⏱ %s   📦 %d   🍖 %d", Config.FormatTime(food.time), food.qty, food.value), stacked and 14 or 16,
+		UDim2.fromOffset(stacked and 10 or 14, stacked and 92 or 84), UDim2.new(1, -150, 0, stacked and 42 or 32), dim)
+	facts.TextWrapped = stacked
 	local free = firstFreeSlot(b)
 	local spec
 	if locked then
@@ -254,8 +277,9 @@ local function foodCard(farmId, b, food)
 			end,
 		}
 	end
-	spec.size = UDim2.fromOffset(124, 42)
-	UI.makeButton(card, spec).Position = UDim2.new(1, -136, 0, 76)
+	spec.size = UDim2.fromOffset(124, kit.tall(42))
+	UI.makeButton(card, spec).Position = stacked and UDim2.new(1, -132, 0, 90) or UDim2.new(1, -136, 0, 76)
+	return card
 end
 
 function FarmView.Farm(farmId)
@@ -292,9 +316,14 @@ function FarmView.Farm(farmId)
 		tierTab[farmId] = id
 		kit.rerender()
 	end)
+	local first = true
 	for _, food in ipairs(Config.Foods) do
 		if food.tier == shown then
-			foodCard(farmId, b, food)
+			local card = foodCard(farmId, b, food)
+			if first then
+				kit.mark(card, "food")
+				first = false
+			end
 		end
 	end
 	kit.hint("📦 harvest   🍖 growth given by each food")
@@ -308,13 +337,31 @@ end
 function FarmView.Inventory()
 	local state = kit.getState()
 	pillRow({ { "🍖 " .. fmtBig(Config.InventoryValue(state)) .. " total food value", TEXT } })
+	local function openFarm()
+		local farms = Config.SortedBuildingIds(kit.getState(), "farm")
+		if farms[1] then
+			kit.openBuilding(farms[1])
+		else
+			kit.showToast("Build a farm first! 🔨", "warn")
+		end
+	end
+	local empty = Config.InventoryValue(state) <= 0
+	if empty then -- dit et résolu en tête, sans défiler
+		kit.hint("Your pantry is empty. Grow food on your farm!", C.orange)
+		kit.addButtons({
+			{ text = "🌾 My farm", color = C.green, textSize = 19, onClick = openFarm },
+			{ text = "🛒 Get food", color = C.gold, textSize = 19, onClick = function()
+				kit.openShop("resources")
+			end },
+		})
+	end
 	local grid = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
 		LayoutOrder = kit.nextOrder(), Parent = kit.content,
 	}, {
-		-- 3 colonnes, une par rangée de palier, quelle que soit la largeur
+		-- 3 colonnes, une par rangée de palier ; davantage sur un téléphone en paysage
 		new("UIGridLayout", {
-			CellSize = UDim2.new(1 / 3, -8, 0, 146), CellPadding = UDim2.fromOffset(8, 10), SortOrder = Enum.SortOrder.LayoutOrder,
+			CellSize = UDim2.new(1 / (kit.layout().columns == 2 and 5 or 3), -8, 0, 146), CellPadding = UDim2.fromOffset(8, 10), SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
 	for i, food in ipairs(Config.Foods) do
@@ -328,17 +375,12 @@ function FarmView.Inventory()
 		label({ Position = UDim2.fromOffset(3, 110), Size = UDim2.new(1, -6, 0, 30), Text = food.name, TextSize = 14, TextWrapped = true,
 			TextColor3 = n > 0 and TEXT or MUTED, Parent = card })
 	end
-	kit.addButtons({
-		{ text = "🐉 Feed dragons", color = C.blue, textSize = 19, onClick = kit.openDragons },
-		{ text = "🌾 My farm", color = C.green, textSize = 19, onClick = function()
-			local farms = Config.SortedBuildingIds(kit.getState(), "farm")
-			if farms[1] then
-				kit.openBuilding(farms[1])
-			else
-				kit.showToast("Build a farm first! 🔨", "warn")
-			end
-		end },
-	})
+	if not empty then
+		kit.addButtons({
+			{ text = "🐉 Feed dragons", color = C.blue, textSize = 19, onClick = kit.openDragons },
+			{ text = "🌾 My farm", color = C.green, textSize = 19, onClick = openFarm },
+		})
+	end
 end
 
 function FarmView.OpenInventory()
@@ -380,12 +422,16 @@ local function feed(dragonId, food, count)
 	if type(data) ~= "table" then
 		return
 	end
+	Sfx.Cry(data.to)
 	if Config.StageIndex(data.to) > Config.StageIndex(data.from) then
 		-- nouveau stade : le panneau se ferme pendant l'animation, puis revient
 		kit.evolve(species, data.to, name, function()
 			FarmView.OpenFeed(dragonId)
 		end)
 		return
+	end
+	if data.to > data.from then
+		Sfx.Play("dragonLevel")
 	end
 	-- les aliments volent du joueur vers le dragon, s'il est affiché sur l'île
 	local building = habitat and kit.findBuildingModel(habitat)
@@ -403,9 +449,12 @@ function FarmView.Feed(dragonId)
 	local dragon = state.dragons[dragonId]
 	if not dragon then
 		kit.addText("This dragon is no longer here.")
+		kit.addButtonRow("← My Dragons", C.blue, kit.openDragons)
 		return
 	end
-	kit.addPreview(150, kit.dragonModel(dragon.species, dragon.level)(), (Config.DragonColors(dragon.species)))
+	kit.setBack(kit.openDragons)
+	local short = kit.layout().kind == "phone" -- écran bas : les boutons « Feed » d'abord
+	kit.showcase(150, kit.dragonModel(dragon.species, dragon.level)(), (Config.DragonColors(dragon.species)))
 	local stage = Config.Stage(dragon.level)
 	kit.addText(Config.DragonDisplayName(dragon) .. " · " .. stage.name .. " · Lv " .. dragon.level .. "/" .. Config.MaxLevel, TEXT, 21)
 	FarmView.GrowthBar(dragon)
@@ -415,7 +464,12 @@ function FarmView.Feed(dragonId)
 		return
 	end
 	local favorite = Config.FarmTiers[Config.StageIndex(dragon.level)]
-	kit.hint("💖 " .. stage.name .. " dragons love " .. favorite.short .. " foods: +" .. math.floor((Config.FavoriteFoodBonus - 1) * 100 + 0.5) .. "% growth")
+	local function favoriteHint()
+		kit.hint("💖 " .. stage.name .. " dragons love " .. favorite.short .. " foods: +" .. math.floor((Config.FavoriteFoodBonus - 1) * 100 + 0.5) .. "% growth")
+	end
+	if not short then
+		favoriteHint()
+	end
 	choices({
 		{ id = 1, text = "×1", color = C.purple },
 		{ id = 10, text = "×10", color = C.purple },
@@ -429,27 +483,43 @@ function FarmView.Feed(dragonId)
 	for _, food in ipairs(Config.Foods) do
 		local owned = Config.FoodCount(state, food.id)
 		if owned > 0 then
+			local first = not any
 			any = true
 			local loved = Config.IsFavoriteFood(food, dragon.level)
 			local count = feedCount(dragon, food, owned)
-			local card = tile(80, loved and { stroke = Color3.fromRGB(255, 120, 180) } or nil)
-			foodIcon(card, food, 60, UDim2.fromOffset(10, 10))
-			text(card, (loved and "💖 " or "") .. food.name, 19, UDim2.fromOffset(82, 12), UDim2.new(1, -206, 0, 26), TEXT, 2)
-			text(card, string.format("×%s · 🍖 %d each", fmtBig(owned), Config.FoodGrowth(food, dragon.level)), 15,
-				UDim2.fromOffset(82, 42), UDim2.new(1, -206, 0, 22), MUTED)
+			local narrow = kit.layout().kind == "portrait"
+			local card = tile(narrow and 84 or 80, loved and { stroke = Color3.fromRGB(255, 120, 180) } or nil)
+			if first then
+				kit.mark(card, "feed")
+			end
+			local iconSize = narrow and 48 or 60
+			foodIcon(card, food, iconSize, UDim2.fromOffset(10, 10))
+			local left = iconSize + 22
+			local right = narrow and 106 or 124
+			local name = text(card, (loved and "💖 " or "") .. food.name, narrow and 16 or 19, UDim2.fromOffset(left, narrow and 6 or 12),
+				UDim2.new(1, -(left + right), 0, narrow and 36 or 26), TEXT, 2)
+			local count_ = text(card, string.format("×%s · 🍖 %d each", fmtBig(owned), Config.FoodGrowth(food, dragon.level)), narrow and 14 or 15,
+				UDim2.fromOffset(left, narrow and 44 or 42), UDim2.new(1, -(left + right), 0, narrow and 34 or 22), MUTED)
+			name.TextWrapped, count_.TextWrapped = narrow, narrow
 			UI.makeButton(card, {
 				text = "Feed ×" .. count,
 				color = C.green,
 				textSize = 18,
-				size = UDim2.fromOffset(112, 48),
+				size = UDim2.fromOffset(narrow and 94 or 112, 48),
 				onClick = function()
 					feed(dragonId, food, count)
 				end,
-			}).Position = UDim2.new(1, -124, 0, 16)
+			}).Position = UDim2.new(1, narrow and -102 or -124, 0, 16)
 		end
+	end
+	if short then
+		favoriteHint()
 	end
 	if not any then
 		kit.addText("You have no food left. Grow some at your farm! 🌾", C.orange, 18)
+		kit.addButtonRow("🛒 Get food at the shop", C.gold, function()
+			kit.openShop("resources")
+		end)
 	end
 	kit.addButtonRow("← My Dragons", C.blue, kit.openDragons)
 end

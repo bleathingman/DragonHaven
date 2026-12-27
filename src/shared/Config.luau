@@ -3,7 +3,7 @@
 -- ou un élément = ajouter une entrée, sans script dédié. Textes affichés au joueur : en anglais.
 local Config = {}
 
-Config.DataVersion = 5
+Config.DataVersion = 6
 Config.MaxLevel = 10
 Config.HatcheryCapacity = 1 -- nids de la couveuse au départ (niveau 1) ; plus en gemmes, voir SlotUpgrades
 Config.BreedMinLevel = 3
@@ -14,6 +14,10 @@ Config.StartGold = 300
 Config.StartFood = { EmberBerries = 30 }
 Config.NicknameMaxLength = 20
 Config.NicknameCooldown = 60 -- s entre deux renommages (règle Roblox sur le texte filtré)
+Config.SoundLevels = { 0, 0.5, 1 } -- seules valeurs des réglages du son (Off, Low, High)
+Config.GoldPerXp = 25 -- 1 XP pour 25 or récoltés au total
+Config.PrismoraChance = 0.25 -- recette de Prismora (les quatre éléments des deux parents)
+Config.PrismoraGuarantee = 4 -- essai auquel Prismora est certaine
 
 -- Grille de construction : 1 case = 4 studs, coordonnées dans le repère de l'île
 -- (origine = centre de l'île au niveau du sol, -Z vers le hub / l'entrée).
@@ -28,8 +32,8 @@ Config.Buildings = {
 
 -- Niveaux des bâtiments. costMult = multiplicateur du prix de l'habitat ; minLevel = niveau joueur requis
 Config.HabitatLevels = {
-	{ capacity = 3, goldCap = 500 },
-	{ capacity = 4, goldCap = 1500, costMult = 4, minLevel = 3 },
+	{ capacity = 3, goldCap = 1000 },
+	{ capacity = 4, goldCap = 2500, costMult = 4, minLevel = 3 },
 	{ capacity = 5, goldCap = 4000, costMult = 12, minLevel = 6 },
 }
 -- Fermes : niveau du bâtiment = palier. slots = productions en même temps ; cost = prix de l'amélioration
@@ -382,11 +386,11 @@ Config.Foods = {
 		color = Color3.fromRGB(175, 80, 240), description = "A glowing fruit brimming with magic nectar." },
 	{ id = "DragonRoots", name = "Dragon Roots", icon = "🧅", tier = 2, value = 50, cost = 900, time = 900, qty = 220, xp = 30,
 		color = Color3.fromRGB(120, 205, 245), description = "Icy bulbs that make scales grow strong." },
-	{ id = "DragonFruits", name = "Dragon Fruits", icon = "🐲", tier = 3, value = 75, cost = 2000, time = 1800, qty = 320, xp = 60,
+	{ id = "DragonFruits", name = "Dragon Fruits", icon = "🐲", tier = 3, value = 75, cost = 2000, time = 1800, qty = 400, xp = 60,
 		color = Color3.fromRGB(240, 60, 130), description = "Spiky royal fruits, a feast for adult dragons." },
-	{ id = "AstralFruits", name = "Astral Fruits", icon = "🌟", tier = 3, value = 100, cost = 3500, time = 3600, qty = 440, xp = 120,
+	{ id = "AstralFruits", name = "Astral Fruits", icon = "🌟", tier = 3, value = 100, cost = 3500, time = 3600, qty = 560, xp = 120,
 		color = Color3.fromRGB(125, 85, 235), description = "Star-shaped fruits fallen from the night sky." },
-	{ id = "AncientTruffles", name = "Ancient Truffles", icon = "🍄", tier = 3, value = 125, cost = 5000, time = 7200, qty = 520, xp = 220,
+	{ id = "AncientTruffles", name = "Ancient Truffles", icon = "🍄", tier = 3, value = 125, cost = 5000, time = 7200, qty = 880, xp = 220,
 		color = Color3.fromRGB(230, 170, 50), description = "Golden mushrooms older than the islands." },
 }
 Config.FoodById = {}
@@ -497,7 +501,11 @@ function Config.GoldPerMinute(species, level)
 	return Config.Dragons[species].gold * (1 + 0.5 * (level - 1))
 end
 
+Config.BreedSellValue = 20 -- œuf ou dragon né d'un croisement (source = "breeding")
 function Config.SellValue(dragon)
+	if dragon.source == "breeding" then
+		return Config.BreedSellValue
+	end
 	return Config.Rarities[Config.Dragons[dragon.species].rarity].sellBase + 20 * (dragon.level - 1)
 end
 
@@ -509,7 +517,10 @@ function Config.EggBasePrice(species)
 	local def = Config.Dragons[species]
 	return def.eggCost or 2 * Config.Rarities[def.rarity].sellBase
 end
-function Config.EggSellValue(species)
+function Config.EggSellValue(species, source)
+	if source == "breeding" then
+		return Config.BreedSellValue
+	end
 	return math.floor(Config.EggBasePrice(species) * Config.EggSellRefund)
 end
 
@@ -692,7 +703,7 @@ function Config.LevelFromXp(xp)
 	while xp >= need and level < 99 do
 		xp -= need
 		level += 1
-		need = math.floor(need * 1.35)
+		need = math.floor(need * (level <= 15 and 1.35 or 1.3))
 	end
 	return level, xp, need
 end
@@ -707,6 +718,8 @@ Config.BreedOrderBonus = 4
 --    les seuls résultats possibles : 100 % s'il n'y en a qu'un. S'il y en a plusieurs, tirage
 --    pondéré par rareté, et ×BreedOrderBonus pour celui dont l'ordre des éléments suit les parents.
 -- 2. Sinon : tous les dragons dont les éléments sont inclus dans ceux des parents, pondérés par rareté.
+-- 3. Exception, la recette de Prismora : PrismoraChance, sinon l'espèce d'un parent qui n'est pas Prismora.
+--    La 2e valeur renvoyée vaut alors true (garantie côté serveur).
 function Config.BreedOdds(speciesA, speciesB)
 	local union, order = {}, {}
 	for _, s in ipairs({ speciesA, speciesB }) do
@@ -735,6 +748,22 @@ function Config.BreedOdds(speciesA, speciesB)
 		end
 	end
 
+	if #exactList == 1 and exactList[1].species == "Prismora" then
+		local others = {}
+		for _, s in ipairs({ speciesA, speciesB }) do
+			if s ~= "Prismora" then
+				table.insert(others, s)
+			end
+		end
+		if #others > 0 then
+			local odds = { { species = "Prismora", chance = Config.PrismoraChance } }
+			for _, s in ipairs(others) do
+				table.insert(odds, { species = s, chance = (1 - Config.PrismoraChance) / #others })
+			end
+			return odds, true
+		end
+	end
+
 	local list = #exactList > 0 and exactList or subsetList
 	local total = 0
 	for _, item in ipairs(list) do
@@ -744,6 +773,17 @@ function Config.BreedOdds(speciesA, speciesB)
 		item.chance = item.weight / total
 	end
 	return list
+end
+
+-- Durée fixe d'un croisement qui peut donner Prismora (la plus longue possible) : le minuteur ne dévoile
+-- pas le résultat. nil pour les autres : la durée est celle de l'espèce obtenue.
+function Config.BreedFixedTime(odds)
+	local prismora, longest = false, 0
+	for _, o in ipairs(odds) do
+		prismora = prismora or o.species == "Prismora"
+		longest = math.max(longest, Config.Dragons[o.species].breedTime)
+	end
+	return prismora and longest or nil
 end
 
 function Config.FormatTime(sec)
@@ -777,14 +817,14 @@ Config.StrikePower = 40 -- attaque de base, sans élément, toujours disponible
 Config.SkillPower = 65 -- capacité d'élément (une par élément du dragon)
 Config.SkillCooldown = 2 -- tours d'attente après une capacité
 Config.BattleRepeatReward = 0.15 -- part de la récompense quand le combat est déjà gagné
-Config.BattleRepeatCooldown = 600 -- s entre deux récompenses d'un même combat déjà gagné
+Config.BattleRepeatCooldown = 1800 -- s entre deux récompenses d'un même combat déjà gagné
 -- Durée (s) des animations d'un tour. L'arène les joue ; le serveur refuse un coup envoyé plus tôt
 -- qu'elles ne le permettent (Battle.PlayTime), ce qui limite aussi le nombre de victoires à l'heure.
 Config.BattleTimings = {
 	strike = 0.22, -- élan d'une attaque de base
 	skill = 0.35, -- projectile d'une capacité
 	hit = 0.6, -- coup reçu
-	faint = 0.8, -- K.O.
+	faint = 1.2, -- K.O. : chute, dragon au sol, disparition
 	enter = 0.65, -- arrivée du dragon suivant
 	close = 0.32, -- fermeture de l'arène, après la fin du combat
 }
@@ -826,8 +866,8 @@ Config.Campaign = {
 	{ name = "Lotus Lake", enemies = { { "Mirescale", 8 }, { "Vaporis", 8 }, { "Lilyfin", 8 } } },
 	{ name = "Arcane Spire", enemies = { { "Skydancer", 8 }, { "Nightfang", 8 }, { "Arcanis", 8 } } },
 	{ name = "Volcano Heart", enemies = { { "Vaporis", 9 }, { "Cinderbloom", 9 }, { "Magmor", 9 } } },
-	{ name = "Elder Grove", enemies = { { "Lilyfin", 9 }, { "Mossboulder", 9 }, { "Arcanis", 9 } } },
-	{ name = "Prism Guardian", boss = true, enemies = { { "Solarius", 10 }, { "Arcanis", 10 }, { "Prismora", 10 } } },
+	{ name = "Elder Grove", enemies = { { "Lilyfin", 9 }, { "Mossboulder", 9 }, { "Arcanis", 6 } } },
+	{ name = "Prism Guardian", boss = true, enemies = { { "Solarius", 10 }, { "Nightfang", 10 }, { "Prismora", 6 } } },
 }
 Config.CampaignById = {}
 for i, stage in ipairs(Config.Campaign) do
@@ -949,19 +989,68 @@ end
 -- Compteurs du joueur (data.stats), qui font avancer quêtes et succès
 Config.StatNames = { "fed", "goldCollected", "harvests", "planted", "hatched", "eggsBought", "breeds", "battlesWon" }
 
--- Quêtes du jour : 3 tirées au hasard chaque jour (minuit UTC). target : nombre fixe ou fonction du niveau.
+-- Quêtes du jour : 3 tirées au hasard chaque jour (minuit UTC). target : nombre fixe ou fonction (niveau, data).
+-- can(data) : le joueur peut la faire (absent = toujours). excludes : jamais tirée le même jour.
+
+-- Au moins n places libres dans les habitats
+local function freePlaces(data, n)
+	local free = 0
+	for id, b in pairs(data.buildings) do
+		if b.kind == "habitat" then
+			free += math.max(0, Config.HabitatStats(b).capacity - #Config.HabitatDragons(data, id))
+		end
+	end
+	return free >= n
+end
+
+local function dragonsFrom(data, level)
+	local n = 0
+	for _, dragon in pairs(data.dragons) do
+		if dragon.level >= level then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Or produit en 30 minutes, entre 100 et 300 + 100 × niveau
+local function goldTarget(level, data)
+	local rate = 0
+	for id, b in pairs(data.buildings) do
+		if b.kind == "habitat" then
+			rate += Config.HabitatRate(data, id)
+		end
+	end
+	return math.clamp(math.floor(rate * 1800 + 1e-6), 100, 300 + 100 * level)
+end
+
+local function canHatch(data)
+	return freePlaces(data, 2)
+end
+
 Config.DailyQuestCount = 3
 Config.DailyBonusGems = 20 -- les 3 quêtes du jour réclamées
 Config.QuestPool = {
-	{ id = "feed", stat = "fed", icon = "🍖", text = "Level up dragons %d times", target = 5, gems = 10 },
+	{ id = "feed", stat = "fed", icon = "🍖", text = "Level up dragons %d times", target = 5, gems = 10,
+		can = function(data)
+			local left = 0
+			for _, dragon in pairs(data.dragons) do
+				left += Config.MaxLevel - dragon.level
+			end
+			return left >= 5
+		end },
 	{ id = "collect", stat = "goldCollected", icon = "💰", text = "Collect %d gold from habitats",
-		target = function(level) return 300 + 100 * level end, gems = 10 },
-	{ id = "harvest", stat = "harvests", icon = "🌾", text = "Harvest %d foods", target = 3, gems = 10 },
-	{ id = "plant", stat = "planted", icon = "🌱", text = "Grow %d foods", target = 3, gems = 10 },
-	{ id = "hatch", stat = "hatched", icon = "🐣", text = "Hatch %d eggs", target = 2, gems = 15 },
-	{ id = "buyEgg", stat = "eggsBought", icon = "🥚", text = "Buy %d eggs", target = 2, gems = 10 },
-	{ id = "breed", stat = "breeds", icon = "💞", text = "Start %d breeding", target = 1, gems = 15 },
-	{ id = "battle", stat = "battlesWon", icon = "⚔️", text = "Win %d battles", target = 2, gems = 15 },
+		target = goldTarget, gems = 10 },
+	{ id = "harvest", stat = "harvests", icon = "🌾", text = "Harvest %d foods", target = 3, gems = 10, excludes = "plant" },
+	{ id = "plant", stat = "planted", icon = "🌱", text = "Grow %d foods", target = 3, gems = 10, excludes = "harvest" },
+	{ id = "hatch", stat = "hatched", icon = "🐣", text = "Hatch %d eggs", target = 2, gems = 15, can = canHatch, excludes = "buyEgg" },
+	{ id = "buyEgg", stat = "eggsBought", icon = "🥚", text = "Buy %d eggs", target = 2, gems = 10, can = canHatch, excludes = "hatch" },
+	{ id = "breed", stat = "breeds", icon = "💞", text = "Start %d breeding", target = 1, gems = 15,
+		can = function(data) return dragonsFrom(data, Config.BreedMinLevel) >= 2 end },
+	{ id = "battle", stat = "battlesWon", icon = "⚔️", text = "Win %d battles", target = 2, gems = 15,
+		can = function(data)
+			return (data.campaign ~= nil and data.campaign["1"] ~= nil) or dragonsFrom(data, 3) >= 1
+		end },
 }
 Config.QuestById = {}
 for _, q in ipairs(Config.QuestPool) do
@@ -1151,6 +1240,8 @@ function Config.NewData()
 		quests = { day = -1, list = {}, bonus = false }, -- quêtes du jour : { id, base, target, claimed }
 		achievements = {}, -- [id du succès] = nombre de paliers réclamés
 		slots = { eggs = 0, team = 0 }, -- améliorations achetées en gemmes (eggs = niveaux de couveuse en plus)
+		prismoraTries = 0, -- essais de la recette de Prismora depuis la dernière obtenue (jamais envoyé au client)
+		settings = { music = 1, sounds = 1 }, -- réglages du son (Config.SoundLevels)
 	}
 end
 

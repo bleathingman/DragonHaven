@@ -1,0 +1,798 @@
+{
+ "species": "Voltwing",
+ "studsPerUnit": 3,
+ "primaryPart": "Body_Skin",
+ "modelSizeStuds": [
+  8.1123,
+  7.0654,
+  10.1256
+ ],
+ "note": "Couleurs en sRGB 0-255 (Color3.fromRGB). Tailles en studs, ordre Roblox X, Y, Z, modele bebe avant DragonBuilder. Echelle = taille attendue / taille importee. Articulations : voir _rig.json.",
+ "materials": {
+  "Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Shade": {
+   "color": [
+    48,
+    48,
+    108
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Belly": {
+   "color": [
+    255,
+    236,
+    162
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Horn": {
+   "color": [
+    255,
+    226,
+    89
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Claw": {
+   "color": [
+    249,
+    243,
+    223
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Membrane": {
+   "color": [
+    48,
+    87,
+    170
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Hem": {
+   "color": [
+    255,
+    191,
+    13
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Glow": {
+   "color": [
+    111,
+    239,
+    255
+   ],
+   "material": "Neon"
+  },
+  "White": {
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Eye": {
+   "color": [
+    13,
+    196,
+    237
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Rim": {
+   "color": [
+    13,
+    39,
+    77
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Pupil": {
+   "color": [
+    7,
+    10,
+    29
+   ],
+   "material": "SmoothPlastic"
+  },
+  "Shine": {
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "material": "Neon"
+  },
+  "Mouth": {
+   "color": [
+    48,
+    22,
+    48
+   ],
+   "material": "SmoothPlastic"
+  }
+ },
+ "pieces": {
+  "Body_Belly": {
+   "color": [
+    255,
+    236,
+    162
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.5548,
+    3.1431,
+    2.7834
+   ]
+  },
+  "Body_Glow": {
+   "color": [
+    111,
+    239,
+    255
+   ],
+   "material": "Neon",
+   "size": [
+    0.1097,
+    0.4947,
+    1.559
+   ]
+  },
+  "Body_Horn": {
+   "color": [
+    255,
+    226,
+    89
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.0915,
+    1.0373,
+    2.7241
+   ]
+  },
+  "Body_Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.0526,
+    1.9809,
+    3.2755
+   ]
+  },
+  "Body_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    2.1386,
+    3.2672,
+    4.4624
+   ]
+  },
+  "Head_Claw": {
+   "color": [
+    249,
+    243,
+    223
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.7203,
+    0.1939,
+    0.3803
+   ]
+  },
+  "Head_Eye": {
+   "color": [
+    13,
+    196,
+    237
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.3926,
+    0.4252,
+    0.2563
+   ]
+  },
+  "Head_Glow": {
+   "color": [
+    111,
+    239,
+    255
+   ],
+   "material": "Neon",
+   "size": [
+    0.1343,
+    0.1336,
+    0.2623
+   ]
+  },
+  "Head_Horn": {
+   "color": [
+    255,
+    226,
+    89
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    2.5774,
+    2.3515,
+    3.7596
+   ]
+  },
+  "Head_Mouth": {
+   "color": [
+    48,
+    22,
+    48
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.7855,
+    0.3716,
+    1.3524
+   ]
+  },
+  "Head_Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    2.4122,
+    1.4676,
+    2.3195
+   ]
+  },
+  "Head_Pupil": {
+   "color": [
+    7,
+    10,
+    29
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.2261,
+    0.3165,
+    0.0907
+   ]
+  },
+  "Head_Rim": {
+   "color": [
+    13,
+    39,
+    77
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.4001,
+    0.4627,
+    0.279
+   ]
+  },
+  "Head_Shade": {
+   "color": [
+    48,
+    48,
+    108
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.3042,
+    0.7304,
+    0.6345
+   ]
+  },
+  "Head_Shine": {
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "material": "Neon",
+   "size": [
+    1.3014,
+    0.278,
+    0.1727
+   ]
+  },
+  "Head_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.5659,
+    1.3877,
+    2.6464
+   ]
+  },
+  "Head_White": {
+   "color": [
+    255,
+    255,
+    255
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.4016,
+    0.6679,
+    0.6315
+   ]
+  },
+  "LegBL_Claw": {
+   "color": [
+    249,
+    243,
+    223
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.6823,
+    0.2569,
+    0.5727
+   ]
+  },
+  "LegBL_Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.7734,
+    2.9622,
+    1.3295
+   ]
+  },
+  "LegBL_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.0073,
+    2.6259,
+    1.5202
+   ]
+  },
+  "LegBR_Claw": {
+   "color": [
+    249,
+    243,
+    223
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.6823,
+    0.2569,
+    0.5727
+   ]
+  },
+  "LegBR_Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.7734,
+    2.9622,
+    1.3295
+   ]
+  },
+  "LegBR_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.0073,
+    2.6259,
+    1.5202
+   ]
+  },
+  "LegFL_Claw": {
+   "color": [
+    249,
+    243,
+    223
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.7067,
+    0.2611,
+    0.6048
+   ]
+  },
+  "LegFL_Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.8121,
+    3.2347,
+    1.4718
+   ]
+  },
+  "LegFL_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.8549,
+    2.3137,
+    1.3447
+   ]
+  },
+  "LegFR_Claw": {
+   "color": [
+    249,
+    243,
+    223
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.7067,
+    0.2611,
+    0.6048
+   ]
+  },
+  "LegFR_Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.8121,
+    3.2347,
+    1.4718
+   ]
+  },
+  "LegFR_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.8549,
+    2.3137,
+    1.3447
+   ]
+  },
+  "Tail1_Glow": {
+   "color": [
+    111,
+    239,
+    255
+   ],
+   "material": "Neon",
+   "size": [
+    0.1097,
+    0.5727,
+    1.034
+   ]
+  },
+  "Tail1_Horn": {
+   "color": [
+    255,
+    226,
+    89
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.0683,
+    0.8014,
+    1.3626
+   ]
+  },
+  "Tail1_Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.5997,
+    1.0692,
+    2.3389
+   ]
+  },
+  "Tail1_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.4087,
+    1.5289,
+    3.088
+   ]
+  },
+  "Tail2_Glow": {
+   "color": [
+    111,
+    239,
+    255
+   ],
+   "material": "Neon",
+   "size": [
+    0.2433,
+    0.3309,
+    0.2414
+   ]
+  },
+  "Tail2_Horn": {
+   "color": [
+    255,
+    226,
+    89
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.1698,
+    1.5918,
+    0.511
+   ]
+  },
+  "Tail2_Plates": {
+   "color": [
+    41,
+    47,
+    103
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.3493,
+    0.3082,
+    0.3979
+   ]
+  },
+  "Tail2_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.493,
+    1.9474,
+    2.3277
+   ]
+  },
+  "WingL2_Claw": {
+   "color": [
+    249,
+    243,
+    223
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.2209,
+    0.2901,
+    0.3304
+   ]
+  },
+  "WingL2_Hem": {
+   "color": [
+    255,
+    191,
+    13
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.3641,
+    0.2413,
+    0.8285
+   ]
+  },
+  "WingL2_Membrane": {
+   "color": [
+    48,
+    87,
+    170
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.7986,
+    0.2308,
+    0.8855
+   ]
+  },
+  "WingL2_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    2.0374,
+    0.334,
+    1.0871
+   ]
+  },
+  "WingL_Hem": {
+   "color": [
+    255,
+    191,
+    13
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.8861,
+    0.1882,
+    0.6387
+   ]
+  },
+  "WingL_Membrane": {
+   "color": [
+    48,
+    87,
+    170
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.9317,
+    0.2176,
+    1.1959
+   ]
+  },
+  "WingL_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.8405,
+    0.4786,
+    0.9431
+   ]
+  },
+  "WingR2_Claw": {
+   "color": [
+    249,
+    243,
+    223
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    0.2209,
+    0.2901,
+    0.3304
+   ]
+  },
+  "WingR2_Hem": {
+   "color": [
+    255,
+    191,
+    13
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.3641,
+    0.2413,
+    0.8285
+   ]
+  },
+  "WingR2_Membrane": {
+   "color": [
+    48,
+    87,
+    170
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.7986,
+    0.2308,
+    0.8855
+   ]
+  },
+  "WingR2_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    2.0374,
+    0.334,
+    1.0871
+   ]
+  },
+  "WingR_Hem": {
+   "color": [
+    255,
+    191,
+    13
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.8861,
+    0.1882,
+    0.6387
+   ]
+  },
+  "WingR_Membrane": {
+   "color": [
+    48,
+    87,
+    170
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.9317,
+    0.2176,
+    1.1959
+   ]
+  },
+  "WingR_Skin": {
+   "color": [
+    252,
+    197,
+    18
+   ],
+   "material": "SmoothPlastic",
+   "size": [
+    1.8405,
+    0.4786,
+    0.9431
+   ]
+  }
+ }
+}

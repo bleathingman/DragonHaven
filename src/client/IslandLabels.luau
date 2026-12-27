@@ -5,12 +5,14 @@
 -- comptes à rebours, seulement pour les panneaux proches de la caméra.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("DragonHaven"):WaitForChild("Config"))
+local Layout = require(script.Parent:WaitForChild("Layout"))
 
 local TAG = "DH_LiveLabel"
 local REFRESH = 0.5 -- s
-local MAX_DISTANCE = 120 -- studs : au-delà, les panneaux sont masqués (MaxDistance 90) et pas recalculés
+local MAX_DISTANCE = 120 -- studs : au-delà, tous les panneaux sont masqués (leur MaxDistance est plus courte) et pas recalculés
 
 local function attr(label: Instance, name: string): any
 	return label:GetAttribute(name)
@@ -109,12 +111,71 @@ CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(inst)
 	labels[inst :: TextLabel] = nil
 end)
 
+-- Toutes les étiquettes du monde (BillboardGui "DH_Label" posés par le serveur) : sur un petit écran,
+-- plus petites et visibles de moins loin. Réglage local : les valeurs du serveur sont gardées en attributs.
+local billboards: { [BillboardGui]: boolean } = {}
+local labelScale, labelRange = 1, 1
+
+local function fitBillboard(gui: BillboardGui)
+	local size = gui:GetAttribute("BaseSize")
+	local distance = gui:GetAttribute("BaseDistance")
+	if not size then
+		size, distance = gui.Size, gui.MaxDistance
+		gui:SetAttribute("BaseSize", size)
+		gui:SetAttribute("BaseDistance", distance)
+	end
+	gui.Size = UDim2.fromOffset(math.floor(size.X.Offset * labelScale), math.floor(size.Y.Offset * labelScale))
+	-- jamais sous 40 studs : les noms des dragons restent visibles avec la caméra par défaut
+	gui.MaxDistance = math.max(distance * labelRange, math.min(distance, 40))
+end
+
+local function watchBillboard(inst: Instance)
+	if inst:IsA("BillboardGui") and inst.Name == "DH_Label" and not billboards[inst] then
+		billboards[inst] = true
+		fitBillboard(inst)
+	end
+end
+
+local function fitLabels()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local screen = camera.ViewportSize
+	local layout = Layout.compute(screen.X, screen.Y, UserInputService.PreferredInput.Name)
+	if layout.labelScale == labelScale and layout.labelRange == labelRange then
+		return
+	end
+	labelScale, labelRange = layout.labelScale, layout.labelRange
+	for gui in billboards do
+		if gui.Parent then
+			fitBillboard(gui)
+		else
+			billboards[gui] = nil
+		end
+	end
+end
+
+task.spawn(function()
+	local map = workspace:WaitForChild("DragonHaven")
+	map.DescendantAdded:Connect(watchBillboard)
+	for _, inst in map:GetDescendants() do
+		watchBillboard(inst)
+	end
+end)
+
 task.spawn(function()
 	while true do
 		task.wait(REFRESH)
+		fitLabels() -- écran tourné ou autre appareil
 		local camera = workspace.CurrentCamera
 		local camPos = camera and camera.CFrame.Position
 		local now = workspace:GetServerTimeNow()
+		for gui in billboards do
+			if not gui:IsDescendantOf(workspace) then
+				billboards[gui] = nil -- étiquette détruite : on ne la retient pas
+			end
+		end
 		for label in labels do
 			if not label.Parent then
 				labels[label] = nil

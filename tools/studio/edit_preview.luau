@@ -89,7 +89,7 @@ local function run()
 		if model then
 			for i, d in ipairs(h[3]) do
 				local dragon = DragonBuilder.Build(d[1], d[2])
-				dragon:PivotTo(cf * CFrame.new(BuildingBuilder.DragonSpots[i]))
+				dragon:PivotTo(cf * CFrame.new(BuildingBuilder.DragonSpot(i, d[1], d[2])))
 				dragon.Parent = model
 			end
 		end

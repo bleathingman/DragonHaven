@@ -34,7 +34,7 @@ return function()
 	end
 
 	local EPS = 1e-6
-	local MIN_WIN_GAP = 1.84 -- séquence la plus courte du vrai client (1,94 s) moins la tolérance
+	local MIN_WIN_GAP = 2.24 -- séquence la plus courte du vrai client (2,34 s) moins la tolérance
 	local me = { UserId = 1, Name = "Me" }
 	local results, failed = {}, 0
 	local function eq(a, b, what)
@@ -70,14 +70,14 @@ return function()
 		return prof.data.stats.battlesWon or 0
 	end
 
-	test("01 durées : les plus courtes du client, 1,94 s entre deux victoires", function()
+	test("01 durées : les plus courtes du client, 2,34 s entre deux victoires", function()
 		local strike, skill = { type = "attack" }, { type = "attack", element = "Fire" }
 		eq(math.abs(Battle.PlayTime({ strike }) - 0.82) < EPS, true); eq(math.abs(Battle.PlayTime({ skill }) - 0.95) < EPS, true)
-		eq(math.abs(Battle.PlayTime({ strike, { type = "faint" }, { type = "end" } }) - 1.94) < EPS, true)
-		eq(math.abs(Battle.PlayTime({ skill, { type = "faint" }, { type = "enter" } }) - 2.4) < EPS, true)
+		eq(math.abs(Battle.PlayTime({ strike, { type = "faint" }, { type = "end" } }) - 2.34) < EPS, true)
+		eq(math.abs(Battle.PlayTime({ skill, { type = "faint" }, { type = "enter" } }) - 2.8) < EPS, true)
 	end)
 
-	test("02 script en boucle : jamais plus d'une victoire par 1,84 s", function()
+	test("02 script en boucle : jamais plus d'une victoire par 2,24 s", function()
 		local prof = newProf()
 		local last, gap, first = nil, math.huge, clock
 		for _ = 1, 3000 do -- 60 s, une demande toutes les 0,02 s
@@ -147,7 +147,7 @@ return function()
 		for i = 1, 50 do
 			oneHit(prof)
 			eq((act.battleMove(me, prof, clock, "strike")), true, "combat " .. i)
-			clock += 1.94
+			clock += 2.34
 		end
 		eq(wins(prof), 50, "aucune victoire perdue")
 	end)
@@ -159,7 +159,7 @@ return function()
 			oneHit(prof)
 			act.battleMove(me, prof, clock, "strike")
 			oneHit(prof)
-			clock += 1.94 - ahead
+			clock += 2.34 - ahead
 			eq((act.battleMove(me, prof, clock, "strike")), accepted, "avance " .. ahead)
 		end
 	end)

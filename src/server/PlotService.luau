@@ -252,11 +252,11 @@ function PlotService.Assign(player)
 			local refs = staticRefs[player]
 			local hBase = plot.Hatchery.Base
 			addPrompt(newAttachment(hBase, Vector3.new(0, 3, -9)), player, "hatchery", nil, "Open", "Hatchery")
-			refs.hatcheryLabel = makeLive(billboard(hBase, 22, 260, 110), "hatchery") -- au-dessus du toit de la tour
+			refs.hatcheryLabel = makeLive(billboard(hBase, 22, 260, 110, 70), "hatchery") -- au-dessus du toit de la tour
 
 			local sBase = plot.Sanctuary.Base
 			addPrompt(newAttachment(sBase, Vector3.new(0, 3, -9)), player, "sanctuary", nil, "Open", "Breeding Sanctuary")
-			refs.sanctuaryLabel = makeLive(billboard(sBase, 22, 260, 76), "sanctuary") -- au-dessus de la grande gemme
+			refs.sanctuaryLabel = makeLive(billboard(sBase, 22, 260, 76, 70), "sanctuary") -- au-dessus de la grande gemme
 			refs.sanctuaryLabel:SetAttribute("MinLevel", Config.BreedMinLevel)
 
 			local counter = plot.Shop.Counter
@@ -347,10 +347,10 @@ renderDragons = function(data, id, ref)
 	local seen = {}
 	local busy = Config.BreedingParents(data) -- parents en croisement : ils sont au sanctuaire
 	for i, dragonId in ipairs(Config.HabitatDragons(data, id)) do
-		local spot = BuildingBuilder.DragonSpots[i]
+		local dragon = data.dragons[dragonId]
+		local spot = BuildingBuilder.DragonSpot(i, dragon.species, dragon.level)
 		if spot and not busy[dragonId] then
 			seen[dragonId] = true
-			local dragon = data.dragons[dragonId]
 			local def = Config.Dragons[dragon.species]
 			local cur = ref.dragons[dragonId]
 			-- changer de place = reconstruire : le client anime chaque dragon autour de sa pose d'arrivée
@@ -368,7 +368,7 @@ renderDragons = function(data, id, ref)
 				local ground = BuildingBuilder.GroundSpots[i]
 				dm:SetAttribute("GroundSpot", ref.cf * Vector3.new(ground.X, BuildingBuilder.FloorHeight, ground.Y))
 				dm:SetAttribute("Spot", i) -- le client décale les atterrissages selon la place
-				local tag = billboard(dm.PrimaryPart, 4.5, 170, 28, 70)
+				local tag = billboard(dm.PrimaryPart, 4.5, 170, 28, 40)
 				tag.TextColor3 = Config.Rarities[def.rarity].color
 				CollectionService:AddTag(dm, "DH_Dragon")
 				dm.Parent = ref.model
@@ -419,7 +419,7 @@ function PlotService.RenderBuilding(player, data, id, now)
 	local ref = { model = model, cf = cf, dragons = {} }
 	local title = Config.BuildingTitle(b)
 	local att = newAttachment(parts.base, Vector3.new(0, 2.5, -11))
-	ref.label = makeLive(billboard(parts.sign, 3.5, b.kind == "farm" and 260 or 230, b.kind == "farm" and 56 or 70), b.kind)
+	ref.label = makeLive(billboard(parts.sign, 3.5, b.kind == "farm" and 260 or 230, b.kind == "farm" and 56 or 70, 55), b.kind)
 
 	if b.kind == "habitat" then
 		addPrompt(att, player, "collect", id, "Collect gold", title)
@@ -472,7 +472,7 @@ function PlotService.RenderZones(player, data)
 			end
 			local isle = zone.island and Config.Islands[zone.island]
 			local waiting = zone.requires and not Config.ZoneUnlocked(data, Config.ZoneById[zone.requires])
-			local label = billboard(plate, 5, 220, isle and not zone.requires and 95 or 70, 110)
+			local label = billboard(plate, 5, 220, isle and not zone.requires and 95 or 70, 80)
 			if waiting then
 				-- parcelle d'une île pas encore débloquée : rien à acheter ici
 				label.Text = "🔒 Unlock the " .. isle.name .. " first"
